@@ -14,7 +14,7 @@
       </span>
       ${p.url ? arrow : '<span class="soon">Жақында</span>'}`;
     return p.url
-      ? `<li><a class="tile" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="${esc(p.title)} ашу">${inner}</a></li>`
+      ? `<li><a class="tile" href="${esc(p.url)}" data-id="${esc(p.id)}" aria-label="${esc(p.title)} ашу">${inner}</a></li>`
       : `<li><div class="tile is-soon">${inner}</div></li>`;
   }
 
@@ -31,6 +31,16 @@
   const inApp = /GroowinApp/.test(navigator.userAgent);
   if (inApp) document.documentElement.classList.add('in-app');
   if (!inApp && /Android/i.test(navigator.userAgent)) document.getElementById('apk').hidden = false;
+
+  // Groowin қосымшасында: жобаның өз Android қосымшасы болса, соны ашамыз
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a.tile[data-id]');
+    if (!a || !inApp || !window.GroowinApp || !window.GroowinApp.openApp) return;
+    const p = projects.find((x) => x.id === a.dataset.id);
+    if (!p || !p.android) return;
+    e.preventDefault();
+    window.GroowinApp.openApp(p.android.package, p.android.apk || '', p.title, p.url);
+  });
 
   // Android-қа орнату (PWA)
   const btn = document.getElementById('install');

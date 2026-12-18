@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Үнем қосымшасы орнатылған ба, соны білу үшін -->
+    <!-- Жобалардың Android қосымшалары орнатылған ба, соны білу үшін (projects.js → android) -->
     <queries>
-        <package android:name="kz.unem.app" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
     <application
         android:icon="@mipmap/ic_launcher"

@@ -24,9 +24,6 @@ class MainActivity : Activity() {
     private val home = "https://groowin.github.io/Groowin-hub/"
     private val host = "groowin.github.io"
 
-    /** Сайт жолы → бөлек орнатылатын Android қосымшасы */
-    private val nativeApps = mapOf("/aqsha-qayda" to "kz.unem.app")
-
     /** Хаб таңдалған тақырыпты жібереді: жоғарғы және төменгі жолақ түсі соған ауысады */
     inner class Bridge {
         @JavascriptInterface fun setBars(bg: String, darkIcons: Boolean) {
@@ -41,6 +38,25 @@ class MainActivity : Activity() {
                     window.decorView.systemUiVisibility = f
                     web.setBackgroundColor(c)
                 } catch (e: Exception) {}
+            }
+        }
+
+        /**
+         * Жобаның өз Android қосымшасы (projects.js → android).
+         * Орнатылса — ашады. Болмаса — жүктеуді не сайтта ашуды ұсынады.
+         */
+        @JavascriptInterface fun openApp(pkg: String, apk: String, title: String, url: String) {
+            runOnUiThread {
+                if (launchApp(pkg)) return@runOnUiThread
+                val dlg = android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle(title)
+                    .setMessage("$title қосымшасы телефонда әлі жоқ. Жүктеп алып орнатсаң, ол бөлек ашылады. Әзірге сайтта да қолдануға болады.")
+                    .setNegativeButton("Сайтта ашу") { _, _ -> if (Uri.parse(url).host == host) web.loadUrl(url) }
+                    .setNeutralButton("Кейін", null)
+                if (apk.startsWith("https://github.com/Groowin/")) {
+                    dlg.setPositiveButton("Жүктеу") { _, _ -> openOutside(Uri.parse(apk)) }
+                }
+                dlg.show()
             }
         }
     }
@@ -61,12 +77,7 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val uri = req.url
-                if (uri.host != host) return openOutside(uri)
-                val path = uri.path ?: "/"
-                for ((prefix, pkg) in nativeApps) {
-                    if (path.startsWith(prefix) && launchApp(pkg)) return true
-                }
-                return false
+                return if (uri.host != host) openOutside(uri) else false
             }
 
             override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
