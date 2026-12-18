@@ -45,6 +45,36 @@ class MainActivity : Activity() {
          * Жобаның өз Android қосымшасы (projects.js → android).
          * Орнатылса — ашады. Болмаса — жүктеуді не сайтта ашуды ұсынады.
          */
+        /**
+         * Иконканы басып ұстағанда шығатын тез жолдар.
+         * Хаб береді: [{ id, label, url }], ең көбі 4.
+         */
+        @JavascriptInterface fun setShortcuts(json: String) {
+            try {
+                val arr = org.json.JSONArray(json)
+                val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+                val list = mutableListOf<android.content.pm.ShortcutInfo>()
+                for (i in 0 until minOf(arr.length(), sm.maxShortcutCountPerActivity, 4)) {
+                    val o = arr.getJSONObject(i)
+                    val uri = Uri.parse(o.getString("url"))
+                    if (uri.host != host) continue
+                    val label = o.getString("label").take(25)
+                    if (label.isBlank()) continue
+                    val intent = Intent(Intent.ACTION_VIEW, uri, this@MainActivity, MainActivity::class.java)
+                    list.add(
+                        android.content.pm.ShortcutInfo.Builder(this@MainActivity, o.getString("id"))
+                            .setShortLabel(label)
+                            .setLongLabel(label)
+                            .setIcon(android.graphics.drawable.Icon.createWithResource(this@MainActivity, R.mipmap.ic_launcher))
+                            .setIntent(intent)
+                            .setRank(i)
+                            .build()
+                    )
+                }
+                sm.dynamicShortcuts = list
+            } catch (e: Exception) {}
+        }
+
         @JavascriptInterface fun openApp(pkg: String, apk: String, title: String, url: String) {
             runOnUiThread {
                 if (launchApp(pkg)) return@runOnUiThread
@@ -86,7 +116,19 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (state != null) web.restoreState(state) else web.loadUrl(home)
+        if (state != null) web.restoreState(state) else web.loadUrl(startUrl(intent))
+    }
+
+    /** Тез жол не сілтеме арқылы ашылса, сол бетті ашамыз */
+    private fun startUrl(i: Intent?): String {
+        val uri = i?.data ?: return home
+        return if (uri.scheme == "https" && uri.host == host) uri.toString() else home
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        setIntent(i)
+        if (i.data != null && ::web.isInitialized) web.loadUrl(startUrl(i))
     }
 
     private fun launchApp(pkg: String): Boolean {

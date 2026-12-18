@@ -45,6 +45,20 @@
     </section>
 
   <main>
+    <button class="find-open" id="find-open" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg>
+      <span>Жоба не зертхана іздеу</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+
+    <section class="shelf" id="recent" aria-labelledby="recent-title" hidden>
+      <div class="shelf-row">
+        <h2 id="recent-title">Жалғастыру</h2>
+        <button class="link-btn" id="recent-clear" type="button">Тазалау</button>
+      </div>
+      <ul class="recent" id="recent-list"></ul>
+    </section>
+
     <section class="shelf" aria-labelledby="main-title">
       <h2 id="main-title">Жобалар</h2>
       <ul class="grid" id="main-list"></ul>
@@ -65,7 +79,21 @@
     <p class="offline" id="offline" hidden>Желі жоқ. Хаб сақталған нұсқамен ашылды.</p>
   </footer>
 
+  <dialog class="finder" id="finder" aria-label="Іздеу">
+    <div class="finder-box">
+      <div class="finder-field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/></svg>
+        <input id="finder-input" type="search" placeholder="Мысалы: Ом заңы, Үнем, платформа" autocomplete="off" spellcheck="false"
+          role="combobox" aria-expanded="true" aria-controls="finder-list" aria-autocomplete="list">
+        <button class="finder-close" id="finder-close" type="button">Жабу</button>
+      </div>
+      <ul class="finder-list" id="finder-list" role="listbox"></ul>
+      <p class="finder-foot"><kbd>↑</kbd> <kbd>↓</kbd> таңдау, <kbd>Enter</kbd> ашу, <kbd>Esc</kbd> жабу</p>
+    </div>
+  </dialog>
+
   <script src="projects.js"></script>
+  <script src="search-index.js"></script>
   <script src="illustrations.js"></script>
   <script src="app.js"></script>
 </body>
