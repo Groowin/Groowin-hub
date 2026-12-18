@@ -1,1 +1,29 @@
-# Groowin-hub
+# Groowin Hub
+
+Groowin экожүйесінің барлық жобалары бір қосымшада. Сайт ретінде ашылады және Android-қа PWA болып орнатылады.
+
+## Жаңа жоба қосу
+
+`projects.js` файлына бір жол қос:
+
+```js
+{ id: 'kod', title: 'Атауы', desc: 'Бір сөйлеммен не істейді', url: 'https://…', icon: 'atom', stage: 'beta' },
+```
+
+- `stage: 'beta'` — Beta бөлімінде тұрады. Дайын болғанда `'main'` деп өзгерт.
+- `url: null` — карточка «Жақында» деп көрсетіледі.
+- `icon` — `atom`, `jar`, `baton`, `speech` немесе кез келген сөз (онда атаудың бірінші әрпімен белгі салынады).
+  Жаңа иллюстрацияны `illustrations.js` ішіне қосуға болады.
+
+## Жариялау
+
+GitHub Pages: Settings → Pages → Branch `main`, папка `/ (root)`.
+`sw.js` ішіндегі файлдар өзгерсе, `VERSION` мәнін көтер.
+
+## Құрылым
+
+- `index.html`, `styles.css`, `app.js` — хабтың өзі
+- `projects.js` — жобалар тізімі
+- `illustrations.js` — қолмен салынған иконкалар
+- `manifest.webmanifest`, `sw.js`, `icons/` — PWA
+- `fonts/` — Unbounded және Onest (қазақ әріптерімен)

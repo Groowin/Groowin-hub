@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Groowin</title>
+  <meta name="description" content="Groowin экожүйесінің барлық жобалары бір қосымшада.">
+  <meta name="theme-color" content="#F2EEE6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1C1B19" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/unbounded-cyr.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/onest-cyr.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Сия сызығы сәл дірілдеп тұруы үшін -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="ink-tremble">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/>
+      <feDisplacementMap in="SourceGraphic" scale="2.2"/>
+    </filter>
+  </svg>
+
+  <header class="top">
+    <a class="brand" href="./" aria-label="Groowin, басты бет">
+      <span class="brand-word">groowin</span>
+      <svg class="brand-swash" viewBox="0 0 200 16" aria-hidden="true">
+        <path d="M3 11c30-6 70-8 104-6s62 4 90-3"/>
+      </svg>
+    </a>
+    <button class="install" id="install" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+      Орнату
+    </button>
+  </header>
+
+  <main>
+    <section class="intro">
+      <h1>Барлық жобаң бір жерде</h1>
+      <p>Groowin экожүйесінің қосымшалары. Керегін таңда да, бірден баста.</p>
+    </section>
+
+    <section class="shelf" aria-labelledby="main-title">
+      <h2 id="main-title">Жобалар</h2>
+      <ul class="grid" id="main-list"></ul>
+    </section>
+
+    <section class="shelf shelf-beta" aria-labelledby="beta-title">
+      <div class="shelf-head">
+        <h2 id="beta-title">Beta</h2>
+        <p>Жаңа жобалар алдымен осында сыналады, дайын болғанда негізгі тізімге көшеді.</p>
+      </div>
+      <ul class="rows" id="beta-list"></ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>© Groowin, <span id="year">2026</span></p>
+    <p class="offline" id="offline" hidden>Желі жоқ. Хаб сақталған нұсқамен ашылды.</p>
+  </footer>
+
+  <script src="projects.js"></script>
+  <script src="illustrations.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
