@@ -55,3 +55,13 @@ Releases → `latest` → `Groowin.apk`.
 - **Аккаунт** (`account.js`): платформамен бір Supabase. Деректер `user_metadata.groowin_hub`-та.
   Google арқылы кіру үшін Supabase → Authentication → URL Configuration → Redirect URLs-ке
   `https://groowin.github.io/Groowin-hub/` қос.
+
+## Маэстро (ЖИ-көмекші)
+
+Хабтың ішіндегі агент: жоғарғы жолдағы ✦ батырмасы, Beta-дағы «Маэстро» карточкасы, `Ctrl+J`, `?open=maestro` немесе `#maestro` / `#plan`.
+
+- **Не біледі:** жобалар (`projects.js`), барлық ішкі беттер (`search-index.js`), соңғы өзгерістер, соңғы ашқандар, жоспар, бүгінгі күн. Мұның бәрін `maestro.js` әр сұраумен бірге жібереді.
+- **Не істейді:** жобаны немесе зертхананы ашуға, сабақта көрсетуге батырма ұсынады; жоспарға тапсырма қосады, белгілейді; тақырыпты ауыстырады. Тек контексттегі мекенжайлар ашылады.
+- **Жоспар:** `groowin-plan` (localStorage), аккаунтқа кірсе құрылғылар арасында синхрондалады.
+- **Сервер:** Supabase Edge Function `maestro` (UNEM жобасы), коды `supabase/functions/maestro/index.ts`. Кілттер Secrets-те, клиентте кілт жоқ. Күнделікті лимит бар (`MAESTRO_LIMIT_DEVICE`, әдепкі 80).
+- **Жаңа модель қосу** (мысалы Newmatron 3 Ultra): Supabase → Edge Functions → Secrets-ке `MAESTRO_URL` (OpenAI-ға үйлесімді `/chat/completions`), `MAESTRO_KEY`, `MAESTRO_MODEL` сал. Ол тізбектің басына шығады, істемей қалса қалған модельдер жалғастырады.

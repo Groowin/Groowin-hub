@@ -1,6 +1,6 @@
 // Хабтың өз файлдарын сақтайды: желі болмаса да ашылады.
 // Файл өзгерсе, VERSION-ды көтер.
-const VERSION = 'groowin-hub-v9';
+const VERSION = 'groowin-hub-v10';
 const SHELL = [
   './',
   'index.html',
@@ -12,6 +12,7 @@ const SHELL = [
   'search-index.js',
   'live.js',
   'account.js',
+  'maestro.js',
   'lesson.html',
   'lesson.js',
   'lesson.css',
@@ -48,7 +49,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
 
   // Беттер мен жобалар тізімі: алдымен желі (жаңа жоба бірден көрінуі үшін), болмаса кэш.
-  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|search-index|live|account|lesson)\.js$|\.css$/.test(req.url);
+  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|search-index|live|account|lesson|maestro)\.js$|\.css$/.test(req.url);
   if (fresh) {
     e.respondWith(
       fetch(req)

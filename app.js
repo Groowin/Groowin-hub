@@ -57,6 +57,9 @@
 
   function projectItem(p) { return { url: p.url, title: p.title, project: p.id, hint: p.desc }; }
 
+  // Маэстро сияқты басқа модульдер үшін
+  window.groowinGo = { open, lessonUrl, projectItem, remember };
+
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[data-open]');
     if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) {
@@ -76,7 +79,9 @@
         <span class="tile-title">${esc(p.title)}<span class="flags"></span></span>
         <span class="tile-desc">${esc(p.desc)}</span>
       </span>
-      ${p.url ? arrow : '<span class="soon">Жақында</span>'}`;
+      ${p.url || p.action ? arrow : '<span class="soon">Жақында</span>'}`;
+    // Ішкі құрал (мысалы Маэстро): осы бетте ашылады
+    if (p.action) return `<li><a class="tile" href="#${esc(p.action)}" data-id="${esc(p.id)}" aria-label="${esc(p.title)} ашу">${inner}</a></li>`;
     return p.url
       ? `<li><a class="tile" href="${esc(p.url)}" data-id="${esc(p.id)}" data-open="${esc(JSON.stringify(projectItem(p)))}" aria-label="${esc(p.title)} ашу">${inner}</a></li>`
       : `<li><div class="tile is-soon">${inner}</div></li>`;
@@ -270,7 +275,8 @@
     history.replaceState(null, '', location.pathname + location.hash);
     const p = byId(params.get('open'));
     const go = params.get('go');
-    if (p && p.url) open(projectItem(p));
+    if (p && p.action) location.hash = p.action;
+    else if (p && p.url) open(projectItem(p));
     else if (go) {
       const r = readRecent().find((x) => x.url === go);
       if (r) open(r);

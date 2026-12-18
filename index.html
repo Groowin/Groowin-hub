@@ -61,6 +61,10 @@
     </a>
     <div class="top-actions">
       <div class="themes"></div>
+      <button class="icon-btn maestro-btn" id="maestro-open" type="button" aria-label="Маэстро: ЖИ-көмекші" title="Маэстро (Ctrl+J)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L15 9"/><path d="M17.5 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/><path d="M8.5 4.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/></svg>
+        <span class="m-badge" id="m-plan-count" hidden></span>
+      </button>
       <button class="icon-btn" id="news-open" type="button" aria-label="Жаңалықтар" title="Жаңалықтар" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/></svg>
         <span class="dot-new" hidden></span>
@@ -117,6 +121,46 @@
     <a class="apk" id="apk" href="https://github.com/Groowin/Groowin-hub/releases/latest/download/Groowin.apk" hidden>Android қосымшасын жүктеу</a>
     <p class="offline" id="offline" hidden>Желі жоқ. Хаб сақталған нұсқамен ашылды.</p>
   </footer>
+
+  <dialog class="maestro" id="maestro" aria-labelledby="m-title" data-tab="chat">
+    <div class="m-head">
+      <div class="m-name">
+        <h2 id="m-title">Маэстро</h2>
+        <p class="m-know" id="m-know"></p>
+      </div>
+      <div class="m-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="chat" aria-selected="true">Сөйлесу</button>
+        <button type="button" role="tab" data-tab="plan" aria-selected="false">Жоспар</button>
+      </div>
+      <button class="icon-btn" id="m-clear" type="button" aria-label="Сөйлесуді тазалау" title="Тазалау" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
+      </button>
+      <button class="icon-btn" id="m-close" type="button" aria-label="Жабу">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <section class="m-pane" id="m-chat">
+      <ol class="m-log" id="m-log" aria-live="polite"></ol>
+      <form class="m-form" id="m-form">
+        <textarea id="m-input" rows="1" placeholder="Маэстроға жаз…" aria-label="Хабарлама" maxlength="2000"></textarea>
+        <button class="m-send" type="submit" aria-label="Жіберу">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <section class="m-pane" id="m-plan" hidden>
+      <ul class="plan-list" id="m-plan-list"></ul>
+      <form class="m-form plan-form" id="m-plan-form">
+        <input id="m-plan-input" type="text" placeholder="Жаңа тапсырма…" aria-label="Жаңа тапсырма" maxlength="140">
+        <input id="m-plan-due" type="date" aria-label="Мерзімі">
+        <button class="m-send" type="submit" aria-label="Қосу">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </form>
+    </section>
+  </dialog>
 
   <dialog class="finder" id="finder" aria-label="Іздеу">
     <div class="finder-box">
@@ -179,5 +223,6 @@
   <script src="app.js"></script>
   <script src="live.js"></script>
   <script src="account.js"></script>
+  <script src="maestro.js"></script>
 </body>
 </html>

@@ -58,6 +58,7 @@
       recent: window.groowinRecent ? window.groowinRecent.read() : [],
       theme: window.groowinTheme ? window.groowinTheme.stored() : null,
       seen: window.groowinSeen ? window.groowinSeen.read() : {},
+      plan: window.groowinPlan ? window.groowinPlan.raw() : [],
       at: Date.now(),
     };
   }
@@ -82,6 +83,16 @@
       Object.keys(local).forEach((k) => { out[k] = Math.max(local[k] || 0, out[k] || 0); });
       window.groowinSeen.write(out);
     }
+    // Жоспар: әр тапсырманың соңғы өзгергені
+    if (window.groowinPlan && Array.isArray(remote.plan)) {
+      const map = new Map();
+      [...remote.plan, ...window.groowinPlan.raw()].forEach((t) => {
+        if (!t || !t.id) return;
+        const prev = map.get(t.id);
+        if (!prev || (t.at || 0) > (prev.at || 0)) map.set(t.id, t);
+      });
+      window.groowinPlan.write([...map.values()].sort((a, b) => (a.done - b.done) || (a.at - b.at)));
+    }
   }
 
   async function push() {
@@ -102,6 +113,9 @@
     const name = (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || u.email || '?';
     return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   }
+
+  // Маэстро контекстіне: кім кірген
+  window.groowinUser = () => (user ? ((user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || user.email.split('@')[0]) : null);
 
   let merged = false;
   function setUser(u) {
