@@ -307,7 +307,20 @@
     }
   }
 
+  // Android қосымшасында: мерзімі бар қадамдарды еске салғышқа береміз (таңғы 08:00 хабарлама)
+  let remSent = '';
+  function syncReminders() {
+    if (!window.GroowinApp || !window.GroowinApp.setReminders) return;
+    const titles = Object.fromEntries(api.projects().map((p) => [p.id, p.title]));
+    const json = JSON.stringify(api.read().filter((t) => !t.done && t.due).slice(0, 100)
+      .map((t) => ({ task: t.task, due: t.due, project: titles[t.proj] || '' })));
+    if (json === remSent) return;
+    remSent = json;
+    try { window.GroowinApp.setReminders(json); } catch (e) {}
+  }
+
   function render() {
+    syncReminders();
     const n = api.openCount();
     document.querySelectorAll('[data-plan-count]').forEach((b) => { b.textContent = n || ''; b.hidden = !n; });
     pane.dataset.mode = view;
@@ -365,7 +378,15 @@
     if (ask && window.groowinMaestro) { window.groowinMaestro.say(ask.dataset.ask); return; }
     if (t.closest('[data-back]')) { open = null; api.render(); return; }
     const delp = t.closest('[data-delp]');
-    if (delp && confirm('Жобаны және оның барлық қадамын өшіру керек пе?')) { open = null; api.removeProject(delp.dataset.delp); api.render(); return; }
+    // Android WebView-та confirm() жұмыс істемейді: екі рет басу арқылы растаймыз
+    if (delp) {
+      if (delp.classList.contains('arm')) { open = null; api.removeProject(delp.dataset.delp); api.render(); return; }
+      delp.classList.add('arm');
+      delp.setAttribute('aria-label', 'Растау: жобаны өшіру');
+      delp.insertAdjacentHTML('beforeend', '<span>Өшіру?</span>');
+      setTimeout(() => { if (delp.isConnected) { delp.classList.remove('arm'); delp.querySelector('span')?.remove(); } }, 3500);
+      return;
+    }
     const delt = t.closest('[data-delt]');
     if (delt) { api.removeTask(delt.dataset.delt); api.render(); return; }
     const mt = t.closest('.mp-task');

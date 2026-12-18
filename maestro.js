@@ -79,7 +79,7 @@
   /* Қосылымдар: бір доменде (groowin.github.io) тұрған басқа жобалардың деректері.
      Тек қолданушы өзі қосқанда оқылады, ЖИ-ге жеке жазбалар емес, тек қорытынды жіберіледі. */
   const conn = {
-    read: () => store.get('groowin-conn', {}),
+    read: () => ({ unem: true, ...store.get('groowin-conn', {}) }),
     on: (k) => !!conn.read()[k],
     toggle(k) { const c = conn.read(); c[k] = !c[k]; store.set('groowin-conn', c); },
   };
@@ -120,6 +120,17 @@
   }
   window.groowinConn = conn;
 
+  // Groowin платформасының ішінде не бар (платформа бөлек аккаунтпен жұмыс істейді)
+  const PLATFORM = `GROOWIN ПЛАТФОРМАСЫ (id: platform) ішінде не бар:
+- ЖИ көмекші: ҚМЖ (қысқа мерзімді жоспар) жасайды, .docx үлгісін толтырады; викторина, үй тапсырмасы, сабақ жоспарын дайындайды.
+- Викторина: сұрақ қосу, сыныпта ойнату, рейтинг, соңғы ойындар, ойындарды басқару.
+- Мектеп сыныптары: сынып жасау, оқушылар тізімі, топқа бөлу, кездейсоқ оқушы, таймер, тапсырма қою, үй тапсырмасы, хабарландыру, статистика, рефлексия.
+- QR-қатысу: оқушылар телефонмен QR арқылы кіреді; үлкен экранға QR арқылы кіру.
+- Менің материалдарым, менің тізімдерім, таңдаулылар, папкалар, сайттар.
+- Ойын-сауық, аватар, көрініс стильдері (ғарыш, мұхит, неон т.б.), дыбыс.
+- Аккаунт: телефонмен кіру, құпия сөз, резервтік көшірме, қолдау қызметі. Мұғалім және оқушы рөлі бар.
+Платформаның ішкі деректерін (сыныптар, оқушылар) сен көрмейсің: тек мүмкіндіктерін білесің. Сол мүмкіндік керек болса, {"do":"open","id":"platform"} ұсын.`;
+
   function context() {
     const now = new Date();
     const lines = [];
@@ -154,7 +165,7 @@
       nl.forEach((p) => lines.push(`${p.title}: ${news[p.id][0].text} (${new Date(news[p.id][0].date).toISOString().slice(0, 10)})`));
     }
 
-    lines.push('\nҚОСЫЛЫМДАР: ' + (conn.on('unem') ? 'Үнем қосулы.' : 'Үнем өшірулі (қолданушы ақша туралы сұраса, сәлемдесу экранындағы «Үнем» батырмасымен қосуға болатынын айт).'));
+    lines.push('\n' + PLATFORM);
     if (conn.on('unem')) lines.push('ҮНЕМ (қолданушының шығындары, тек қорытынды):\n' + unemSummary());
 
     const mem = memory.read();
@@ -242,8 +253,69 @@
       .replace(/[{}]/g, '');
   }
 
+  /* Формулалар: KaTeX (vendor/katex), керек кезде ғана жүктеледі. Жүктелмесе, жай мәтін қалады */
+  let katexP = null;
+  function katex() {
+    if (window.katex) return Promise.resolve(window.katex);
+    if (!katexP) {
+      katexP = new Promise((ok, no) => {
+        const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/katex/katex.min.css'; document.head.append(l);
+        const sc = document.createElement('script'); sc.src = 'vendor/katex/katex.min.js'; sc.onload = () => ok(window.katex); sc.onerror = no; document.head.append(sc);
+      }).catch(() => { katexP = null; return null; });
+    }
+    return katexP;
+  }
+  function typeset(root) {
+    const els = root.querySelectorAll('.m-math:not([data-done])');
+    if (!els.length) return;
+    katex().then((k) => {
+      if (!k) return;
+      els.forEach((el) => {
+        try { k.render(el.dataset.tex, el, { displayMode: el.classList.contains('d'), throwOnError: false, strict: false, output: 'html' }); el.dataset.done = '1'; } catch (e) {}
+      });
+    });
+  }
+
+  /* Сызбалар: модель жазған SVG тек рұқсат етілген элементтермен көрсетіледі (скрипт, сілтеме жоқ) */
+  const SVG_TAGS = new Set(['svg', 'g', 'line', 'polyline', 'polygon', 'path', 'circle', 'ellipse', 'rect', 'text', 'tspan', 'defs', 'marker', 'animate', 'animateTransform', 'animateMotion', 'mpath', 'title', 'linearGradient', 'radialGradient', 'stop']);
+  const SVG_ATTR = /^(viewBox|x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|d|points|fill|stroke|stroke-width|stroke-dasharray|stroke-dashoffset|stroke-linecap|stroke-linejoin|stroke-opacity|opacity|fill-opacity|transform|font-size|font-weight|font-style|text-anchor|dominant-baseline|id|marker-end|marker-start|marker-mid|markerWidth|markerHeight|markerUnits|refX|refY|orient|attributeName|attributeType|from|to|by|values|dur|repeatCount|begin|end|keyTimes|keySplines|keyPoints|calcMode|type|path|rotate|additive|accumulate|fill-rule|offset|stop-color|stop-opacity|gradientUnits|gradientTransform|fx|fy|dx|dy|preserveAspectRatio|width|height|href|xlink:href)$/;
+  function cleanSvg(src) {
+    if (src.length > 30000) return '';
+    const doc = new DOMParser().parseFromString(src.trim(), 'image/svg+xml');
+    const root = doc.documentElement;
+    if (!root || root.nodeName !== 'svg' || doc.querySelector('parsererror')) return '';
+    const walk = (el) => {
+      [...el.children].forEach((c) => { if (!SVG_TAGS.has(c.nodeName)) c.remove(); else walk(c); });
+      [...el.attributes].forEach((a) => {
+        const v = a.value;
+        const bad = !SVG_ATTR.test(a.name) || /javascript:|data:|expression|@import/i.test(v)
+          || (/url\(/i.test(v) && !/^url\(#[\w-]+\)$/.test(v.trim()))
+          || (/href$/.test(a.name) && !/^#[\w-]+$/.test(v));
+        if (bad) el.removeAttribute(a.name);
+      });
+    };
+    walk(root);
+    if (!root.getAttribute('viewBox')) {
+      const w = parseFloat(root.getAttribute('width')) || 320, h = parseFloat(root.getAttribute('height')) || 200;
+      root.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    }
+    root.removeAttribute('width'); root.removeAttribute('height');
+    root.setAttribute('class', 'm-svg');
+    root.setAttribute('role', 'img');
+    return new XMLSerializer().serializeToString(root);
+  }
+
   function md(s) {
-    s = plainMath(String(s || ''));
+    s = String(s || '');
+    // 1) SVG сызбалар мен формулаларды бөліп алып, орнына белгі қоямыз
+    const keep = [];
+    const put = (html) => `\u0000${keep.push(html) - 1}\u0000`;
+    s = s.replace(/```(?:svg|xml|html)?\s*(<svg[\s\S]*?<\/svg>)\s*```/g, (m, x) => put(`<figure class="m-fig">${cleanSvg(x)}</figure>`))
+      .replace(/(^|\n)\s*(<svg[\s\S]*?<\/svg>)/g, (m, a, x) => a + put(`<figure class="m-fig">${cleanSvg(x)}</figure>`))
+      .replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (m, a, b) => put(`<span class="m-math d" data-tex="${esc((a || b).trim())}">${esc(plainMath(a || b))}</span>`))
+      .replace(/\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g, (m, a, b) => put(`<span class="m-math" data-tex="${esc((a || b).trim())}">${esc(plainMath(a || b))}</span>`));
+    s = plainMath(s);
+    const back = (h) => h.replace(/\u0000(\d+)\u0000/g, (m, i) => keep[i]);
     const out = [];
     let list = false;
     esc(s).split('\n').forEach((line) => {
@@ -252,10 +324,10 @@
       const li = l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)/);
       if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${li[1]}</li>`); return; }
       if (list) { out.push('</ul>'); list = false; }
-      if (l.trim()) out.push(`<p>${l}</p>`);
+      if (l.trim()) out.push(/^\s*\u0000\d+\u0000\s*$/.test(l) && /^<figure|class="m-math d"/.test(keep[+l.trim().slice(1, -1)]) ? l.trim() : `<p>${l}</p>`);
     });
     if (list) out.push('</ul>');
-    return out.join('');
+    return back(out.join(''));
   }
 
   const ART = (id) => { const p = byId(id); return p ? window.groowinArt(p.icon, p.title, p.color) : ''; };
@@ -279,12 +351,18 @@
     if (m.role === 'user') return `<li class="m-msg me"><div class="m-body"><p>${esc(m.content)}</p></div></li>`;
     const known = knownUrls();
     const acts = (m.actions || []).map((a) => actionButton(a, known)).filter(Boolean).join('');
+    const viz = window.groowinViz ? (m.actions || []).filter((a) => a && a.do === 'show').slice(0, 2).map((a) => window.groowinViz(a.kind, a.caption)).join('') : '';
     const notes = (m.notes || []).map((n) => (typeof n === 'string' ? { text: n } : n))
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}">
       <span class="m-ava" aria-hidden="true">${ART('maestro')}</span>
-      <div class="m-body">${md(m.content)}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
+      <div class="m-body">${md(m.content)}${viz}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
     </li>`;
+  }
+  // Келесі сұраққа ұсыныс: тек соңғы жауаптың астында
+  function nextChips(m) {
+    const list = (Array.isArray(m.next) ? m.next : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 3);
+    return list.length ? `<li class="m-next">${list.map((x, i) => `<button type="button" class="chip" style="--i:${i}" data-say="${esc(x.slice(0, 120))}"><span>${esc(x.slice(0, 120))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>`).join('')}</li>` : '';
   }
 
   const STARTERS = [
@@ -327,7 +405,7 @@
     if (part === 'таң' && wd > 0 && wd < 6) list.push('Бүгінгі сабаққа тез дайындалайық');
     if (part === 'кеш' || part === 'түн') list.push('Ертеңге не дайындаймын?');
     if (wd === 0 || wd === 6) list.push('Келесі аптаға жоспар құр');
-    if (conn.on('unem')) list.push('Осы айда ақшам қайда кетті?');
+    if ((unemData() || { tx: [] }).tx.length) list.push('Осы айда ақшам қайда кетті?');
     list.push('Маған апталық жоба құрып бер', 'Қызық бір физика дерегін айтшы', 'Ом заңы бойынша зертхана тап');
     return [...new Set(list)].slice(0, 4);
   }
@@ -353,18 +431,17 @@
         <p class="m-hello-sum">${esc(sum || 'Мен Маэстро. Сұрағыңды қарапайым тілмен жаза бер: түсіндіремін, табамын, жоспар құрамын.')}</p>
         ${sum ? '<button type="button" class="m-note-link" data-goplan="">Жобаларымды ашу</button>' : ''}
         <div class="m-starters">${starters().map((x) => `<button type="button" class="chip" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-        <div class="m-conn">
-          <button type="button" class="m-conn-btn" data-conn="unem" aria-pressed="${conn.on('unem')}">${window.groowinArt('jar', 'Үнем')}<span>Үнем</span><b>${conn.on('unem') ? 'қосулы' : 'қосу'}</b></button>
-          <button type="button" class="m-conn-btn" id="m-mem-chip" hidden></button>
-        </div>
-        <p class="m-conn-note" id="m-conn-note" hidden>Маэстро Үнем-дегі шығындарыңның тек қорытындысын көреді (сома, санат, бюджет). Жеке жазбалар, карта мен PIN жіберілмейді. Қалаған кезде өшіре аласың.</p>
+        <div class="m-conn"><button type="button" class="m-conn-btn" id="m-mem-chip" hidden></button></div>
         <div class="m-mem" id="m-mem" hidden></div>
+        ${histHtml()}
       </li>`;
       renderMemory();
     } else {
-      log.innerHTML = chat.map(bubble).join('') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span></div></li>' : '');
+      const last = chat[chat.length - 1];
+      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) : '') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span></div></li>' : '');
     }
     $('m-clear').hidden = !chat.length;
+    typeset(log);
     log.scrollTop = log.scrollHeight;
   }
 
@@ -385,6 +462,32 @@
 
   function saveChat() { store.set(CHAT_KEY, chat.slice(-CHAT_MAX)); }
 
+  /* ---------- Бұрынғы сөйлесулер ---------- */
+  const ARCH_KEY = 'groowin-maestro-archive';
+  const archive = () => store.get(ARCH_KEY, []).filter((x) => x && Array.isArray(x.chat));
+  function stash() {
+    const first = chat.find((m) => m.role === 'user');
+    if (!first) return;
+    const list = archive().filter((x) => x.id !== chat.id);
+    list.unshift({ id: Date.now().toString(36), title: first.content.slice(0, 70), at: Date.now(), chat: chat.slice(-CHAT_MAX) });
+    store.set(ARCH_KEY, list.slice(0, 20));
+  }
+  function restore(id) {
+    const it = archive().find((x) => x.id === id);
+    if (!it) return;
+    stash();
+    store.set(ARCH_KEY, archive().filter((x) => x.id !== id));
+    chat = it.chat;
+    saveChat();
+    renderChat();
+  }
+  function histHtml() {
+    const list = archive();
+    if (!list.length) return '';
+    const when = (t) => { const d = new Date(t); return iso(d) === iso(new Date()) ? d.toTimeString().slice(0, 5) : `${d.getDate()} ${['қаң', 'ақп', 'нау', 'сәу', 'мам', 'мау', 'шіл', 'там', 'қыр', 'қаз', 'қар', 'жел'][d.getMonth()]}`; };
+    return `<div class="m-hist"><p class="m-mem-title">Бұрынғы сөйлесулер</p><ul>${list.slice(0, 8).map((x) => `<li><button type="button" data-hist="${esc(x.id)}"><span>${esc(x.title)}</span><time>${esc(when(x.at))}</time></button><button type="button" class="x" data-histdel="${esc(x.id)}" aria-label="Өшіру">×</button></li>`).join('')}</ul></div>`;
+  }
+
   // Қауіпсіз әрекеттер бірден орындалады, ашу әрекеттері батырма болып қалады
   function applyActions(actions) {
     const notes = [];
@@ -396,9 +499,9 @@
         if (!p) return;
         made[String(a.title).toLowerCase()] = p.id;
         let k = 0;
-        (Array.isArray(a.tasks) ? a.tasks.slice(0, 15) : []).forEach((t) => {
+        (Array.isArray(a.tasks || a.steps || a.items) ? (a.tasks || a.steps || a.items).slice(0, 15) : []).forEach((t) => {
           if (typeof t === 'string') t = { task: t };
-          if (t && plan.addTask(t.task, t.due, p.id)) k++;
+          if (t && plan.addTask(t.task || t.title || t.text, t.due || t.date, p.id)) k++;
         });
         notes.push({ text: `Жоба құрылды: ${p.title}${k ? ` (${k} қадам)` : ''}`, project: p.id });
       } else if (a.do === 'plan_add') {
@@ -451,7 +554,7 @@
       if (r.status === 429 && d.quota) showQuota(d.quota);
       if (!r.ok || !d.reply) throw new Error(d.error || 'Маэстро қазір жауап бере алмады. Сәлден соң қайта көр.');
       if (d.quota) showQuota(d.quota);
-      msg = { role: 'assistant', content: d.reply, actions: d.actions || [], at: Date.now() };
+      msg = { role: 'assistant', content: d.reply, actions: d.actions || [], next: d.next || [], at: Date.now() };
       msg.notes = applyActions(msg.actions);
     } catch (e) {
       msg = { role: 'assistant', error: true, content: e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жаз.' : e.message };
@@ -470,16 +573,10 @@
     if (gp) { tab('plan'); if (gp.dataset.goplan) { const c = document.querySelector(`#m-plan [data-p="${CSS.escape(gp.dataset.goplan)}"]`); if (c) c.click(); } return; }
     const fg = e.target.closest('[data-forget]');
     if (fg) { memory.remove(fg.dataset.forget); return; }
-    const cb = e.target.closest('[data-conn]');
-    if (cb) {
-      conn.toggle(cb.dataset.conn);
-      const on = conn.on(cb.dataset.conn);
-      cb.setAttribute('aria-pressed', on);
-      cb.querySelector('b').textContent = on ? 'қосулы' : 'қосу';
-      $('m-conn-note').hidden = !on;
-      if (on && !(unemData() || { tx: [] }).tx.length) $('m-conn-note').textContent = 'Қосылды. Бұл құрылғыда Үнем-де әзірге жазба жоқ: Үнем-ді осы браузерде (немесе Groowin қосымшасының ішінде) ашып, шығын қос.';
-      return;
-    }
+    const hs = e.target.closest('[data-hist]');
+    if (hs) { restore(hs.dataset.hist); return; }
+    const hd = e.target.closest('[data-histdel]');
+    if (hd) { store.set(ARCH_KEY, archive().filter((x) => x.id !== hd.dataset.histdel)); renderChat(); return; }
     if (e.target.closest('#m-mem-chip')) { const m = $('m-mem'); m.hidden = !m.hidden; return; }
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -504,7 +601,7 @@
   });
   function grow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; }
   input.addEventListener('input', grow);
-  $('m-clear').addEventListener('click', () => { chat = []; saveChat(); renderChat(); input.focus(); });
+  $('m-clear').addEventListener('click', () => { stash(); chat = []; saveChat(); renderChat(); input.focus(); });
 
   /* ---------- Терезе: дөңгелек батырмадан толық экранға жайылады ---------- */
 

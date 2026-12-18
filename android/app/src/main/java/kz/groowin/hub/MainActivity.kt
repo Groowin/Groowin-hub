@@ -97,6 +97,11 @@ class MainActivity : Activity() {
             Updates.checkSoon(this@MainActivity)
         }
 
+        /** Еске салғыш: орындалмаған, мерзімі бар қадамдар (plans.js) */
+        @JavascriptInterface fun setReminders(json: String) {
+            Reminders.set(this@MainActivity, json)
+        }
+
         /** Google арқылы кіру: WebView ішінде Google рұқсат бермейді, сондықтан браузерде */
         @JavascriptInterface fun openAuth(url: String) {
             val u = Uri.parse(url)
@@ -133,6 +138,8 @@ class MainActivity : Activity() {
             userAgentString = "$userAgentString GroowinApp/1"
         }
         web.addJavascriptInterface(Bridge(), "GroowinApp")
+        // alert/confirm терезелері жұмыс істеуі үшін (онсыз WebView оларды үнсіз өткізіп жібереді)
+        web.webChromeClient = android.webkit.WebChromeClient()
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val uri = req.url
@@ -150,6 +157,7 @@ class MainActivity : Activity() {
         try {
             ApkInstaller.cleanup(this)
             Updates.schedule(this)
+            Reminders.schedule(this)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)

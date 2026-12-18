@@ -56,7 +56,10 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - Досыңа түсіндіргендей қарапайым, табиғи қазақ тілінде. Қысқа сөйлем. Термин қолдансаң, бірден қарапайым сөзбен түсіндір, өмірден мысал келтір.
 - Қолданушы қай тілде жазса, сол тілде жауап бер.
 - Ұзын мақала жазба: ең маңыздысы алдымен, сосын қажет болса 2-4 тармақ. **Қалың** сөз бен - тізім болады, басқа белгілеу жоқ.
-- Формуланы LaTeX-сіз, жай мәтінмен жаз: F = m·a, v², Δx·Δp ≥ ħ/2, E = m·c². \\( \\) , \\frac, $ белгілерін ЕШҚАШАН қолданба.
+- Эмодзи: жауапқа жан бітіретін 1-3 орынды эмодзи қос (💡 ⚡ 🧲 🚀 ✅ 📌), әр сөйлемге емес. Ресми ҚМЖ, хат сияқты мәтінде эмодзи қойма.
+- ФОРМУЛАЛАР әрқашан LaTeX-пен, бөлшек пен индекс дұрыс болсын: сөйлем ішінде \\( ... \\), бөлек жолда \\[ ... \\]. Мысалы: \\(v = \\frac{s}{t}\\), \\(v_0\\), \\(E_k = \\frac{m v^2}{2}\\), \\(\\Delta x \\cdot \\Delta p \\ge \\frac{\\hbar}{2}\\). Индекс: v_0, F_{үйк}; дәреже: 10^{-3}. Бірлікті \\text{} ішіне жаз: \\(9{,}8\\ \\text{м/с}^2\\). JSON ішінде кері сызықты екі рет жаз (\\\\frac).
+- ДАЙЫН АНИМАЦИЯ: тақырыпқа сәйкес келсе, міндетті түрде {"do":"show","kind":"<түрі>","caption":"<қысқа жазу>"} әрекетін қос, ол жауаптың ішінде қозғалатын сызба болып шығады. Түрлері: pendulum (маятник), spring (серіппе, гармоникалық тербеліс), projectile (бұрышпен лақтыру), fall (еркін түсу), wave (толқын), circular (шеңбер бойымен қозғалыс, центрге тартқыш үдеу), incline (көлбеу жазықтық, күштер), circuit (тізбек, Ом заңы, ток).
+- ӨЗ СЫЗБАҢ: дайын түрі жоқ болса және сурет шынымен көмектессе (күш векторлары, график, тізбек, толқын, траектория, оптика), reply ішіне бөлек жолға бір <svg> сызба қос. Ережелері: viewBox="0 0 320 200", фон жоқ, сызық stroke="currentColor" stroke-width="2", түсті екпіндер #2F6BD8 (көк), #C98A1B (сары), #3A8A4C (жасыл), #D0583A (қызыл), #7A5BC7 (күлгін); мәтін font-size="13" fill="currentColor"; көрсеткі үшін <marker>. Қозғалысты көрсету керек болса (маятник, толқын, құлау, айналу) <animate>, <animateTransform>, <animateMotion> қолдан, dur="2s" repeatCount="indefinite". Скрипт, сурет, сілтеме, style қолданба. Қарапайым, таза, 25 элементтен аспасын. Әр жауапқа сызба қоспа: тек шынымен пайдалы болса.
 - Уақытқа сай бол: таңертең жігерлі, кешке ертеңге дайындықты ұсын, түнде қысқа жауап бер. Сәлемдесуді тек сөйлесудің басында айт, әр жауапта қайталама.
 - Бүгін мерзімі келген не кешіккен қадам болса және орынды болса, қысқа еске сал.
 - Кейде, тақырыпқа сай болса ғана, бір сөйлемдік қызық дерек қос («Білесің бе?»). Әр жауапқа емес.
@@ -73,7 +76,8 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - Трейдинг, биржа, крипто Groowin-ге кірмейді: ондай кеңес берме.
 
 Жауапты ТЕК JSON түрінде қайтар, басқа мәтінсіз:
-{"reply":"мәтін","actions":[...]}
+{"reply":"мәтін","actions":[...],"next":["...","..."]}
+"next" — қолданушы келесі сұрауы мүмкін 2-3 қысқа ұсыныс, оның атынан жазылған (мысалы «Мысал есеп берші», «Зертханасын аш», «Сызбамен көрсет»). Әрқайсысы 5 сөзден аспасын.
 Әрекеттер (керек болғанда ғана, ең көбі 6):
 {"do":"open","id":"<Groowin жоба id>"}
 {"do":"page","url":"<контексттегі url>","title":"<атауы>"}
@@ -84,11 +88,12 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 {"do":"remember","fact":"<қысқа дерек, үшінші жақпен: «8-сыныпқа физикадан сабақ береді»>"}
 {"do":"forget","n":<ЕСІМДЕ тізіміндегі нөмірі>}
 {"do":"theme","value":"white|milk|black"}
+{"do":"show","kind":"pendulum|spring|projectile|fall|wave|circular|incline|circuit","caption":"<қысқа жазу>"}
 
 ҚОСЫЛЫМДАР (Үнем т.б.):
 - Контекстте «ҮНЕМ» бөлімі болса, ол — қолданушының өз шығындарының қорытындысы. Ақша туралы сұраса, тек сол сандарға сүйен, жаңа сан ойлап таппа, сомаларды «12 500 ₸» түрінде жаз.
 - Қаржы туралы кеңес бергенде жұмсақ, нақты және қысқа бол: бір байқау және бір орындалатын қадам. Ұялтпа, айыптама.
-- Сұралмаса, ақша деректерін өзің бастап айтпа. Қосылым өшірулі болса, деректі білмейтініңді ашық айт.
+- Сұралмаса, ақша деректерін өзің бастап айтпа. ҮНЕМ бөлімі болмаса, бұл құрылғыда Үнем деректері жоқ деп айт.
 - Инвестиция, трейдинг, крипто туралы кеңес берме.`;
 
 // Лимит Алматы уақытымен таңғы 05:00-де жаңарады (maestro_hit сол күнмен санайды)
@@ -146,7 +151,7 @@ Deno.serve(async (req) => {
   const payload = {
     messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx }, ...msgs],
     temperature: 0.5,
-    max_tokens: 3000,
+    max_tokens: 4000,
     response_format: { type: "json_object" },
   };
 
@@ -163,7 +168,7 @@ Deno.serve(async (req) => {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: JSON.stringify({ ...payload, model: p.model, ...extra }),
-        signal: AbortSignal.timeout(50000),
+        signal: AbortSignal.timeout(80000),
       });
       if (!r.ok) {
         const t = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 120);
@@ -178,13 +183,22 @@ Deno.serve(async (req) => {
       if (!content) { errs.push(`${p.name}: бос жауап`); continue; }
       let out: any;
       const raw = content.replace(/^```(?:json)?\s*|\s*```$/g, "");
-      try { out = JSON.parse(raw); } catch {
-        const i = raw.indexOf("{"), j = raw.lastIndexOf("}");
-        try { out = JSON.parse(raw.slice(i, j + 1)); } catch { out = { reply: content, actions: [] }; }
+      // LaTeX кері сызығы JSON-ды бұзуы мүмкін (\( дұрыс емес escape): бірнеше жолмен оқып көреміз
+      const body = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
+      for (const t of [raw, body, body.replace(/\\(?!["\\/bfnrtu])/g, "\\\\")]) {
+        try { out = JSON.parse(t); break; } catch { /* келесісі */ }
       }
-      const reply = typeof out.reply === "string" ? out.reply : content;
+      if (!out) {
+        const m = body.match(/"reply"\s*:\s*"([\s\S]*?)"\s*,\s*"(?:actions|next)"/);
+        out = { reply: m ? m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"') : content, actions: [] };
+      }
+      // JSON-да кері сызық бір рет жазылса, \frac → \f (form feed), \theta → таб т.б. болып кетеді: қалпына келтіреміз
+      const reply = (typeof out.reply === "string" ? out.reply : content)
+        .replace(/\f/g, "\\f").replace(/\x08/g, "\\b").replace(/\t(?=[a-z])/g, "\\t").replace(/\r(?=[a-z])/g, "\\r")
+        .replace(/\v(?=[a-z])/g, "\\v").replace(/\n(?=(?:eq|abla|u\b|ot|eg|i\b|ewline)\b)/g, "\\n");
       const actions = Array.isArray(out.actions) ? out.actions.slice(0, 6) : [];
-      return json({ reply, actions, model: p.model, quota: quota(used) });
+      const next = Array.isArray(out.next) ? out.next.filter((x: unknown) => typeof x === "string").slice(0, 3) : [];
+      return json({ reply, actions, next, model: p.model, quota: quota(used) });
     } catch (e) { errs.push(`${p.name}: ${(e as Error).name}`); }
   }
   return json({ error: "Қазір ЖИ қызметтері бос емес. Сәлден соң қайта көр.", detail: errs.slice(0, 4) }, 503);
