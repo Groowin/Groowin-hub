@@ -15,6 +15,18 @@
 
   const $ = (id) => document.getElementById(id);
   const dlg = $('account');
+  const native = /GroowinApp/.test(navigator.userAgent) && window.GroowinApp && window.GroowinApp.openAuth ? window.GroowinApp : null;
+
+  // Android қосымшасынан Google-ға кірген адам браузерде осында қайтады:
+  // кіру деректерін Groowin қосымшасына береміз
+  if (/[?&]app-auth=1/.test(location.search) && /access_token=/.test(location.hash)) {
+    const hash = location.hash;
+    history.replaceState(null, '', location.pathname);
+    document.querySelector('.intro h1').textContent = 'Кірдің';
+    document.querySelector('.intro p').innerHTML = 'Groowin қосымшасы өзі ашылуы керек. Ашылмаса, <a href="groowin://auth' + hash.replace(/"/g, '') + '">осы жерді бас</a>.';
+    location.href = 'groowin://auth' + hash;
+    return;
+  }
   let sb = null;
   let user = null;
   let mode = 'in'; // 'in' — кіру, 'up' — тіркелу
@@ -29,7 +41,7 @@
       s.src = 'vendor/supabase.js';
       s.onload = () => {
         sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
         });
         sb.auth.onAuthStateChange((_e, session) => setUser(session ? session.user : null));
         resolve(sb);
@@ -147,9 +159,20 @@
     try {
       await load();
       say('Google бетіне өтудеміз…');
+      const base = location.origin + location.pathname;
+      if (native) {
+        // Қосымшада: Google браузерде ашылады, кіргеннен кейін Groowin-ге қайтады
+        const { data, error } = await sb.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: base + '?app-auth=1', skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+        });
+        if (error) say('Google арқылы кіру сәтсіз: ' + error.message, 'err');
+        else { native.openAuth(data.url); say('Браузерде Google аккаунтыңды таңда. Кейін Groowin өзі ашылады.'); }
+        return;
+      }
       const { error } = await sb.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } },
+        options: { redirectTo: base, queryParams: { prompt: 'select_account' } },
       });
       if (error) say('Google арқылы кіру сәтсіз: ' + error.message, 'err');
     } catch (e) { say('Желі жоқ. Қайта көр.', 'err'); }
@@ -189,6 +212,23 @@
   });
 
   /* ---------- Іске қосу ---------- */
+
+  // Қосымшаға Google-дан қайтқанда бет қайта жүктелмейді, тек # өзгереді
+  async function takeHashSession() {
+    if (!/access_token=/.test(location.hash)) return;
+    const h = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      await load();
+      const { error } = await sb.auth.setSession({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token') });
+      if (error) throw error;
+      if (dlg.open) dlg.close();
+    } catch (e) {
+      dlg.showModal();
+      say('Кіру аяқталмады. Қайта көр.', 'err');
+    }
+  }
+  window.addEventListener('hashchange', takeHashSession);
 
   // Сессия бар болса (не Google-дан қайтсақ), кітапхананы бірден жүктейміз
   let hasSession = false;

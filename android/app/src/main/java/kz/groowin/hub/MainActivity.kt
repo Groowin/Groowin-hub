@@ -86,16 +86,34 @@ class MainActivity : Activity() {
             if (url.startsWith("https://github.com/Groowin/")) runOnUiThread { openOutside(Uri.parse(url)) }
         }
 
+        /** Жаңартуды қосымша ішінде жүктеп орнату. Барысы: window.__upd(id, 'dl'|'ready'|'err', %) */
+        @JavascriptInterface fun installUpdate(id: String, url: String) {
+            ApkInstaller.start(this@MainActivity, web, id, url)
+        }
+
+        /** Фонда тексерілетін қосымшалар тізімі */
+        @JavascriptInterface fun setWatch(json: String) {
+            Updates.setWatch(this@MainActivity, json)
+            Updates.checkSoon(this@MainActivity)
+        }
+
+        /** Google арқылы кіру: WebView ішінде Google рұқсат бермейді, сондықтан браузерде */
+        @JavascriptInterface fun openAuth(url: String) {
+            val u = Uri.parse(url)
+            if (u.scheme == "https" && (u.host ?: "").endsWith(".supabase.co")) runOnUiThread { openOutside(u) }
+        }
+
         @JavascriptInterface fun openApp(pkg: String, apk: String, title: String, url: String) {
             runOnUiThread {
                 if (launchApp(pkg)) return@runOnUiThread
                 val dlg = android.app.AlertDialog.Builder(this@MainActivity)
                     .setTitle(title)
-                    .setMessage("$title қосымшасы телефонда әлі жоқ. Жүктеп алып орнатсаң, ол бөлек ашылады. Әзірге сайтта да қолдануға болады.")
+                    .setMessage("$title қосымшасы телефонда әлі жоқ. «Орнату» бассаң, Groowin оны жүктеп, орнату терезесін ашады. Әзірге сайтта да қолдануға болады.")
                     .setNegativeButton("Сайтта ашу") { _, _ -> if (Uri.parse(url).host == host) web.loadUrl(url) }
                     .setNeutralButton("Кейін", null)
                 if (apk.startsWith("https://github.com/Groowin/")) {
-                    dlg.setPositiveButton("Жүктеу") { _, _ -> openOutside(Uri.parse(apk)) }
+                    // Groowin ішінде жүктеп, бірден орнату терезесін ашамыз
+                    dlg.setPositiveButton("Орнату") { _, _ -> ApkInstaller.start(this@MainActivity, web, pkg, apk) }
                 }
                 dlg.show()
             }
@@ -128,11 +146,30 @@ class MainActivity : Activity() {
             }
         }
         if (state != null) web.restoreState(state) else web.loadUrl(startUrl(intent))
+
+        try {
+            ApkInstaller.cleanup(this)
+            Updates.schedule(this)
+            Updates.checkSoon(this)
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 7)
+        } catch (e: Exception) {}
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ApkInstaller.resume(this)
     }
 
     /** Тез жол не сілтеме арқылы ашылса, сол бетті ашамыз */
     private fun startUrl(i: Intent?): String {
         val uri = i?.data ?: return home
+        // groowin://auth#access_token=… — Google-дан қайттық: сессияны хабқа береміз
+        if (uri.scheme == "groowin" && uri.host == "auth") {
+            val frag = uri.encodedFragment ?: return home
+            return "$home#$frag"
+        }
         return if (uri.scheme == "https" && uri.host == host) uri.toString() else home
     }
 

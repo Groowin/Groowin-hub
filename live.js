@@ -87,6 +87,8 @@
     if (!native) return;
     const targets = projects.filter((p) => p.android && p.android.release).map((p) => ({ id: p.id, title: p.title, ...p.android }));
     if (window.GROOWIN_HUB_APP) targets.push({ id: '_hub', title: 'Groowin', ...window.GROOWIN_HUB_APP });
+    // Фондағы тексеру мен хабарлама үшін тізімді қосымшаға береміз
+    try { native.setWatch && native.setWatch(JSON.stringify(targets.map((t) => ({ id: t.id, title: t.title, package: t.package, release: t.release })))); } catch (e) {}
     await Promise.all(targets.map(async (t) => {
       try {
         const have = +native.versionCode(t.package);
@@ -100,7 +102,29 @@
 
   function install(id) {
     const u = updates[id];
-    if (u && native && native.openExternal) native.openExternal(u.apk);
+    if (!u || !native) return;
+    if (native.installUpdate) native.installUpdate(id, u.apk);
+    else if (native.openExternal) native.openExternal(u.apk);
+  }
+
+  // Жүктеу барысы (Android қосымшасы шақырады): dl — жүктелуде, ready — орнату терезесі, err — қате
+  const progress = {};
+  window.__upd = function (id, state, pct) {
+    progress[id] = { state, pct };
+    const btn = document.querySelector(`[data-update="${CSS.escape(id)}"]`);
+    const text = state === 'dl' ? `Жүктелуде… ${pct}%` : state === 'ready' ? 'Орнату терезесі ашылды' : 'Жүктелмеді. Қайта бас';
+    if (btn) { btn.textContent = text; btn.disabled = state === 'dl'; }
+    else showToast(text);
+  };
+
+  let toastTimer = null;
+  function showToast(text) {
+    let t = $('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
   }
 
   /* ---------- Көрсету ---------- */
