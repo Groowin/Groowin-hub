@@ -207,16 +207,57 @@
   }
 
   /* Карта: ортада «Мен», айналасында жобалар, жобадан қадамдар тарайды */
+  /* Телефонда: тігінен ағаш. Жоғарыда «Мен», төмен қарай жобалар, әрқайсысынан қадамдар тарайды */
+  function renderTree(host, list, me) {
+    const W = Math.max(host.clientWidth, 300);
+    const X = 34, TX = 96; // діңгек және қадам нүктесі
+    const fit = (str) => { const n = Math.floor((W - TX - 22) / 8.3); return str.length > n ? str.slice(0, n - 1) + '…' : str; };
+    let y = 40, lines = '', nodes = '', k = 0;
+    nodes += `<g class="mp-me"><circle cx="${X}" cy="${y}" r="26"/><text x="${X}" y="${y + 6}" text-anchor="middle" style="font-size:15px">${esc(me.charAt(0).toUpperCase())}</text></g>
+      <text class="mp-me-name" x="${X + 40}" y="${y + 6}">${esc(fit(me))}</text>`;
+    let prev = y + 26;
+    list.forEach((p, i) => {
+      const py = y + 92;
+      const tasks = api.tasksOf(p.id).sort((a, b) => (a.done - b.done) || ((a.due || '9') < (b.due || '9') ? -1 : 1));
+      const pr = progress(tasks);
+      lines += `<path class="mp-link" style="${tint(p.color)}; --d:${i * 0.1}s" d="M${X} ${prev}L${X} ${py - 30}" pathLength="1"/>`;
+      nodes += `<g class="mp-proj" style="${tint(p.color)}; --d:${0.1 + i * 0.1}s" data-p="${esc(p.id)}" tabindex="0" role="button" aria-label="${esc(p.title)}">
+        <circle cx="${X}" cy="${py}" r="30"/>
+        ${art(p).replace('<svg class="art"', `<svg class="art" x="${X - 20}" y="${py - 22}" width="40" height="40"`)}
+        <text x="${X + 44}" y="${py - 2}" style="font-size:17px">${esc(fit(p.title))}</text>
+        <text class="mp-pct" x="${X + 44}" y="${py + 18}">${pr.all ? `${pr.done}/${pr.all} қадам` : 'қадам жоқ'}</text>
+      </g>`;
+      let ty = py + 34;
+      tasks.slice(0, 8).forEach((t) => {
+        ty += 36;
+        lines += `<path class="mp-twig" style="${tint(p.color)}; --d:${0.3 + k * 0.03}s" d="M${X} ${py + 30}C${X} ${ty} ${X + 20} ${ty} ${TX - 10} ${ty}" pathLength="1"/>`;
+        nodes += `<g class="mp-task${t.done ? ' done' : ''}" style="${tint(p.color)}; --d:${0.4 + k * 0.03}s" data-t="${esc(t.id)}" tabindex="0" role="checkbox" aria-checked="${t.done}">
+          <rect x="${TX - 12}" y="${ty - 17}" width="${W - TX + 8}" height="34" fill="transparent" stroke="none"/>
+          <circle cx="${TX}" cy="${ty}" r="9"/>
+          <text x="${TX + 18}" y="${ty + 5}">${esc(fit(t.task))}</text>
+        </g>`;
+        k++;
+      });
+      if (tasks.length > 8) { ty += 30; nodes += `<text class="mp-more" x="${TX - 8}" y="${ty + 5}">+${tasks.length - 8} қадам</text>`; }
+      prev = py + 30;
+      y = ty + 10;
+    });
+    const H = y + 40;
+    host.innerHTML = `<svg class="mp mp-tree" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Жобалар картасы">${lines}${nodes}</svg>`;
+  }
+
   function renderMap() {
     const host = $('pl-map');
     const list = api.projects();
+    const meName = ((window.groowinUser && window.groowinUser()) || 'Мен').trim();
+    if (list.length && host.clientWidth < 640) { renderTree(host, list, meName); return; }
     const w = Math.max(host.clientWidth, 320);
     const h = Math.max(host.clientHeight, 360);
     const W = 1000;
     const H = Math.round(W * Math.min(Math.max(h / w, 0.55), 1.6));
     const cx = W / 2, cy = H / 2;
     const rx = W * 0.3, ry = H * 0.3;
-    const me = (window.groowinUser && window.groowinUser()) || 'Мен';
+    const me = meName.split(/\s+/)[0];
     const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
     let lines = '', nodes = '', k = 0;
 
