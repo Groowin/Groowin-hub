@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -25,6 +27,24 @@ class MainActivity : Activity() {
     /** Сайт жолы → бөлек орнатылатын Android қосымшасы */
     private val nativeApps = mapOf("/aqsha-qayda" to "kz.unem.app")
 
+    /** Хаб таңдалған тақырыпты жібереді: жоғарғы және төменгі жолақ түсі соған ауысады */
+    inner class Bridge {
+        @JavascriptInterface fun setBars(bg: String, darkIcons: Boolean) {
+            runOnUiThread {
+                try {
+                    val c = android.graphics.Color.parseColor(bg)
+                    window.statusBarColor = c
+                    window.navigationBarColor = c
+                    var f = window.decorView.systemUiVisibility
+                    val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    f = if (darkIcons) f or light else f and light.inv()
+                    window.decorView.systemUiVisibility = f
+                    web.setBackgroundColor(c)
+                } catch (e: Exception) {}
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -37,6 +57,7 @@ class MainActivity : Activity() {
             // Хаб беті қосымша ішінде ашылғанын білуі үшін
             userAgentString = "$userAgentString GroowinApp/1"
         }
+        web.addJavascriptInterface(Bridge(), "GroowinApp")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val uri = req.url

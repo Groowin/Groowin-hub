@@ -9,10 +9,11 @@
     'beta' — Beta бөлімі (жаңа жобалар осында басталады, дайын болғанда 'main'-ге ауыстыр)
 
   url жоқ болса (null), карточка «Жақында» деп көрсетіледі.
-  icon: 'atom' | 'jar' | 'baton' | 'speech' — немесе кез келген басқа сөз:
+  icon: 'board' | 'atom' | 'jar' | 'baton' | 'speech' — немесе кез келген басқа сөз:
         онда атаудың бірінші әрпімен қолмен салынған белгі шығады.
 */
 window.GROOWIN_PROJECTS = [
+  { id: 'platform', title: 'Groowin платформасы', desc: 'Мұғалімге: ЖИ көмекші, ҚМЖ, викторина және QR-қатысу', url: 'https://groowin.github.io/groowin-site/platform/', icon: 'board', stage: 'main' },
   { id: 'physics', title: 'Physics-virtual', desc: 'Физиканы виртуалды тәжірибелер арқылы үйрен', url: 'https://groowin.github.io/groowin-site/', icon: 'atom', stage: 'main' },
   { id: 'unem', title: 'Үнем', desc: 'Ақшаң қайда кететінін бақылап, үнемдеуге көмектеседі', url: 'https://groowin.github.io/aqsha-qayda/', icon: 'jar', stage: 'main' },
   { id: 'maestro', title: 'Маэстро', desc: 'Тапсырмаларыңды үйлестіретін жеке агент', url: null, icon: 'baton', stage: 'beta' },
