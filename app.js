@@ -49,6 +49,12 @@
     location.href = item.url;
   }
 
+  /** Сабақ режимі: зертхана үлкен экранда, жанында QR */
+  function lessonUrl(item) {
+    return 'lesson.html?' + new URLSearchParams({ u: item.url, t: item.title, p: item.project }).toString();
+  }
+  const lessonIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20l4-4 4 4"/></svg>';
+
   function projectItem(p) { return { url: p.url, title: p.title, project: p.id, hint: p.desc }; }
 
   document.addEventListener('click', (e) => {
@@ -65,7 +71,7 @@
 
   function tile(p) {
     const inner = `
-      <span class="tile-art">${window.groowinArt(p.icon, p.title)}</span>
+      <span class="tile-art">${window.groowinArt(p.icon, p.title, p.color)}</span>
       <span class="tile-text">
         <span class="tile-title">${esc(p.title)}<span class="flags"></span></span>
         <span class="tile-desc">${esc(p.desc)}</span>
@@ -91,10 +97,11 @@
     $('recent-list').innerHTML = list.map((r) => {
       const p = byId(r.project);
       const sub = r.url === p.url ? 'Жоба' : p.title;
-      return `<li><a class="chip" href="${esc(r.url)}" data-open="${esc(JSON.stringify(r))}">
-        <span class="chip-art">${window.groowinArt(p.icon, p.title)}</span>
+      const lesson = r.url !== p.url ? `<a class="chip-lesson" href="${esc(lessonUrl(r))}" title="Сабақта көрсету" aria-label="${esc(r.title)}: сабақта көрсету">${lessonIcon}</a>` : '';
+      return `<li class="chip-wrap"><a class="chip" href="${esc(r.url)}" data-open="${esc(JSON.stringify(r))}">
+        <span class="chip-art">${window.groowinArt(p.icon, p.title, p.color)}</span>
         <span class="chip-text"><span class="chip-title">${esc(r.title)}</span><span class="chip-sub">${esc(sub)}</span></span>
-      </a></li>`;
+      </a>${lesson}</li>`;
     }).join('');
     syncShortcuts();
   }
@@ -182,8 +189,9 @@
       lastGroup = group;
       const sub = r.kind === 'project' ? p.desc : r.hint || p.title;
       return `${head}<li class="finder-item" id="fi-${i}" role="option" aria-selected="${i === active}" data-i="${i}">
-        <span class="finder-art">${window.groowinArt(p.icon, p.title)}</span>
+        <span class="finder-art">${window.groowinArt(p.icon, p.title, p.color)}</span>
         <span class="finder-text"><span class="finder-title">${mark(r.title, q)}</span><span class="finder-sub">${esc(sub)}</span></span>
+        ${r.kind !== 'project' && r.url !== p.url ? `<button class="finder-lesson" type="button" data-lesson="${i}" title="Сабақта көрсету: үлкен экран және QR">${lessonIcon}<span>Сабақта</span></button>` : ''}
       </li>`;
     }).join('');
     input.setAttribute('aria-activedescendant', 'fi-' + active);
@@ -219,9 +227,22 @@
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); }
+    else if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      const r = results[active];
+      if (r && r.kind !== 'project' && r.url !== byId(r.project).url) { closeFinder(); remember(r); location.href = lessonUrl(r); }
+    }
     else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
   });
   listEl.addEventListener('click', (e) => {
+    const lb = e.target.closest('[data-lesson]');
+    if (lb) {
+      const r = results[+lb.dataset.lesson];
+      closeFinder();
+      remember({ url: r.url, title: r.title, project: r.project, hint: r.hint });
+      location.href = lessonUrl(r);
+      return;
+    }
     const li = e.target.closest('.finder-item');
     if (li) choose(+li.dataset.i);
   });

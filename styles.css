@@ -1,12 +1,12 @@
-@font-face { font-family: 'Unbounded'; src: url(fonts/unbounded-cyr.woff2) format('woff2'); font-weight: 500 700; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
-@font-face { font-family: 'Unbounded'; src: url(fonts/unbounded-cyrext.woff2) format('woff2'); font-weight: 500 700; font-display: swap; unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
-@font-face { font-family: 'Unbounded'; src: url(fonts/unbounded-lat.woff2) format('woff2'); font-weight: 500 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Geologica'; src: url(fonts/geologica-cyrext.woff2) format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
+@font-face { font-family: 'Geologica'; src: url(fonts/geologica-cyr.woff2) format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Geologica'; src: url(fonts/geologica-lat.woff2) format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Onest'; src: url(fonts/onest-cyr.woff2) format('woff2'); font-weight: 400 600; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: 'Onest'; src: url(fonts/onest-cyrext.woff2) format('woff2'); font-weight: 400 600; font-display: swap; unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F; }
 @font-face { font-family: 'Onest'; src: url(fonts/onest-lat.woff2) format('woff2'); font-weight: 400 600; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 :root {
-  --display: 'Unbounded', system-ui, sans-serif;
+  --display: 'Geologica', 'Onest', system-ui, sans-serif;
   --text: 'Onest', system-ui, sans-serif;
 }
 
@@ -20,6 +20,15 @@
   --line: #DCD5C8;      /* жиек */
   --wash: #E6DFD1;      /* иллюстрациядағы дақ */
   color-scheme: light;
+}
+
+/* Иллюстрация түстері: жұмсақ дақ (wash-*) және ашық екпін (accent-*) */
+:root, [data-theme="milk"], [data-theme="white"] {
+  --wash-ochre: #F2DDAE; --accent-ochre: #C98A1B;
+  --wash-blue: #CFE0F5;  --accent-blue: #2F6BD8;
+  --wash-green: #D3E7CB; --accent-green: #3A8A4C;
+  --wash-lilac: #E2D6F3; --accent-lilac: #7A5BC7;
+  --wash-coral: #F7D3C6; --accent-coral: #D4603F;
 }
 [data-theme="white"] {
   --bg: #FFFFFF;
@@ -40,10 +49,23 @@
   --line: #2E2D2A;
   --wash: #2B2925;
   color-scheme: dark;
+  --wash-ochre: #4A3D22; --accent-ochre: #E8B04A;
+  --wash-blue: #23344D;  --accent-blue: #7FA8F0;
+  --wash-green: #263D2A; --accent-green: #7CC48A;
+  --wash-lilac: #352C49; --accent-lilac: #B59BEB;
+  --wash-coral: #4A2A22; --accent-coral: #F0937A;
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+button, a, [role="option"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* Басқанда: сәл кішірейеді, түс өзгермейді */
+a.tile, .chip, .find-open, .icon-btn, .btn, .install, .themes button, .update-bar button, .finder-item {
+  transition: transform .12s ease, border-color .2s, background-color .2s;
+}
+a.tile:active, .chip:active, .find-open:active, .finder-item:active { transform: scale(.98); }
+.icon-btn:active, .btn:active, .install:active, .themes button:active, .update-bar button:active { transform: scale(.94); }
+:focus:not(:focus-visible) { outline: none; }
 body {
   margin: 0;
   background: var(--bg);
@@ -151,6 +173,8 @@ h1, h2, p { margin: 0; }
 .art .wash { fill: var(--wash); transform: translate(4px, 5px); }
 .art .ink { fill: none; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; filter: url(#ink-tremble); }
 .art .fill-ink { fill: var(--ink); }
+.art .ink .accent { stroke: var(--accent, var(--ink)); }
+.art .ink .fill-accent { fill: var(--accent, var(--ink)); stroke: var(--accent, var(--ink)); }
 .art .mono { font: 600 34px var(--display); fill: var(--ink); stroke: none; }
 
 /* Негізгі жобалар */
@@ -378,6 +402,37 @@ kbd {
 .finder-title { font-weight: 500; }
 .finder-title mark { background: none; color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .finder-sub { font-size: .875rem; color: var(--graphite); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.finder-lesson {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-left: auto;
+  flex: none;
+  padding: .45rem .7rem;
+  font: 500 .8125rem/1 var(--text);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.finder-lesson:hover { border-color: var(--ink); }
+.finder-lesson svg, .chip-lesson svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.chip-wrap { position: relative; display: flex; }
+.chip-wrap .chip { padding-right: 2.9rem; }
+.chip-lesson {
+  position: absolute;
+  right: .45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 32px; height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.chip-lesson:hover { border-color: var(--ink); }
 .finder-empty { padding: 1.5rem .75rem; color: var(--graphite); }
 .finder-foot {
   display: flex;
@@ -493,6 +548,12 @@ kbd {
 .news-art { width: 34px; height: 34px; flex: none; }
 .news-name { font: 500 1rem/1.2 var(--display); }
 .news-items { display: grid; gap: .45rem; padding-left: 2.75rem; }
+.news-list { gap: 0; }
+.news-project { padding: .9rem 0; border-top: 1px solid var(--line); }
+.news-project:first-child { border-top: 0; padding-top: .2rem; }
+.news-last { padding-left: 2.75rem; display: grid; gap: .2rem; }
+.news-last time { color: var(--graphite); font-size: .875rem; }
+.news-quiet { color: var(--graphite); }
 .news-items li { display: grid; grid-template-columns: 5.5rem 1fr; gap: .75rem; font-size: .9375rem; }
 .news-items time { color: var(--graphite); white-space: nowrap; }
 
@@ -561,6 +622,53 @@ kbd {
 .toast[hidden] { display: none; }
 .update-bar button:disabled { opacity: .8; cursor: progress; }
 
+/* Кіріспе анимация */
+.intro-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  transition: opacity .55s ease, transform .7s cubic-bezier(.7,0,.3,1);
+}
+.splash-mark { display: grid; justify-items: center; gap: .4rem; }
+.splash-mark svg { width: 176px; height: 176px; overflow: visible; }
+.s-wash { fill: var(--wash-green); transform-origin: 256px 280px; transform: scale(0); animation: s-pop .6s .55s cubic-bezier(.3,1.5,.5,1) forwards; }
+.s-line {
+  fill: none; stroke: var(--ink); stroke-width: 24; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+}
+.s1 { animation: s-draw .55s .05s cubic-bezier(.6,0,.3,1) forwards; }
+.s2 { animation: s-draw .45s .45s cubic-bezier(.6,0,.3,1) forwards; }
+.s3 { animation: s-draw .3s .8s ease-out forwards; }
+.s-leaf { fill: var(--accent-green); transform-origin: 290px 100px; transform: scale(0) rotate(-40deg); animation: s-leaf .5s 1s cubic-bezier(.3,1.6,.5,1) forwards; }
+.splash-word {
+  font: 650 2.25rem/1 var(--display);
+  letter-spacing: -0.02em;
+  opacity: 0;
+  transform: translateY(8px);
+  animation: s-word .45s .9s ease-out forwards;
+}
+@keyframes s-draw { to { stroke-dashoffset: 0; } }
+@keyframes s-pop { to { transform: scale(1); } }
+@keyframes s-leaf { to { transform: scale(1) rotate(0); } }
+@keyframes s-word { to { opacity: 1; transform: none; } }
+.splash-out .intro-splash { opacity: 0; transform: scale(1.06); pointer-events: none; }
+
+/* Хаб ашылғанда: карточкалар кезекпен көтеріледі */
+.is-splash .top, .is-splash .intro, .is-splash main > *, .is-splash .foot { opacity: 0; }
+.splash-out .top, .splash-out .intro, .splash-out .foot { animation: rise .6s .1s cubic-bezier(.2,.8,.2,1) both; }
+.splash-out main > * { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
+.splash-out main > :nth-child(2) { animation-delay: .08s; }
+.splash-out main > :nth-child(3) { animation-delay: .16s; }
+.splash-out main > :nth-child(4) { animation-delay: .24s; }
+.splash-out main > :nth-child(5) { animation-delay: .32s; }
+.splash-out .grid li { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
+.splash-out .grid li:nth-child(2) { animation-delay: .22s; }
+.splash-out .grid li:nth-child(3) { animation-delay: .3s; }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
 /* Компьютер (16:9): сол жақта Groowin, оң жақта жобалар */
 @media (min-width: 64rem) {
   body {
@@ -619,5 +727,5 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  * { transition: none !important; animation: none !important; }
 }

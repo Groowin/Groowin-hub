@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-milk.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="preload" href="fonts/unbounded-cyr.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/geologica-cyr.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/onest-cyr.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script src="theme.js"></script>
@@ -22,6 +22,35 @@
       <feDisplacementMap in="SourceGraphic" scale="2.2"/>
     </filter>
   </svg>
+
+  <!-- Кіріспе анимация: «g» өзі сызылады, өскін шығады, сосын хаб ашылады -->
+  <div class="intro-splash" id="splash" aria-hidden="true">
+    <div class="splash-mark">
+      <svg viewBox="0 0 512 512">
+        <path class="s-wash" d="M190 208c40-34 132-30 158 12s14 118-42 134-130-2-140-58 0-70 24-88z"/>
+        <path class="s-line s1" pathLength="1" d="M318 214c-6-34-40-50-74-42-38 9-56 46-46 82 9 32 44 48 76 38 30-9 44-38 44-64v-30"/>
+        <path class="s-line s2" pathLength="1" d="M318 196v128c0 52-34 82-82 82-30 0-54-12-68-30"/>
+        <path class="s-line s3" pathLength="1" d="M256 168c-4-30 8-58 32-74"/>
+        <path class="s-leaf" d="M288 94c26-8 58 2 70 24-28 10-58 4-70-24z"/>
+      </svg>
+      <span class="splash-word">groowin</span>
+    </div>
+  </div>
+  <script>
+    // Қосымшада әр ашқанда, сайтта бір сессияда бір рет
+    (function () {
+      var el = document.getElementById('splash');
+      var inApp = /GroowinApp/.test(navigator.userAgent);
+      var seen = false;
+      try { seen = sessionStorage.getItem('groowin-splash') === '1'; sessionStorage.setItem('groowin-splash', '1'); } catch (e) {}
+      if ((!inApp && seen) || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.remove(); return; }
+      document.documentElement.classList.add('is-splash');
+      setTimeout(function () {
+        document.documentElement.classList.add('splash-out');
+        setTimeout(function () { el.remove(); document.documentElement.classList.remove('is-splash', 'splash-out'); }, 700);
+      }, 1500);
+    })();
+  </script>
 
   <header class="top">
     <a class="brand" href="./" aria-label="Groowin, басты бет">
@@ -98,7 +127,7 @@
         <button class="finder-close" id="finder-close" type="button">Жабу</button>
       </div>
       <ul class="finder-list" id="finder-list" role="listbox"></ul>
-      <p class="finder-foot"><kbd>↑</kbd> <kbd>↓</kbd> таңдау, <kbd>Enter</kbd> ашу, <kbd>Esc</kbd> жабу</p>
+      <p class="finder-foot"><kbd>↑</kbd> <kbd>↓</kbd> таңдау, <kbd>Enter</kbd> ашу, <kbd>Shift</kbd>+<kbd>Enter</kbd> сабақта көрсету, <kbd>Esc</kbd> жабу</p>
     </div>
   </dialog>
 
@@ -107,7 +136,7 @@
       <h2 id="news-title">Жаңалықтар</h2>
       <button class="finder-close" id="news-close" type="button">Жабу</button>
     </div>
-    <p class="sheet-note">Жобалардағы соңғы өзгерістер. Өзгеріс болған жоба «Жаңа» деп белгіленеді, ашқанда белгі кетеді.</p>
+    <p class="sheet-note">Әр жобаның соңғы өзгерісі. Жаңасы бар жоба «Жаңа» деп белгіленеді, ашқанда белгі кетеді.</p>
     <ul class="news-list" id="news-list"></ul>
   </dialog>
 

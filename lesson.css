@@ -1,0 +1,73 @@
+/* Сабақ режимі: сол жақта зертхана, оң жақта QR панелі */
+body.lesson {
+  display: grid;
+  grid-template-columns: 1fr minmax(17rem, 22rem);
+  grid-template-rows: 1fr;
+  grid-template-areas: none;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+.lesson .stage { grid-area: auto; align-self: stretch; min-width: 0; padding: 0; margin: 0; width: auto; max-width: none; background: var(--paper); }
+.stage iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  border-left: 1px solid var(--line);
+  background: var(--bg);
+  overflow-y: auto;
+}
+.rail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  align-self: flex-start;
+  font: 600 1.0625rem/1 var(--display);
+  padding: .4rem .6rem .4rem .2rem;
+  border-radius: 10px;
+}
+.rail-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rail-title { display: flex; gap: .8rem; align-items: center; }
+.rail-art { width: 56px; height: 56px; flex: none; }
+.rail-project { color: var(--graphite); font-size: .875rem; }
+.rail-title h1 { font: 600 1.25rem/1.25 var(--display); letter-spacing: -0.015em; text-wrap: balance; }
+.qr-card {
+  display: grid;
+  gap: .8rem;
+  padding: 1rem;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  cursor: zoom-in;
+}
+.qr svg { display: block; width: 100%; height: auto; border-radius: 10px; }
+.qr-hint { font-size: .9375rem; color: var(--graphite); }
+.rail-actions { display: grid; gap: .6rem; margin-top: auto; }
+.qr-big {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / .72);
+  cursor: zoom-out;
+}
+.qr-big[hidden] { display: none; }
+.qr-big-box { display: grid; justify-items: center; gap: 1rem; color: #fff; text-align: center; padding: 1rem; }
+.qr-big-box .qr { width: min(78vh, 86vw); }
+.qr-big-box p { font: 600 1.5rem/1.2 var(--display); }
+.qr-big-box .qr-big-hint { font: 400 1rem/1.4 var(--text); opacity: .8; }
+
+@media (max-width: 48rem) {
+  body.lesson { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+  .rail { border-left: 0; border-top: 1px solid var(--line); padding: 1rem; gap: .8rem; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .rail-title { flex: 1; min-width: 12rem; }
+  .qr-card { width: 84px; padding: .4rem; border-radius: 12px; }
+  .qr-hint, .rail-actions #copy { display: none; }
+  .rail-actions { margin: 0; width: 100%; }
+}

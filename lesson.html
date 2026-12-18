@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Сабақ режимі</title>
+  <meta name="theme-color" content="#F2EEE6">
+  <link rel="icon" href="icons/icon-milk.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="lesson.css">
+  <script src="theme.js"></script>
+</head>
+<body class="lesson">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="ink-tremble">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7"/>
+      <feDisplacementMap in="SourceGraphic" scale="2.2"/>
+    </filter>
+  </svg>
+
+  <main class="stage">
+    <iframe id="frame" title="Зертхана" allow="fullscreen; accelerometer; gyroscope" allowfullscreen></iframe>
+  </main>
+
+  <aside class="rail" aria-label="Сабақ">
+    <a class="rail-back" href="./" id="back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      Groowin
+    </a>
+
+    <div class="rail-title">
+      <span class="rail-art" id="art"></span>
+      <div>
+        <p class="rail-project" id="project"></p>
+        <h1 id="title"></h1>
+      </div>
+    </div>
+
+    <button class="qr-card" id="qr-open" type="button" aria-label="QR-ды үлкейту">
+      <span class="qr" id="qr"></span>
+      <span class="qr-hint">Оқушылар сканерлеп, осы бетті өз телефонынан ашады</span>
+    </button>
+
+    <div class="rail-actions">
+      <button class="btn btn-ink" id="full" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        Толық экран
+      </button>
+      <button class="btn" id="copy" type="button">Сілтемені көшіру</button>
+    </div>
+  </aside>
+
+  <div class="qr-big" id="qr-big" hidden>
+    <div class="qr-big-box">
+      <span class="qr" id="qr-lg"></span>
+      <p id="qr-big-title"></p>
+      <p class="qr-big-hint">Камерамен сканерле. Жабу үшін кез келген жерді бас.</p>
+    </div>
+  </div>
+
+  <script src="projects.js"></script>
+  <script src="illustrations.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="lesson.js"></script>
+</body>
+</html>

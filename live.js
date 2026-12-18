@@ -170,21 +170,25 @@
     if (btn) btn.hidden = !Object.values(news).some((l) => l && l.length);
   }
 
+  // Жоба астына жоба; әрқайсысында тек соңғы өзгеріс (тарих емес)
   function renderNews() {
     const list = projects
-      .filter((p) => news[p.id] && news[p.id].length)
+      .filter((p) => p.url && p.source)
       .sort((a, b) => latest(b.id) - latest(a.id));
-    $('news-list').innerHTML = list.length ? list.map((p) => `
+    $('news-list').innerHTML = list.map((p) => {
+      const last = news[p.id] && news[p.id][0];
+      return `
       <li class="news-project">
         <div class="news-head">
-          <span class="news-art">${window.groowinArt(p.icon, p.title)}</span>
+          <span class="news-art">${window.groowinArt(p.icon, p.title, p.color)}</span>
           <span class="news-name">${esc(p.title)}</span>
           ${isNew(p.id) ? '<span class="flag">Жаңа</span>' : ''}
         </div>
-        <ul class="news-items">
-          ${news[p.id].map((n) => `<li><time datetime="${new Date(n.date).toISOString()}">${when(n.date)}</time><span>${esc(n.text)}</span></li>`).join('')}
-        </ul>
-      </li>`).join('') : '<li class="finder-empty">Әзірге жаңалық жоқ.</li>';
+        ${last
+          ? `<div class="news-last"><span>${esc(last.text)}</span><time datetime="${new Date(last.date).toISOString()}">${when(last.date)}</time></div>`
+          : '<div class="news-last news-quiet">Әзірге өзгеріс жоқ.</div>'}
+      </li>`;
+    }).join('');
   }
 
   document.addEventListener('click', (e) => {

@@ -1,6 +1,6 @@
 // Хабтың өз файлдарын сақтайды: желі болмаса да ашылады.
 // Файл өзгерсе, VERSION-ды көтер.
-const VERSION = 'groowin-hub-v7';
+const VERSION = 'groowin-hub-v9';
 const SHELL = [
   './',
   'index.html',
@@ -12,6 +12,10 @@ const SHELL = [
   'search-index.js',
   'live.js',
   'account.js',
+  'lesson.html',
+  'lesson.js',
+  'lesson.css',
+  'vendor/qrcode.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-white.svg',
@@ -19,9 +23,9 @@ const SHELL = [
   'icons/icon-black.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  'fonts/unbounded-cyr.woff2',
-  'fonts/unbounded-cyrext.woff2',
-  'fonts/unbounded-lat.woff2',
+  'fonts/geologica-cyr.woff2',
+  'fonts/geologica-cyrext.woff2',
+  'fonts/geologica-lat.woff2',
   'fonts/onest-cyr.woff2',
   'fonts/onest-cyrext.woff2',
   'fonts/onest-lat.woff2',
@@ -44,7 +48,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
 
   // Беттер мен жобалар тізімі: алдымен желі (жаңа жоба бірден көрінуі үшін), болмаса кэш.
-  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|search-index|live|account)\.js$|\.css$/.test(req.url);
+  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|search-index|live|account|lesson)\.js$|\.css$/.test(req.url);
   if (fresh) {
     e.respondWith(
       fetch(req)
