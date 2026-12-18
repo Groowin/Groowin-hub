@@ -1,0 +1,22 @@
+name: Іздеу индексін жаңарту
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: groowin-site жүктеу
+        run: git clone --depth 1 https://github.com/Groowin/groowin-site "$RUNNER_TEMP/site"
+      - run: python3 scripts/build_index.py "$RUNNER_TEMP/site"
+      - name: Өзгерсе, сақтау
+        run: |
+          if git diff --quiet search-index.js; then echo "Өзгеріс жоқ"; exit 0; fi
+          git config user.name "groowin-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Іздеу индексі жаңартылды"
+          git push

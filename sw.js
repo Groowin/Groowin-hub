@@ -1,6 +1,6 @@
 // Хабтың өз файлдарын сақтайды: желі болмаса да ашылады.
 // Файл өзгерсе, VERSION-ды көтер.
-const VERSION = 'groowin-hub-v5';
+const VERSION = 'groowin-hub-v6';
 const SHELL = [
   './',
   'index.html',
@@ -10,6 +10,8 @@ const SHELL = [
   'illustrations.js',
   'theme.js',
   'search-index.js',
+  'live.js',
+  'account.js',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-white.svg',
@@ -42,7 +44,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
 
   // Беттер мен жобалар тізімі: алдымен желі (жаңа жоба бірден көрінуі үшін), болмаса кэш.
-  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|search-index)\.js$|\.css$/.test(req.url);
+  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|search-index|live|account)\.js$|\.css$/.test(req.url);
   if (fresh) {
     e.respondWith(
       fetch(req)
@@ -52,5 +54,9 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  e.respondWith(caches.match(req).then((r) => r || fetch(req)));
+  // Қалғаны (шрифт, иконка, vendor): алдымен кэш, болмаса желіден алып сақтаймыз
+  e.respondWith(caches.match(req).then((r) => r || fetch(req).then((res) => {
+    if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+    return res;
+  })));
 });

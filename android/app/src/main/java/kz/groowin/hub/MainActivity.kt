@@ -75,6 +75,17 @@ class MainActivity : Activity() {
             } catch (e: Exception) {}
         }
 
+        /** Қосымша нұсқасы (versionCode). Орнатылмаса -1. Жаңарту бар-жоғын тексеру үшін */
+        @JavascriptInterface fun versionCode(pkg: String): Long = try {
+            val info = packageManager.getPackageInfo(pkg, 0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        } catch (e: Exception) { -1L }
+
+        /** APK жүктеу: тек Groowin реполарынан */
+        @JavascriptInterface fun openExternal(url: String) {
+            if (url.startsWith("https://github.com/Groowin/")) runOnUiThread { openOutside(Uri.parse(url)) }
+        }
+
         @JavascriptInterface fun openApp(pkg: String, apk: String, title: String, url: String) {
             runOnUiThread {
                 if (launchApp(pkg)) return@runOnUiThread

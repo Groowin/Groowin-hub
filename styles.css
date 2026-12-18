@@ -393,6 +393,158 @@ kbd {
   .finder { width: 100%; max-width: none; max-height: 100%; height: 100%; margin: 0; border-radius: 0; border: 0; }
 }
 
+/* Жоғарғы жолдағы дөңгелек батырмалар */
+.icon-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px; height: 44px;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: border-color .2s;
+}
+.icon-btn[hidden] { display: none; }
+.icon-btn:hover { border-color: var(--graphite); }
+.icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dot-new {
+  position: absolute;
+  top: 9px; right: 10px;
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.dot-new[hidden] { display: none; }
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  font: 600 .8125rem/1 var(--display);
+  color: var(--on-ink);
+  background: var(--ink);
+}
+.avatar[hidden] { display: none; }
+.account-btn.signed svg { display: none; }
+.account-btn.signed { padding: 3px; }
+.avatar-lg { width: 52px; height: 52px; font-size: 1.05rem; flex: none; }
+
+/* «Жаңа», «Жаңарту бар» */
+.flags:empty { display: none; }
+.flags { display: inline-flex; vertical-align: .2em; margin-left: .5rem; }
+.flag {
+  font: 500 .6875rem/1 var(--text);
+  letter-spacing: .01em;
+  color: var(--on-ink);
+  background: var(--ink);
+  border-radius: 999px;
+  padding: .3rem .55rem;
+  white-space: nowrap;
+}
+.flag-update { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+.update-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem 1rem;
+  margin-bottom: 1.25rem;
+  padding: .8rem .9rem .8rem 1.1rem;
+  color: var(--on-ink);
+  background: var(--ink);
+  border-radius: 16px;
+}
+.update-bar[hidden] { display: none; }
+.update-bar span { flex: 1; min-width: 12rem; }
+.update-bar button {
+  font: 500 .9375rem/1 var(--text);
+  color: var(--ink);
+  background: var(--on-ink);
+  border: 0;
+  border-radius: 999px;
+  padding: .6rem 1rem;
+  cursor: pointer;
+}
+
+/* Бүйір терезелер: жаңалықтар, аккаунт */
+.sheet {
+  width: min(100% - 1.5rem, 30rem);
+  max-height: min(86vh, 44rem);
+  margin: 8vh auto auto;
+  padding: 1.25rem 1.4rem 1.4rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / .35);
+}
+.sheet::backdrop { background: rgb(0 0 0 / .32); backdrop-filter: blur(2px); }
+.sheet[open] { animation: finder-in .18s ease-out; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .6rem; }
+.sheet-head h2 { font: 600 1.25rem/1.2 var(--display); letter-spacing: -0.015em; }
+.sheet-note { color: var(--graphite); font-size: .9375rem; margin-bottom: 1.1rem; }
+
+.news-list { display: grid; gap: 1.25rem; }
+.news-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.news-art { width: 34px; height: 34px; flex: none; }
+.news-name { font: 500 1rem/1.2 var(--display); }
+.news-items { display: grid; gap: .45rem; padding-left: 2.75rem; }
+.news-items li { display: grid; grid-template-columns: 5.5rem 1fr; gap: .75rem; font-size: .9375rem; }
+.news-items time { color: var(--graphite); white-space: nowrap; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  width: 100%;
+  min-height: 48px;
+  padding: .7rem 1rem;
+  font: 500 1rem/1 var(--text);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  cursor: pointer;
+  transition: border-color .2s;
+}
+.btn:hover { border-color: var(--graphite); }
+.btn svg { width: 20px; height: 20px; }
+.btn-ink { color: var(--on-ink); background: var(--ink); border-color: var(--ink); }
+.btn:disabled { opacity: .6; cursor: progress; }
+.or { display: flex; align-items: center; gap: .75rem; margin: 1.1rem 0; color: var(--graphite); font-size: .875rem; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.acc-form { display: grid; gap: .85rem; }
+.acc-form label { display: grid; gap: .35rem; font-size: .875rem; font-weight: 500; }
+.acc-form input {
+  font: 400 1rem/1.3 var(--text);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: .75rem .9rem;
+}
+.acc-form input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.acc-switch { font-size: .9375rem; color: var(--graphite); text-align: center; }
+.acc-user { display: flex; align-items: center; gap: .9rem; margin-bottom: 1rem; }
+.acc-who { display: grid; min-width: 0; }
+.acc-who span:first-child { font: 500 1.0625rem/1.3 var(--display); }
+.acc-who span:last-child { color: var(--graphite); font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; }
+.acc-msg { margin-top: .9rem; font-size: .9375rem; min-height: 1.2em; }
+.acc-msg.is-err { color: #B3261E; }
+[data-theme="black"] .acc-msg.is-err { color: #F2B8B5; }
+@media (max-width: 30rem) {
+  .sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: 22px 22px 0 0; max-height: 92vh; }
+  .top-actions { gap: .45rem; }
+  .icon-btn { width: 40px; height: 40px; }
+  .themes button { width: 30px; height: 30px; }
+  .themes .dot { width: 18px; height: 18px; }
+}
+
 /* Компьютер (16:9): сол жақта Groowin, оң жақта жобалар */
 @media (min-width: 64rem) {
   body {

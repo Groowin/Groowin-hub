@@ -23,7 +23,18 @@
     const list = readRecent().filter((r) => r.url !== item.url);
     list.unshift({ url: item.url, title: item.title, project: item.project, hint: item.hint || '', at: Date.now() });
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch (e) {}
+    document.dispatchEvent(new CustomEvent('groowin:open', { detail: item }));
+    document.dispatchEvent(new CustomEvent('groowin:change'));
   }
+
+  // Аккаунт синхрондауы үшін
+  window.groowinRecent = {
+    read: readRecent,
+    write(list) {
+      try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch (e) {}
+      renderRecent();
+    },
+  };
 
   /** Бір жерден ашу: тізімге жазады, қосымшада жобаның өз Android қосымшасын ашады */
   function open(item) {
@@ -56,12 +67,12 @@
     const inner = `
       <span class="tile-art">${window.groowinArt(p.icon, p.title)}</span>
       <span class="tile-text">
-        <span class="tile-title">${esc(p.title)}</span>
+        <span class="tile-title">${esc(p.title)}<span class="flags"></span></span>
         <span class="tile-desc">${esc(p.desc)}</span>
       </span>
       ${p.url ? arrow : '<span class="soon">Жақында</span>'}`;
     return p.url
-      ? `<li><a class="tile" href="${esc(p.url)}" data-open="${esc(JSON.stringify(projectItem(p)))}" aria-label="${esc(p.title)} ашу">${inner}</a></li>`
+      ? `<li><a class="tile" href="${esc(p.url)}" data-id="${esc(p.id)}" data-open="${esc(JSON.stringify(projectItem(p)))}" aria-label="${esc(p.title)} ашу">${inner}</a></li>`
       : `<li><div class="tile is-soon">${inner}</div></li>`;
   }
 

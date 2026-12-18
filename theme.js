@@ -29,9 +29,11 @@
     document.querySelectorAll('.themes button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.set === t)));
   }
 
-  function set(t) {
+  function set(t, silent) {
+    if (!THEMES[t]) return;
     try { localStorage.setItem(KEY, t); } catch (e) {}
     apply(t);
+    if (!silent) document.dispatchEvent(new CustomEvent('groowin:change'));
   }
 
   function mountPicker(el) {
@@ -63,5 +65,5 @@
     apply(current());
   });
 
-  window.groowinTheme = { set, current };
+  window.groowinTheme = { set, current, stored };
 })();

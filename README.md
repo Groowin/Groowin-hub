@@ -41,3 +41,17 @@ APK `main`-ге `android/` өзгергенде GitHub Actions арқылы жи
 Releases → `latest` → `Groowin.apk`.
 Тұрақты қолтаңба үшін репо Secrets-ке `GROOWIN_KEYSTORE_B64` және `GROOWIN_KS_PASS` қос
 (әйтпесе әр жиналым debug кілтімен қол қойылады да, жаңарту ескісінің үстіне орнатылмауы мүмкін).
+
+## Функциялар
+
+- **Іздеу** (`Ctrl K`, `/`): жобалар және `search-index.js`-тегі беттер. Индексті
+  `scripts/build_index.py` жасайды, `.github/workflows/index.yml` күн сайын жаңартады.
+- **Жалғастыру**: соңғы ашылған жобалар мен беттер (құрылғыда, кірсең аккаунтта).
+- **Тез жолдар**: `?open=<id>`, `?go=<url>`, `#search`; PWA shortcuts және Android иконкасы.
+- **Жаңалықтар және «Жаңа» белгісі** (`live.js`): `source` бойынша GitHub-тағы соңғы коммиттер.
+  Коммит хабарламасы жаңалық мәтіні болады, сондықтан оны қазақша, түсінікті жаз.
+- **Жаңартулар**: Groowin Android қосымшасы `android.release` репосындағы `build N`
+  нөмірін телефондағы versionCode-пен салыстырады.
+- **Аккаунт** (`account.js`): платформамен бір Supabase. Деректер `user_metadata.groowin_hub`-та.
+  Google арқылы кіру үшін Supabase → Authentication → URL Configuration → Redirect URLs-ке
+  `https://groowin.github.io/Groowin-hub/` қос.

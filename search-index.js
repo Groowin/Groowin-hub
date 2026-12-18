@@ -2,7 +2,7 @@
   Іздеу индексі: жобалардың ішіндегі нақты беттер.
   Жобаларды іздеу projects.js-тен өздігінен алынады; мұнда тек ішкі беттер.
   Жол: { title, project (projects.js id), hint (қосымша мәтін), url }
-  Physics-virtual тізімі groowin-site/Physics-virtual папкасынан жасалды.
+  Бұл файлды scripts/build_index.py жасайды, қолмен өзгертпе.
 */
 window.GROOWIN_INDEX = [
   {"title": "Еркін түсу", "project": "physics", "hint": "Кинематика, 1.1", "url": "https://groowin.github.io/groowin-site/Physics-virtual/1.1%20%D0%95%D1%80%D0%BA%D1%96%D0%BD%20%D1%82%D2%AF%D1%81%D1%83.html"},
