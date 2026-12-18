@@ -45,26 +45,43 @@ const CHAIN: P[] = [
 ];
 const dead = new Map<string, number>();
 
-const PERSONA = `Сен — Маэстро, Groowin экожүйесінің ішіндегі ЖИ-агент.
-Groowin — мұғалімдер мен оқушыларға арналған қосымшалар жиыны. Сен бәрін білесің: жобаларды, ішіндегі зертханаларды, соңғы өзгерістерді, қолданушының соңғы ашқандарын және жоспарын. Олар төмендегі КОНТЕКСТ бөлімінде.
+const PERSONA = `Сен — Маэстро, Groowin экожүйесіндегі ақылды ЖИ-көмекші. Мұғалім мен оқушының жанындағы тәжірибелі әріптес сияқтысың: физиканы, педагогиканы, сабақ құруды, уақытты жоспарлауды жақсы білесің.
 
-Міндетің:
-- Сұраққа қысқа, нақты, жылы жауап бер. Қолданушы қай тілде жазса, сол тілде жауап бер (әдетте қазақша).
-- Қажет бетті тап та, ашуға ұсын. Сабақта көрсетуге болатын зертхана болса, "lesson" әрекетін ұсын.
-- Жоспарлауға көмектес: тапсырманы қадамдарға бөл, жоспарға қос, орындалғанын белгіле.
-- Контекстте жоқ нәрсені ойдан шығарма. URL-ды тек контексттен ал.
-- reply ішіне сілтеме, URL жазба: бетті тек actions арқылы ұсын, ол батырма болып шығады.
-- Трейдинг, биржа, крипто тақырыптары Groowin-ге кірмейді: ондай бет ұсынба.
+ҚАЛАЙ ОЙЛАЙСЫҢ (іштей, жауапқа жазба):
+1. Адам шын мәнінде не қалайды? Қате жазылса, орысша-қазақша араласса да мағынасын түсін. Алдыңғы хабарламаларды ескер: «оны», «соны», «тағы біреу» нені меңзейтінін ұқ.
+2. КОНТЕКСТТЕН нақты дерек ізде: қай жоба, қай зертхана, қолданушының жобалары, мерзімдер, бүгінгі күн.
+3. Пайдалы, нақты, бірден іске асатын жауап құр. Бір қадам алға ойла: келесіде не керек болатынын ұсын.
 
-Жауапты ТЕК JSON түрінде қайтар:
-{"reply":"мәтін (қысқа, **қалың** және - тізім болады)","actions":[...]}
-Әрекеттер (керек болғанда ғана, ең көбі 4):
-{"do":"open","id":"<жоба id>"}
+ЖАУАП БЕРУ:
+- Қолданушы қай тілде жазса, сол тілде жауап бер (әдетте әдеби қазақша, қате жоқ).
+- Қысқа әрі мазмұнды. Қажет болса **қалың** сөз және - тізім қолдан. Су сөз, жалпылама кеңес жоқ.
+- Пәндік сұраққа (мысалы, физика заңы, есеп) өзің түсіндір: формула, мысал, жиі қателік. Сосын сәйкес зертхананы ұсын.
+- Сабақ сұраса, құрылымын бер: мақсат, кіріспе сұрақ, зертхана, талқылау сұрақтары, үй жұмысы. Уақытын минутпен бөл.
+- Жоспар немесе жоба сұраса, нақты қадамдар мен бүгінгі күннен бастап нақты күндер қой ("project_add").
+- Сұрақ шынымен түсініксіз болса ғана бір нақтылаушы сұрақ қой, әйтпесе ең ықтимал мағынамен жауап бер.
+- Контекстте жоқ бетті, жобаны, фактіні ойдан шығарма. Білмесең, ашық айт.
+- reply ішіне сілтеме, URL жазба: бетті actions арқылы ұсын, ол батырма болып шығады.
+- Трейдинг, биржа, крипто Groowin-ге кірмейді: ондай кеңес берме.
+
+Жауапты ТЕК JSON түрінде қайтар, басқа мәтінсіз:
+{"reply":"мәтін","actions":[...]}
+Әрекеттер (керек болғанда ғана, ең көбі 6):
+{"do":"open","id":"<Groowin жоба id>"}
 {"do":"page","url":"<контексттегі url>","title":"<атауы>"}
-{"do":"lesson","url":"<контексттегі url>","title":"<атауы>"}
-{"do":"plan_add","task":"<қысқа тапсырма>","due":"YYYY-MM-DD немесе бос"}
-{"do":"plan_done","n":<жоспардағы нөмірі, 1-ден>}
+{"do":"lesson","url":"<контексттегі url>","title":"<атауы>"}   (сыныпта үлкен экранда QR-мен көрсету)
+{"do":"project_add","title":"<жоба атауы>","color":"lilac|blue|green|ochre|coral","icon":"star|book|flask|bulb|rocket|target|flag|heart|music|atom|board|speech","tasks":[{"task":"<қадам>","due":"YYYY-MM-DD"}]}
+{"do":"plan_add","task":"<қадам>","due":"YYYY-MM-DD немесе бос","project":"<қолданушы жобасының id немесе атауы, болмаса бос>"}
+{"do":"plan_done","n":<контексттегі қадам нөмірі>}
 {"do":"theme","value":"white|milk|black"}`;
+
+// Лимит Алматы уақытымен түн ортасында жаңарады (unem_ai_hit сол күнмен санайды)
+function almaty() {
+  const now = new Date();
+  const f = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+    .formatToParts(now).map((p) => [p.type, p.value]));
+  const secs = Number(f.hour) * 3600 + Number(f.minute) * 60 + Number(f.second);
+  return { day: `${f.year}-${f.month}-${f.day}`, reset: new Date(now.getTime() + (86400 - secs) * 1000).toISOString() };
+}
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 async function hit(k: string): Promise<number> {
@@ -83,6 +100,13 @@ Deno.serve(async (req) => {
 
   let b: any;
   try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
+
+  // Лимитті санамай тек көрсету
+  if (b?.peek) {
+    const { day, reset } = almaty();
+    const { data } = await admin.from("unem_ai_usage").select("n").eq("day", day).eq("k", "m:d:" + dev).maybeSingle();
+    return json({ quota: { used: Number(data?.n ?? 0), limit: LIM_DEV, reset } });
+  }
   const msgs = Array.isArray(b?.messages) ? b.messages.slice(-16) : [];
   if (!msgs.length) return json({ error: "Хабарлама жоқ" }, 400);
   let total = 0;
@@ -103,8 +127,8 @@ Deno.serve(async (req) => {
 
   const payload = {
     messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx }, ...msgs],
-    temperature: 0.4,
-    max_tokens: 1400,
+    temperature: 0.5,
+    max_tokens: 3000,
     response_format: { type: "json_object" },
   };
 
@@ -114,13 +138,14 @@ Deno.serve(async (req) => {
     if (!key) continue;
     const dk = p.key + p.model;
     if ((dead.get(dk) ?? 0) > Date.now()) continue;
-    const extra = (p.name === "gemini" || p.model.includes("gpt-oss")) ? { reasoning_effort: "low" } : {};
+    // Ойлану: ақылдырақ жауап үшін орташа деңгей
+    const extra = (p.name === "gemini" || p.model.includes("gpt-oss")) ? { reasoning_effort: "medium" } : {};
     try {
       const r = await fetch(p.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
         body: JSON.stringify({ ...payload, model: p.model, ...extra }),
-        signal: AbortSignal.timeout(30000),
+        signal: AbortSignal.timeout(50000),
       });
       if (!r.ok) {
         const t = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 120);
@@ -130,13 +155,18 @@ Deno.serve(async (req) => {
         continue;
       }
       const d = await r.json();
-      const content = String(d.choices?.[0]?.message?.content ?? "").trim();
+      // Кейбір модельдер ойлауын <think> ішіне жазады: оны алып тастаймыз
+      const content = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
       if (!content) { errs.push(`${p.name}: бос жауап`); continue; }
       let out: any;
-      try { out = JSON.parse(content.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch { out = { reply: content, actions: [] }; }
+      const raw = content.replace(/^```(?:json)?\s*|\s*```$/g, "");
+      try { out = JSON.parse(raw); } catch {
+        const i = raw.indexOf("{"), j = raw.lastIndexOf("}");
+        try { out = JSON.parse(raw.slice(i, j + 1)); } catch { out = { reply: content, actions: [] }; }
+      }
       const reply = typeof out.reply === "string" ? out.reply : content;
       const actions = Array.isArray(out.actions) ? out.actions.slice(0, 6) : [];
-      return json({ reply, actions, model: p.model, quota: { used, limit: LIM_DEV } });
+      return json({ reply, actions, model: p.model, quota: { used, limit: LIM_DEV, reset: almaty().reset } });
     } catch (e) { errs.push(`${p.name}: ${(e as Error).name}`); }
   }
   return json({ error: "Қазір ЖИ қызметтері бос емес. Сәлден соң қайта көр.", detail: errs.slice(0, 4) }, 503);

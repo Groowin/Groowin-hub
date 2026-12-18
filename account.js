@@ -59,6 +59,7 @@
       theme: window.groowinTheme ? window.groowinTheme.stored() : null,
       seen: window.groowinSeen ? window.groowinSeen.read() : {},
       plan: window.groowinPlan ? window.groowinPlan.raw() : [],
+      projects: window.groowinPlan ? window.groowinPlan.rawProjects() : [],
       at: Date.now(),
     };
   }
@@ -83,16 +84,19 @@
       Object.keys(local).forEach((k) => { out[k] = Math.max(local[k] || 0, out[k] || 0); });
       window.groowinSeen.write(out);
     }
-    // Жоспар: әр тапсырманың соңғы өзгергені
-    if (window.groowinPlan && Array.isArray(remote.plan)) {
+    // Жобаларым мен қадамдар: әр жазбаның соңғы өзгергені
+    const P = window.groowinPlan;
+    const latest = (a, b) => {
       const map = new Map();
-      [...remote.plan, ...window.groowinPlan.raw()].forEach((t) => {
+      [...(a || []), ...(b || [])].forEach((t) => {
         if (!t || !t.id) return;
         const prev = map.get(t.id);
         if (!prev || (t.at || 0) > (prev.at || 0)) map.set(t.id, t);
       });
-      window.groowinPlan.write([...map.values()].sort((a, b) => (a.done - b.done) || (a.at - b.at)));
-    }
+      return [...map.values()];
+    };
+    if (P && Array.isArray(remote.projects)) P.writeProjects(latest(remote.projects, P.rawProjects()).sort((a, b) => a.at - b.at));
+    if (P && Array.isArray(remote.plan)) P.write(latest(remote.plan, P.raw()).sort((a, b) => a.at - b.at));
   }
 
   async function push() {

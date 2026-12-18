@@ -33,76 +33,8 @@
     return id;
   }
 
-  /* ---------- Жоспар ---------- */
-
-  // Өшірілгені «gone» белгісімен қалады, әйтпесе синхрондағанда қайта оралады
-  const plan = {
-    raw: () => store.get(PLAN_KEY, []).filter((t) => t && t.task),
-    read() { return this.raw().filter((t) => !t.gone); },
-    write(list) {
-      const week = Date.now() - 7 * 864e5;
-      store.set(PLAN_KEY, list.filter((t) => !t.gone || t.at > week).slice(-80));
-      renderPlan();
-    },
-    save(list) { this.write(list); document.dispatchEvent(new CustomEvent('groowin:change')); },
-  };
-  window.groowinPlan = plan;
-
-  function addTask(task, due) {
-    task = String(task || '').trim().slice(0, 140);
-    if (!task) return null;
-    const list = plan.raw();
-    const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), task, due: /^\d{4}-\d{2}-\d{2}$/.test(due || '') ? due : '', done: false, at: Date.now() };
-    list.push(item);
-    plan.save(list);
-    return item;
-  }
-  function toggleTask(id, done) {
-    const list = plan.raw();
-    const t = list.find((x) => x.id === id);
-    if (!t) return null;
-    t.done = done ?? !t.done;
-    t.at = Date.now();
-    plan.save(list);
-    return t;
-  }
-  function removeTask(id) {
-    plan.save(plan.raw().map((x) => (x.id === id ? { ...x, gone: true, at: Date.now() } : x)));
-  }
-
-  const fmtDue = (d) => {
-    if (!d) return '';
-    const t = new Date(d + 'T00:00');
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const diff = Math.round((t - today) / 864e5);
-    if (diff === 0) return 'бүгін';
-    if (diff === 1) return 'ертең';
-    if (diff < 0) return 'мерзімі өтті';
-    return t.toLocaleDateString('kk-KZ', { day: 'numeric', month: 'short' });
-  };
-
-  function renderPlan() {
-    const list = plan.read();
-    const open = list.filter((t) => !t.done).length;
-    $('m-plan-count').textContent = open || '';
-    $('m-plan-count').hidden = !open;
-    const ul = $('m-plan-list');
-    if (!ul) return;
-    ul.innerHTML = list.length
-      ? list.map((t) => `<li class="plan-item${t.done ? ' done' : ''}">
-          <label><input type="checkbox" data-id="${esc(t.id)}"${t.done ? ' checked' : ''}><span>${esc(t.task)}</span></label>
-          ${t.due ? `<time class="${fmtDue(t.due) === 'мерзімі өтті' && !t.done ? 'late' : ''}">${esc(fmtDue(t.due))}</time>` : ''}
-          <button type="button" class="plan-del" data-del="${esc(t.id)}" aria-label="Өшіру">×</button>
-        </li>`).join('')
-      : '<li class="plan-empty">Жоспар бос. Төменге жаз немесе Маэстродан сұра: «аптаға жоспар құр».</li>';
-  }
-
-  $('m-plan-list').addEventListener('change', (e) => { if (e.target.dataset.id) toggleTask(e.target.dataset.id, e.target.checked); });
-  $('m-plan-list').addEventListener('click', (e) => { const b = e.target.closest('[data-del]'); if (b) removeTask(b.dataset.del); });
-  $('m-plan-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (addTask($('m-plan-input').value, $('m-plan-due').value)) { $('m-plan-input').value = ''; $('m-plan-due').value = ''; }
-  });
+  // Жобаларым мен жоспар: plans.js
+  const plan = window.groowinPlan;
 
   /* ---------- Контекст: Маэстро не біледі ---------- */
 
@@ -146,11 +78,59 @@
       nl.forEach((p) => lines.push(`${p.title}: ${news[p.id][0].text} (${new Date(news[p.id][0].date).toISOString().slice(0, 10)})`));
     }
 
-    const list = plan.read();
-    lines.push('\nЖОСПАР:' + (list.length ? '' : ' бос'));
-    list.forEach((t, i) => lines.push(`${i + 1}. [${t.done ? 'x' : ' '}] ${t.task}${t.due ? ' (мерзімі ' + t.due + ')' : ''}`));
+    const mine = plan.projects();
+    lines.push('\nҚОЛДАНУШЫНЫҢ ӨЗ ЖОБАЛАРЫ МЕН ҚАДАМДАРЫ (жоба id | атауы; қадам нөмірі):' + (mine.length ? '' : ' әзірге жоқ'));
+    let n = 0;
+    taskIndex = [];
+    mine.forEach((p) => {
+      lines.push(`* ${p.id} | ${p.title}`);
+      plan.tasksOf(p.id).forEach((t) => {
+        taskIndex.push(t.id);
+        n++;
+        lines.push(`  ${n}. [${t.done ? 'x' : ' '}] ${t.task}${t.due ? ' (мерзімі ' + t.due + ')' : ''}`);
+      });
+    });
     return lines.join('\n');
   }
+
+  /* ---------- Лимит: дөңгелек пайызбен және жаңару уақыты ---------- */
+
+  let quota = store.get('groowin-maestro-quota', null);
+  let quotaAt = 0;
+  function showQuota(q) {
+    if (q) { quota = q; store.set('groowin-maestro-quota', q); }
+    const box = $('m-quota');
+    if (!quota || !quota.limit) { box.hidden = true; return; }
+    // Жаңару уақыты өтіп кетсе, лимит толы деп көрсетеміз
+    const fresh = quota.reset && Date.parse(quota.reset) <= Date.now();
+    const used = fresh ? 0 : Math.min(quota.used, quota.limit);
+    const left = quota.limit - used;
+    const pct = Math.round((left / quota.limit) * 100);
+    box.hidden = false;
+    box.dataset.level = pct <= 10 ? 'low' : pct <= 30 ? 'mid' : 'ok';
+    $('mq-ring').style.strokeDashoffset = String(100 - pct);
+    $('mq-pct').textContent = pct + '%';
+    $('mq-left').textContent = `${left} / ${quota.limit} сұрау`;
+    const r = quota.reset ? new Date(quota.reset) : null;
+    if (r) {
+      const mins = Math.max(0, Math.round((r - Date.now()) / 60000));
+      const h = Math.floor(mins / 60), m = mins % 60;
+      $('mq-reset').textContent = `${r.toLocaleTimeString('kk-KZ', { hour: '2-digit', minute: '2-digit' })}-де жаңарады · ${h ? h + ' сағ ' : ''}${m} мин`;
+    }
+    box.title = `Бүгін ${used} сұрау жұмсалды, ${left} қалды`;
+  }
+  async function peekQuota() {
+    if (Date.now() - quotaAt < 60000 || !navigator.onLine) { showQuota(); return; }
+    quotaAt = Date.now();
+    try {
+      const r = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device() }, body: '{"peek":true}' });
+      const d = await r.json();
+      showQuota(d.quota);
+    } catch (e) { showQuota(); }
+  }
+  setInterval(() => { if (dlg.open) showQuota(); }, 30000);
+
+  let taskIndex = []; // контекстегі қадам нөмірлері: plan_done осыған сүйенеді
 
   /* ---------- Сөйлесу ---------- */
 
@@ -194,7 +174,8 @@
     if (m.role === 'user') return `<li class="m-msg me"><div class="m-body"><p>${esc(m.content)}</p></div></li>`;
     const known = knownUrls();
     const acts = (m.actions || []).map((a) => actionButton(a, known)).filter(Boolean).join('');
-    const notes = (m.notes || []).map((n) => `<li>${esc(n)}</li>`).join('');
+    const notes = (m.notes || []).map((n) => (typeof n === 'string' ? { text: n } : n))
+      .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}">
       <span class="m-ava" aria-hidden="true">${ART('maestro')}</span>
       <div class="m-body">${md(m.content)}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
@@ -204,7 +185,7 @@
   const STARTERS = [
     'Бүгін сабақта не көрсетейін?',
     'Ом заңы бойынша зертхана тап',
-    'Осы аптаға жоспар құр',
+    'Маған апталық жоба құрып бер',
     'Не жаңалық бар?',
   ];
 
@@ -217,7 +198,7 @@
         <div class="m-starters">${STARTERS.map((s) => `<button type="button" class="chip" data-say="${esc(s)}">${esc(s)}</button>`).join('')}</div>
       </li>`;
     } else {
-      log.innerHTML = chat.map(bubble).join('') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="dots"><i></i><i></i><i></i></span></div></li>' : '');
+      log.innerHTML = chat.map(bubble).join('') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span></div></li>' : '');
     }
     $('m-clear').hidden = !chat.length;
     log.scrollTop = log.scrollHeight;
@@ -228,18 +209,30 @@
   // Қауіпсіз әрекеттер бірден орындалады, ашу әрекеттері батырма болып қалады
   function applyActions(actions) {
     const notes = [];
+    const made = {}; // осы жауапта құрылған жобалар: атауы бойынша
     (actions || []).forEach((a) => {
       if (!a || typeof a !== 'object') return;
-      if (a.do === 'plan_add') {
-        const t = addTask(a.task, a.due);
-        if (t) notes.push('Жоспарға қосылды: ' + t.task + (t.due ? ' (' + fmtDue(t.due) + ')' : ''));
+      if (a.do === 'project_add') {
+        const p = plan.find(a.title) || plan.addProject({ title: a.title, color: a.color, icon: a.icon });
+        if (!p) return;
+        made[String(a.title).toLowerCase()] = p.id;
+        let k = 0;
+        (Array.isArray(a.tasks) ? a.tasks.slice(0, 15) : []).forEach((t) => {
+          if (typeof t === 'string') t = { task: t };
+          if (t && plan.addTask(t.task, t.due, p.id)) k++;
+        });
+        notes.push({ text: `Жоба құрылды: ${p.title}${k ? ` (${k} қадам)` : ''}`, project: p.id });
+      } else if (a.do === 'plan_add') {
+        const ref = a.project ? (made[String(a.project).toLowerCase()] || (plan.find(a.project) || {}).id) : '';
+        const t = plan.addTask(a.task, a.due, ref);
+        if (t) notes.push({ text: 'Қосылды: ' + t.task + (t.due ? ' (' + plan.fmtDue(t.due) + ')' : ''), project: ref || 'inbox' });
       } else if (a.do === 'plan_done') {
-        const list = plan.read();
-        const t = list[Number(a.n) - 1];
-        if (t && !t.done) { toggleTask(t.id, true); notes.push('Орындалды: ' + t.task); }
+        const id = taskIndex[Number(a.n) - 1];
+        const t = id && plan.read().find((x) => x.id === id);
+        if (t && !t.done) { plan.toggle(t.id, true); notes.push({ text: 'Орындалды: ' + t.task }); }
       } else if (a.do === 'theme' && /^(white|milk|black)$/.test(a.value) && window.groowinTheme) {
         window.groowinTheme.set(a.value);
-        notes.push('Тақырып ауысты');
+        notes.push({ text: 'Тақырып ауысты' });
       }
     });
     return notes;
@@ -252,6 +245,15 @@
     busy = true;
     renderChat();
     saveChat();
+    // Ұзақ ойланғанда не болып жатқанын көрсету
+    const t0 = Date.now();
+    const STEPS = ['Сұрағыңды түсініп жатыр…', 'Жобалар мен зертханаларды қарап жатыр…', 'Ойланып жатыр…', 'Жауапты жинақтап жатыр…'];
+    const tick = setInterval(() => {
+      const el = $('m-think');
+      if (!el) return;
+      const s = Math.round((Date.now() - t0) / 1000);
+      el.textContent = s < 2 ? '' : `${STEPS[Math.min(STEPS.length - 1, Math.floor(s / 6))]} ${s} с`;
+    }, 1000);
     let msg;
     try {
       if (!navigator.onLine) throw new Error('offline');
@@ -261,12 +263,15 @@
         body: JSON.stringify({ messages: chat.slice(-12).map((m) => ({ role: m.role, content: m.content })), context: context() }),
       });
       const d = await r.json().catch(() => ({}));
+      if (r.status === 429 && d.limit && quota) showQuota({ ...quota, used: quota.limit });
       if (!r.ok || !d.reply) throw new Error(d.error || 'Маэстро қазір жауап бере алмады. Сәлден соң қайта көр.');
+      if (d.quota) showQuota(d.quota);
       msg = { role: 'assistant', content: d.reply, actions: d.actions || [] };
       msg.notes = applyActions(msg.actions);
     } catch (e) {
       msg = { role: 'assistant', error: true, content: e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жаз.' : e.message };
     }
+    clearInterval(tick);
     busy = false;
     chat.push(msg);
     saveChat();
@@ -276,20 +281,22 @@
   log.addEventListener('click', (e) => {
     const s = e.target.closest('[data-say]');
     if (s) { say(s.dataset.say); return; }
+    const gp = e.target.closest('[data-goplan]');
+    if (gp) { tab('plan'); const c = document.querySelector(`#m-plan [data-p="${CSS.escape(gp.dataset.goplan)}"]`); if (c) c.click(); return; }
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const a = JSON.parse(b.dataset.act);
     const go = window.groowinGo;
     if (a.do === 'open') {
       const p = byId(a.id);
-      dlg.close();
+      closeMaestro(true);
       if (p.action) location.hash = p.action; else go.open(go.projectItem(p));
       return;
     }
     const it = knownUrls().get(a.url);
     if (!it) return;
     const item = { url: it.url, title: it.title, project: it.project, hint: it.hint || '' };
-    if (a.do === 'lesson') { go.remember(item); location.href = go.lessonUrl(item); } else { dlg.close(); go.open(item); }
+    if (a.do === 'lesson') { go.remember(item); location.href = go.lessonUrl(item); } else { closeMaestro(true); go.open(item); }
   });
 
   const input = $('m-input');
@@ -301,29 +308,58 @@
   input.addEventListener('input', grow);
   $('m-clear').addEventListener('click', () => { chat = []; saveChat(); renderChat(); input.focus(); });
 
-  /* ---------- Терезе ---------- */
+  /* ---------- Терезе: дөңгелек батырмадан толық экранға жайылады ---------- */
+
+  const fab = $('maestro-open');
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function tab(name) {
+    const was = dlg.dataset.tab;
     dlg.dataset.tab = name;
     dlg.querySelectorAll('[role="tab"]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
     $('m-chat').hidden = name !== 'chat';
     $('m-plan').hidden = name !== 'plan';
-    (name === 'chat' ? input : $('m-plan-input')).focus({ preventScroll: true });
+    const pane = name === 'chat' ? $('m-chat') : $('m-plan');
+    if (was !== name) { pane.classList.remove('pane-in'); void pane.offsetWidth; pane.classList.add('pane-in'); }
+    if (name === 'plan') plan.render();
+    if (name === 'chat' && matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
   }
   dlg.querySelectorAll('[role="tab"]').forEach((t) => t.addEventListener('click', () => tab(t.dataset.tab)));
+
+  function origin() {
+    const r = fab.getBoundingClientRect();
+    dlg.style.setProperty('--ox', `${r.left + r.width / 2}px`);
+    dlg.style.setProperty('--oy', `${r.top + r.height / 2}px`);
+  }
 
   function openMaestro(t) {
     $('m-know').textContent = `${projects.filter((p) => p.url).length} жоба · ${pages.length} бет · жаңалықтар · жоспар`;
     renderChat();
-    renderPlan();
-    if (!dlg.open) dlg.showModal();
+    peekQuota();
+    if (!dlg.open) {
+      origin();
+      dlg.classList.remove('closing');
+      dlg.showModal();
+      document.documentElement.classList.add('m-open');
+    }
     tab(t || dlg.dataset.tab || 'chat');
   }
-  window.groowinMaestro = { open: openMaestro, say: (t) => { openMaestro('chat'); say(t); } };
 
-  $('maestro-open').addEventListener('click', () => openMaestro());
-  $('m-close').addEventListener('click', () => dlg.close());
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  function closeMaestro(now) {
+    if (!dlg.open || dlg.classList.contains('closing')) return;
+    const done = () => { dlg.classList.remove('closing'); dlg.close(); document.documentElement.classList.remove('m-open'); };
+    if (now === true || still()) { done(); return; }
+    origin();
+    dlg.classList.add('closing');
+    dlg.addEventListener('animationend', done, { once: true });
+    setTimeout(() => { if (dlg.classList.contains('closing')) done(); }, 600);
+  }
+  window.groowinMaestro = { open: openMaestro, close: closeMaestro, say: (t) => { openMaestro('chat'); say(t); } };
+
+  fab.addEventListener('click', () => openMaestro());
+  $('m-close').addEventListener('click', () => closeMaestro());
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeMaestro(); });
+  dlg.addEventListener('close', () => document.documentElement.classList.remove('m-open'));
 
   function hashOpen() {
     if (location.hash !== '#maestro' && location.hash !== '#plan') return;
@@ -335,8 +371,6 @@
   hashOpen();
 
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); dlg.open ? dlg.close() : openMaestro(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); dlg.open ? closeMaestro() : openMaestro(); }
   });
-
-  renderPlan();
 })();

@@ -4,6 +4,86 @@
   Дақ сызықтан сәл ығысып тұрады: баспа сияқты әсер.
 */
 window.GROOWIN_ART = {
+  /* Қолданушы өз жобасына таңдайтын иконкалар */
+  book: `
+    <path class="wash" d="M26 40c18-8 52-8 68 0 6 16 6 42 0 56-18 6-50 6-68 0-6-16-6-42 0-56z"/>
+    <g class="ink">
+      <path d="M60 36c-12-8-28-10-40-6v62c12-4 28-2 40 6 12-8 28-10 40-6V30c-12-4-28-2-40 6z"/>
+      <path d="M60 36v62"/>
+      <path class="accent" d="M30 48c8-2 16-1 22 2M30 60c8-2 16-1 22 2M68 50c8-3 16-3 22-1"/>
+    </g>`,
+
+  flask: `
+    <path class="wash" d="M34 66c10-6 44-8 54 0 8 10 8 30-4 36-14 6-38 6-50 0-10-8-8-28 0-36z"/>
+    <g class="ink">
+      <path d="M48 18h24M54 18v28L32 90c-3 7 2 12 9 12h38c7 0 12-5 9-12L66 46V18"/>
+      <path class="accent" d="M40 76c10-5 20 4 40-1"/>
+      <circle class="fill-accent" cx="54" cy="88" r="3.5"/>
+      <circle class="fill-accent" cx="68" cy="84" r="2.5"/>
+      <path d="M84 24l4-4M92 34h6M88 14v-4"/>
+    </g>`,
+
+  star: `
+    <path class="wash" d="M30 44c12-16 50-20 64-4s8 46-14 54-48 2-54-16-4-24 4-34z"/>
+    <g class="ink">
+      <path d="M60 16l12 26 28 3-21 19 6 28-25-14-25 14 6-28-21-19 28-3z"/>
+      <path class="accent" d="M96 82l4 4M102 72h6M20 84l-4 4"/>
+      <circle class="fill-accent" cx="60" cy="56" r="5"/>
+    </g>`,
+
+  flag: `
+    <path class="wash" d="M40 28c18-8 44 4 52 16s0 30-18 34-38-4-40-20 0-24 6-30z"/>
+    <g class="ink">
+      <path d="M34 106V18"/>
+      <path d="M34 22c18-8 30 8 50 0v38c-20 8-32-8-50 0"/>
+      <path class="accent" d="M44 34c8-3 14 2 24 1M44 46c8-3 14 2 24 1"/>
+      <path d="M22 106h26"/>
+    </g>`,
+
+  bulb: `
+    <path class="wash" d="M36 30c14-14 44-12 54 4s2 38-12 46-34 4-42-10-8-30 0-40z"/>
+    <g class="ink">
+      <path d="M60 16c-18 0-30 14-30 30 0 12 8 20 12 26 2 4 2 8 2 12h32c0-4 0-8 2-12 4-6 12-14 12-26 0-16-12-30-30-30z"/>
+      <path d="M46 94h28M50 104h20"/>
+      <path class="accent" d="M50 64l5-10 5 10 5-10 5 10"/>
+      <path d="M100 24l6-4M104 44h7M16 44h-6M20 24l-6-4"/>
+    </g>`,
+
+  rocket: `
+    <path class="wash" d="M40 30c12-12 36-12 44 4s6 48-10 56-34 4-38-12-6-36 4-48z"/>
+    <g class="ink">
+      <path d="M60 12c16 12 22 34 16 60H44c-6-26 0-48 16-60z"/>
+      <path d="M44 60L30 80h16M76 60l14 20H74"/>
+      <circle class="accent" cx="60" cy="42" r="7"/>
+      <path class="accent" d="M52 80c2 10 6 16 8 24 2-8 6-14 8-24"/>
+    </g>`,
+
+  heart: `
+    <path class="wash" d="M28 40c10-16 30-14 34-2 6-12 28-14 34 2s-6 34-34 50c-30-16-42-34-34-50z"/>
+    <g class="ink">
+      <path d="M60 100C30 80 18 62 20 44c2-14 14-22 26-20 8 1 12 6 14 12 2-6 6-11 14-12 12-2 24 6 26 20 2 18-10 36-40 56z"/>
+      <path class="accent" d="M78 36c5 2 8 6 9 11"/>
+      <path d="M102 20l4-4M108 30h5"/>
+    </g>`,
+
+  target: `
+    <path class="wash" d="M28 46c8-20 44-26 60-8s6 50-18 54-46-8-46-26c0-8 2-14 4-20z"/>
+    <g class="ink">
+      <circle cx="58" cy="62" r="40"/>
+      <circle cx="58" cy="62" r="25"/>
+      <circle class="fill-accent" cx="58" cy="62" r="9"/>
+      <path d="M58 62l40-40M90 18l8 4 4 8"/>
+    </g>`,
+
+  music: `
+    <path class="wash" d="M34 36c16-10 46-10 56 6s4 42-16 50-44 4-48-14 0-32 8-42z"/>
+    <g class="ink">
+      <path d="M46 88V30l42-10v56"/>
+      <path class="accent" d="M46 42l42-10"/>
+      <ellipse class="fill-ink" cx="37" cy="89" rx="10" ry="7.5"/>
+      <ellipse class="fill-ink" cx="79" cy="77" rx="10" ry="7.5"/>
+    </g>`,
+
   board: `
     <path class="wash" d="M24 30c22-6 62-6 78 2 4 14 4 34 0 46-20 6-58 6-78 0-4-14-4-34 0-48z"/>
     <g class="ink">
