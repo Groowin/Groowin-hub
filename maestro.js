@@ -162,7 +162,8 @@
     const out = [];
     let list = false;
     esc(s).split('\n').forEach((line) => {
-      const l = line.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+      // Сілтемелер мәтінде көрсетілмейді: беттер батырма болып шығады
+      const l = line.replace(/\[([^\]]+)\]\([^)]*\)/g, '<b>$1</b>').replace(/https?:\/\/\S+/g, '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
       const li = l.match(/^\s*(?:[-•*]|\d+[.)])\s+(.*)/);
       if (li) { if (!list) { out.push('<ul>'); list = true; } out.push(`<li>${li[1]}</li>`); return; }
       if (list) { out.push('</ul>'); list = false; }
