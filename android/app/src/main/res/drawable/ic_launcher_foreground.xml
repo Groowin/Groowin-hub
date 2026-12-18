@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Groowin белгісі: өскін шыққан «g». icons/icon.svg-мен бірдей. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <group android:scaleX="0.82" android:scaleY="0.82" android:pivotX="256" android:pivotY="256">
+        <path android:fillColor="#E6DFD1"
+            android:pathData="M190,208c40,-34 132,-30 158,12s14,118 -42,134 -130,-2 -140,-58 0,-70 24,-88z"/>
+        <path android:strokeColor="#1C1B19" android:strokeWidth="22" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M318,214c-6,-34 -40,-50 -74,-42 -38,9 -56,46 -46,82 9,32 44,48 76,38 30,-9 44,-38 44,-64v-30"/>
+        <path android:strokeColor="#1C1B19" android:strokeWidth="22" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M318,196v128c0,52 -34,82 -82,82 -30,0 -54,-12 -68,-30"/>
+        <path android:strokeColor="#1C1B19" android:strokeWidth="22" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M256,168c-4,-30 8,-58 32,-74"/>
+        <path android:fillColor="#1C1B19" android:strokeColor="#1C1B19" android:strokeWidth="22" android:strokeLineJoin="round"
+            android:pathData="M288,94c26,-8 58,2 70,24 -28,10 -58,4 -70,-24z"/>
+    </group>
+</vector>

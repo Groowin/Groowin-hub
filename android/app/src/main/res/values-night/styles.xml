@@ -1,0 +1,10 @@
+<resources>
+    <!-- Телефон қараңғы режимде болса, хаб та қараңғы ашылады -->
+    <style name="Theme.Groowin" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#1C1B19</item>
+        <item name="android:statusBarColor">#1C1B19</item>
+        <item name="android:navigationBarColor">#1C1B19</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

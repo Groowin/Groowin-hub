@@ -27,11 +27,17 @@
   render('beta', document.getElementById('beta-list'), 'Қазір сынақта жоба жоқ. Жаңалары осында пайда болады.');
   document.getElementById('year').textContent = new Date().getFullYear();
 
-  // Android-қа орнату
+  // Android қосымшасының ішінде ашылды ма
+  const inApp = /GroowinApp/.test(navigator.userAgent);
+  if (inApp) document.documentElement.classList.add('in-app');
+  if (!inApp && /Android/i.test(navigator.userAgent)) document.getElementById('apk').hidden = false;
+
+  // Android-қа орнату (PWA)
   const btn = document.getElementById('install');
   let deferred = null;
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
+    if (inApp) return;
     deferred = e;
     btn.hidden = false;
   });

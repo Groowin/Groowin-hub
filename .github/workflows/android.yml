@@ -1,0 +1,47 @@
+name: Android APK жинау
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Қолтаңба кілті (keystore)
+        env:
+          KS_B64: ${{ secrets.GROOWIN_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/groowin.jks"
+            echo "GROOWIN_KS_PATH=$RUNNER_TEMP/groowin.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::GROOWIN_KEYSTORE_B64 жоқ — APK уақытша debug кілтімен қол қойылады"
+          fi
+      - run: gradle assembleDebug --no-daemon
+        env:
+          GROOWIN_KS_PASS: ${{ secrets.GROOWIN_KS_PASS }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Groowin-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Жүктеу сілтемесі (Releases)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Groowin.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest Groowin.apk --title "Groowin APK" --notes "build ${{ github.run_number }}" --target ${{ github.sha }}

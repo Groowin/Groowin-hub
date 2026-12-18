@@ -1,0 +1,34 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+android {
+    namespace = "kz.groowin.hub"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "kz.groowin.hub"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionName = "0.1"
+    }
+    // Тұрақты қолтаңба: жаңа нұсқа ескісінің үстіне орнатылсын
+    val ksPath = System.getenv("GROOWIN_KS_PATH")
+    if (ksPath != null && File(ksPath).exists()) {
+        signingConfigs {
+            create("groowin") {
+                storeFile = File(ksPath)
+                storePassword = System.getenv("GROOWIN_KS_PASS")
+                keyAlias = System.getenv("GROOWIN_KEY_ALIAS") ?: "groowin"
+                keyPassword = System.getenv("GROOWIN_KS_PASS")
+            }
+        }
+        buildTypes {
+            getByName("debug") { signingConfig = signingConfigs.getByName("groowin") }
+            getByName("release") { signingConfig = signingConfigs.getByName("groowin") }
+        }
+    }
+    buildTypes { release { isMinifyEnabled = false } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}

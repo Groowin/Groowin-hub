@@ -27,3 +27,15 @@ GitHub Pages: Settings → Pages → Branch `main`, папка `/ (root)`.
 - `illustrations.js` — қолмен салынған иконкалар
 - `manifest.webmanifest`, `sw.js`, `icons/` — PWA
 - `fonts/` — Unbounded және Onest (қазақ әріптерімен)
+
+## Android қосымшасы
+
+`android/` — хабты ашатын WebView қабығы (`kz.groowin.hub`).
+- groowin.github.io ішіндегі жобалар осы терезеде ашылады, «Артқа» батырмасы хабқа қайтарады.
+- «Үнем» Android қосымшасы (`kz.unem.app`) орнатылса, «Үнем» карточкасы соны іске қосады.
+- Басқа сайттар браузерде ашылады.
+
+APK `main`-ге `android/` өзгергенде GitHub Actions арқылы жиналады:
+Releases → `latest` → `Groowin.apk`.
+Тұрақты қолтаңба үшін репо Secrets-ке `GROOWIN_KEYSTORE_B64` және `GROOWIN_KS_PASS` қос
+(әйтпесе әр жиналым debug кілтімен қол қойылады да, жаңарту ескісінің үстіне орнатылмауы мүмкін).

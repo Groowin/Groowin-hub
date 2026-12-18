@@ -179,6 +179,8 @@ a.tile:hover .go, a.tile:focus-visible .go { background: var(--ink); stroke: var
   font-size: .875rem;
 }
 .offline { color: var(--ink); }
+.apk[hidden] { display: none; }
+.apk { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
 @media (max-width: 30rem) {
   .rows .tile { grid-template-columns: 52px 1fr; }

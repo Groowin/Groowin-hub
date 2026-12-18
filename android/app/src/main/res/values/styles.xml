@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Groowin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2EEE6</item>
+        <item name="android:statusBarColor">#F2EEE6</item>
+        <item name="android:navigationBarColor">#F2EEE6</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
