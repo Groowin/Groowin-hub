@@ -83,7 +83,9 @@ class MainActivity : Activity() {
 
         /** APK жүктеу: тек Groowin реполарынан */
         @JavascriptInterface fun openExternal(url: String) {
-            if (url.startsWith("https://github.com/Groowin/")) runOnUiThread { openOutside(Uri.parse(url)) }
+            // GitHub релиздері және Маэстро жасаған Google құжаты/оқиғасы
+            val ok = url.startsWith("https://github.com/Groowin/") || Regex("^https://(docs|drive|calendar|www)\\.google\\.com/").containsMatchIn(url)
+            if (ok) runOnUiThread { openOutside(Uri.parse(url)) }
         }
 
         /** Жаңартуды қосымша ішінде жүктеп орнату. Барысы: window.__upd(id, 'dl'|'ready'|'err', %) */

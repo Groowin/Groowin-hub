@@ -78,6 +78,7 @@
       if (!t) return null;
       t.done = done ?? !t.done;
       t.at = Date.now();
+      t.doneAt = t.done ? t.at : 0; // апталық есеп үшін
       store.set(PLAN_KEY, list);
       changed(); render();
       return t;

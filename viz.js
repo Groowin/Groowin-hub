@@ -98,6 +98,106 @@
         ${[0, 1, 2, 3, 4, 5].map((i) => `<circle r="4" fill="${R}"><animateMotion dur="3s" begin="-${i / 2}s" repeatCount="indefinite"><mpath href="#loop"/></animateMotion></circle>`).join('')}
         ${T(160, 190, 'I = U / R', L)}`,
     },
+    lens: {
+      title: 'Жинағыш линза: кескін',
+      svg: `<defs>${arrow('vl', R)}</defs>
+        <line x1="10" y1="110" x2="310" y2="110" stroke="currentColor" opacity=".45"/>
+        <path d="M160 30 Q 178 110 160 190 Q 142 110 160 30 Z" fill="${B}" fill-opacity=".18" stroke="${B}" stroke-width="2"/>
+        <circle cx="110" cy="110" r="3" fill="currentColor"/><circle cx="210" cy="110" r="3" fill="currentColor"/>${T(110, 128, 'F')}${T(210, 128, 'F')}
+        <line x1="60" y1="110" x2="60" y2="62" stroke="${G}" stroke-width="3" marker-end="url(#vl)"/>${T(60, 52, 'зат', G)}
+        <path d="M60 62 L160 62 L260 158" fill="none" stroke="${Y}" stroke-width="2" stroke-dasharray="200" stroke-dashoffset="200"><animate attributeName="stroke-dashoffset" values="200;0;0" keyTimes="0;.6;1" dur="3s" repeatCount="indefinite"/></path>
+        <path d="M60 62 L260 158" fill="none" stroke="${L}" stroke-width="2" stroke-dasharray="230" stroke-dashoffset="230"><animate attributeName="stroke-dashoffset" values="230;0;0" keyTimes="0;.6;1" dur="3s" repeatCount="indefinite"/></path>
+        <line x1="260" y1="110" x2="260" y2="156" stroke="${R}" stroke-width="3" marker-end="url(#vl)" opacity="0"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.55;.65;1" dur="3s" repeatCount="indefinite"/></line>
+        ${T(285, 175, 'кескін', R)}${T(160, 20, '1/F = 1/d + 1/f', L)}`,
+    },
+    magnet: {
+      title: 'Тұрақты магниттің өріс сызықтары',
+      svg: `<g opacity=".9">${[26, 46, 66, 86].map((k, i) => `<path d="M120 100 C ${120 - k} ${100 - k * 1.3}, ${200 + k} ${100 - k * 1.3}, 200 100" fill="none" stroke="${L}" stroke-width="1.6" stroke-dasharray="6 6"><animate attributeName="stroke-dashoffset" from="24" to="0" dur="${1 + i * .2}s" repeatCount="indefinite"/></path><path d="M120 100 C ${120 - k} ${100 + k * 1.3}, ${200 + k} ${100 + k * 1.3}, 200 100" fill="none" stroke="${L}" stroke-width="1.6" stroke-dasharray="6 6"><animate attributeName="stroke-dashoffset" from="24" to="0" dur="${1 + i * .2}s" repeatCount="indefinite"/></path>`).join('')}</g>
+        <rect x="110" y="88" width="50" height="24" rx="3" fill="${R}"/><rect x="160" y="88" width="50" height="24" rx="3" fill="${B}"/>
+        ${T(135, 105, 'N', '#fff')}${T(185, 105, 'S', '#fff')}
+        <g><animateTransform attributeName="transform" type="rotate" values="-8 160 30;8 160 30;-8 160 30" dur="3s" repeatCount="indefinite"/><path d="M146 30 L160 26 L174 30 L160 34 Z" fill="${R}"/><path d="M146 30 L160 34 L160 26 Z" fill="${B}"/></g>
+        ${T(160, 192, 'сызықтар N-нен шығып, S-ке кіреді')}`,
+    },
+    gas: {
+      title: 'Газ молекулаларының жылулық қозғалысы',
+      svg: `<rect x="40" y="25" width="240" height="150" rx="8" fill="${Y}" fill-opacity=".08" stroke="currentColor" stroke-width="2"/>
+        ${Array.from({ length: 14 }, (_, i) => {
+          const r = (n) => ((Math.sin(i * 97.3 + n * 13.7) + 1) / 2);
+          const pts = Array.from({ length: 5 }, (_, k) => `${(52 + r(k) * 216).toFixed(0)},${(37 + r(k + 7) * 126).toFixed(0)}`);
+          return `<circle r="5" fill="${i % 3 ? B : R}"><animateMotion dur="${(2.2 + r(3) * 2).toFixed(1)}s" repeatCount="indefinite" path="M${pts.join(' L')} Z"/></circle>`;
+        }).join('')}
+        ${T(160, 192, 'T артса, молекулалар жылдамырақ қозғалады', L)}`,
+    },
+  };
+
+  /* ---------- Маэстроның өз сызбасы: қарапайым «сахна» тілі ----------
+     {"do":"draw","title":"…","items":[{"t":"ball","at":[160,40],"r":10,"color":"blue","anim":{"move":[0,120],"dur":1.5}}, …]}
+     Координаттар 320×200 аймақта. Түрлер: line, arrow, ball, circle, box, text, curve, wave, spring, ground, group. */
+  const COL = { ink: 'currentColor', blue: B, red: R, green: G, yellow: Y, purple: L, gray: 'currentColor' };
+  const n = (v, d = 0) => { const x = Number(v); return Number.isFinite(x) ? Math.max(-400, Math.min(720, x)) : d; };
+  const pt = (a, d = [0, 0]) => (Array.isArray(a) && a.length >= 2 ? [n(a[0], d[0]), n(a[1], d[1])] : d);
+  const col = (c) => COL[c] || (/^#[0-9a-f]{3,6}$/i.test(c || '') ? c : 'currentColor');
+  const txt = (s) => String(s ?? '').slice(0, 40).replace(/[<>&"]/g, '');
+  let uid = 0;
+
+  function anim(a, it) {
+    if (!a || typeof a !== 'object') return '';
+    const dur = Math.max(.3, Math.min(20, n(a.dur, 2))) + 's';
+    const back = a.back !== false;
+    const ease = back ? ' calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"' : '';
+    if (a.move) { const [dx, dy] = pt(a.move); return `<animateTransform attributeName="transform" type="translate" values="0 0;${dx} ${dy}${back ? ';0 0' : ''}" dur="${dur}" repeatCount="indefinite"${back ? ease : ''}/>`; }
+    if (a.rotate) { const r = Array.isArray(a.rotate) ? a.rotate.map((v) => n(v)) : []; if (r.length < 4) return ''; return `<animateTransform attributeName="transform" type="rotate" values="${r[2]} ${r[0]} ${r[1]};${r[3]} ${r[0]} ${r[1]}${back ? `;${r[2]} ${r[0]} ${r[1]}` : ''}" dur="${dur}" repeatCount="indefinite"${back ? ease : ''}/>`; }
+    if (a.spin) { const [cx, cy] = pt(a.spin); return `<animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="${a.ccw ? -360 : 360} ${cx} ${cy}" dur="${dur}" repeatCount="indefinite"/>`; }
+    if (Array.isArray(a.path) && a.path.length > 1) {
+      const o = pt(it.at || it.from || [0, 0]);
+      const ps = a.path.slice(0, 30).map((p) => pt(p)).map(([x, y]) => `${x - o[0]} ${y - o[1]}`);
+      return `<animateMotion dur="${dur}" repeatCount="indefinite" path="M${ps.join(' L')}${a.loop ? ' Z' : ''}"/>`;
+    }
+    if (a.pulse) return `<animate attributeName="opacity" values="1;.25;1" dur="${dur}" repeatCount="indefinite"/>`;
+    if (a.grow) return `<animateTransform attributeName="transform" type="scale" values="1;${n(a.grow, 1.3)};1" dur="${dur}" repeatCount="indefinite"/>`;
+    return '';
+  }
+
+  function item(it, depth = 0) {
+    if (!it || typeof it !== 'object' || depth > 2) return '';
+    const c = col(it.color), w = Math.max(1, Math.min(6, n(it.w, 2))), dash = it.dash ? ' stroke-dasharray="5 5"' : '';
+    const label = it.label ? txt(it.label) : '';
+    let out = '';
+    switch (it.t) {
+      case 'line': case 'arrow': {
+        const [x1, y1] = pt(it.from), [x2, y2] = pt(it.to, [x1, y1]);
+        let m = '';
+        if (it.t === 'arrow') { const id = 'dm' + (++uid); out += `<defs>${arrow(id, c === 'currentColor' ? 'currentColor' : c)}</defs>`; m = ` marker-end="url(#${id})"`; }
+        out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}"${dash}${m}/>`;
+        if (label) out += T((x1 + x2) / 2 + 8, (y1 + y2) / 2 - 6, label, c, 'start');
+        break;
+      }
+      case 'ball': { const [x, y] = pt(it.at, [160, 100]); const r = Math.max(2, Math.min(60, n(it.r, 10))); out += `<circle cx="${x}" cy="${y}" r="${r}" fill="${c === 'currentColor' ? B : c}"/>`; if (label) out += T(x, y + 4, label, '#fff'); break; }
+      case 'circle': { const [x, y] = pt(it.at, [160, 100]); const r = Math.max(2, Math.min(150, n(it.r, 40))); out += `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${c}" stroke-width="${w}"${dash}/>`; if (label) out += T(x, y - r - 6, label, c); break; }
+      case 'box': { const [x, y] = pt(it.at, [160, 100]); const [bw, bh] = pt(it.size, [40, 30]); out += `<rect x="${x - bw / 2}" y="${y - bh / 2}" width="${bw}" height="${bh}" rx="4" fill="${c === 'currentColor' ? Y : c}"${it.angle ? ` transform="rotate(${n(it.angle)} ${x} ${y})"` : ''}/>`; if (label) out += T(x, y + 4, label, '#fff'); break; }
+      case 'text': { const [x, y] = pt(it.at, [160, 100]); out += `<text x="${x}" y="${y}" font-size="${Math.max(9, Math.min(20, n(it.size, 13)))}" fill="${c}" text-anchor="${it.align === 'start' || it.align === 'end' ? it.align : 'middle'}">${txt(it.text)}</text>`; break; }
+      case 'curve': { const ps = (Array.isArray(it.points) ? it.points : []).slice(0, 40).map((p) => pt(p)); if (ps.length < 2) break; let d = `M${ps[0][0]} ${ps[0][1]}`; for (let i = 1; i < ps.length; i++) { const [x0, y0] = ps[i - 1], [x1, y1] = ps[i]; d += ` Q${x0} ${y0} ${(x0 + x1) / 2} ${(y0 + y1) / 2}`; } d += ` L${ps[ps.length - 1][0]} ${ps[ps.length - 1][1]}`; out += `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}"${dash}/>`; break; }
+      case 'wave': {
+        const [x1, y] = pt(it.from, [20, 100]), [x2] = pt(it.to, [300, 100]); const A = n(it.amp, 30), len = Math.max(20, n(it.len, 80));
+        const path = (k) => 'M' + Array.from({ length: 61 }, (_, i) => { const x = x1 + (i * (x2 - x1)) / 60; return `${x.toFixed(1)} ${(y - A * Math.sin(((x - x1) / len) * 2 * Math.PI - k * Math.PI / 2)).toFixed(1)}`; }).join(' L');
+        out += `<path d="${path(0)}" fill="none" stroke="${c === 'currentColor' ? B : c}" stroke-width="${w + 1}">${it.move === false ? '' : `<animate attributeName="d" dur="${Math.max(.4, n(it.dur, 1.6))}s" repeatCount="indefinite" values="${[0, 1, 2, 3, 4].map(path).join(';')}"/>`}</path>`;
+        break;
+      }
+      case 'spring': { const [x1, y1] = pt(it.from), [x2, y2] = pt(it.to, [x1 + 100, y1]); const k = 10, dx = (x2 - x1) / k, dy = (y2 - y1) / k, L2 = Math.hypot(dx, dy) || 1, nx = -dy / L2 * 9, ny = dx / L2 * 9; let d = `M${x1} ${y1}`; for (let i = 1; i < k; i++) d += ` L${(x1 + dx * i + (i % 2 ? nx : -nx)).toFixed(1)} ${(y1 + dy * i + (i % 2 ? ny : -ny)).toFixed(1)}`; out += `<path d="${d} L${x2} ${y2}" fill="none" stroke="${c}" stroke-width="2"/>`; break; }
+      case 'ground': out += ground(n(it.y, 180)); break;
+      case 'group': out += (Array.isArray(it.items) ? it.items.slice(0, 20) : []).map((x) => item(x, depth + 1)).join(''); break;
+      default: return '';
+    }
+    const a = anim(it.anim, it);
+    return a ? `<g>${a}${out}</g>` : out;
+  }
+
+  window.groowinDraw = function (scene) {
+    if (!scene || !Array.isArray(scene.items) || !scene.items.length) return '';
+    const body = scene.items.slice(0, 40).map((x) => item(x)).join('');
+    if (!body) return '';
+    const cap = txt(scene.title || '');
+    return `<figure class="m-fig m-viz"><svg class="m-svg" viewBox="0 0 320 200" role="img" aria-label="${cap}">${body}</svg>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
   };
 
   window.GROOWIN_VIZ = VIZ;

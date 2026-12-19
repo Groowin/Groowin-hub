@@ -191,6 +191,19 @@
         lines.push(`  ${n}. [${t.done ? 'x' : ' '}] ${t.task}${t.due ? ' (мерзімі ' + t.due + ')' : ''}`);
       });
     });
+
+    const w = week();
+    lines.push(`\nОСЫ АПТА (дүйсенбіден бері): ${w.done.length} қадам орындалды${w.done.length ? ': ' + w.done.slice(0, 8).map((t) => t.task).join('; ') : ''}. Қалғаны: ${w.open.length}, оның кешіккені: ${w.late.length}. Келесі 7 күнге жоспарланғаны: ${w.next.length}.`);
+
+    const G = window.groowinGoogle;
+    if (G && G.ready()) {
+      const ev = G.cached();
+      lines.push('\nGOOGLE ҚОСУЛЫ: calendar_add (күнтізбеге оқиға) және drive_save (Google Docs құжаты) әрекеттері жұмыс істейді.');
+      lines.push('АЛДАҒЫ 7 КҮН КҮНТІЗБЕДЕ:' + (ev.length ? '' : ' оқиға жоқ'));
+      ev.slice(0, 20).forEach((e) => lines.push(`- ${e.start.replace('T', ' ').slice(0, 16)} ${e.title}`));
+    } else {
+      lines.push(`\nGOOGLE: ${G && G.linked() ? 'бұрын қосылған, бірақ мерзімі бітті (әрекетті бере бер, қолданушыға «қайта қосу» батырмасы шығады)' : 'қосылмаған'}. Күнтізбе не Drive керек болса да, calendar_add / drive_save әрекетін қос: қолданушы бір батырмамен Google-ды қосады, сосын әрекет өзі орындалады.`);
+    }
     return lines.join('\n');
   }
 
@@ -347,16 +360,66 @@
     return '';
   }
 
+  /* ---------- Google әрекеттері: карточка, қосу, орындау ---------- */
+  function gCard(a, i, m) {
+    if (!a || (a.do !== 'calendar_add' && a.do !== 'drive_save')) return '';
+    const cal = a.do === 'calendar_add';
+    const what = cal ? `📅 ${esc(a.title || 'Оқиға')}<small>${esc([a.date && plan.fmtDue ? a.date : '', a.time || ''].filter(Boolean).join(' · '))}</small>` : `📄 ${esc(a.title || 'Құжат')}<small>Google Docs</small>`;
+    let tail;
+    if (a.state === 'done') tail = `<span class="m-g-ok">✓ ${cal ? 'Күнтізбеге қосылды' : 'Drive-қа сақталды'}</span>${a.link ? `<button type="button" class="m-g-open" data-glink="${esc(a.link)}">Ашу</button>` : ''}`;
+    else if (a.state === 'busy') tail = '<span class="m-g-ok">Жіберіп жатыр…</span>';
+    else if (a.state === 'err') tail = `<span class="m-g-err">${esc(a.err || 'Қате')}</span><button type="button" class="m-g-go" data-grun="${m.at}:${i}">Қайталау</button>`;
+    else tail = `<button type="button" class="m-g-go" data-grun="${m.at}:${i}">${window.groowinGoogle && window.groowinGoogle.ready() ? (cal ? 'Күнтізбеге қосу' : 'Drive-қа сақтау') : G_ICON + ' Google-ды қосу'}</button>`;
+    return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail">${tail}</span></div>`;
+  }
+
+  async function runGoogle(at, i) {
+    const m = chat.find((x) => String(x.at) === String(at));
+    const a = m && m.actions && m.actions[i];
+    const G = window.groowinGoogle;
+    if (!a || !G) return;
+    if (!G.ready()) {
+      store.set('groowin-google-pending', { at, i, t: Date.now() });
+      try {
+        const how = await G.connect();
+        if (how === 'browser') toastNote('Браузерде Google рұқсатын бер. Groowin-ге қайтқанда әрекет өзі орындалады.');
+      } catch (e) { a.state = 'err'; a.err = 'Google қосылмады: ' + e.message; saveChat(); renderChat(); }
+      return;
+    }
+    a.state = 'busy'; renderChat();
+    try {
+      const r = a.do === 'calendar_add' ? await G.addEvent(a) : await G.saveDoc({ title: a.title, text: a.text || m.content });
+      a.state = 'done'; a.link = r.link;
+    } catch (e) { a.state = 'err'; a.err = e.message; }
+    saveChat(); renderChat();
+  }
+  function toastNote(text) { chat.push({ role: 'assistant', local: true, at: Date.now(), content: text }); saveChat(); renderChat(); }
+
+  // Google-дан қайтқанда: күтіп тұрған әрекетті орындаймыз
+  function resumeGoogle() {
+    const G = window.groowinGoogle;
+    const p = store.get('groowin-google-pending', null);
+    if (!G || !G.ready()) return;
+    G.upcoming().catch(() => {});
+    if (!p || Date.now() - p.t > 30 * 60e3) return;
+    localStorage.removeItem('groowin-google-pending');
+    openMaestro('chat');
+    runGoogle(p.at, p.i);
+  }
+  document.addEventListener('groowin:google', () => { if (dlg.open) renderChat(); setTimeout(resumeGoogle, 300); });
+
   function bubble(m) {
     if (m.role === 'user') return `<li class="m-msg me"><div class="m-body"><p>${esc(m.content)}</p></div></li>`;
     const known = knownUrls();
     const acts = (m.actions || []).map((a) => actionButton(a, known)).filter(Boolean).join('');
-    const viz = window.groowinViz ? (m.actions || []).filter((a) => a && a.do === 'show').slice(0, 2).map((a) => window.groowinViz(a.kind, a.caption)).join('') : '';
+    const viz = (m.actions || []).filter((a) => a && (a.do === 'show' || a.do === 'draw')).slice(0, 2)
+      .map((a) => (a.do === 'show' ? (window.groowinViz ? window.groowinViz(a.kind, a.caption) : '') : (window.groowinDraw ? window.groowinDraw(a) : ''))).join('');
+    const gacts = (m.actions || []).map((a, i) => gCard(a, i, m)).filter(Boolean).join('');
     const notes = (m.notes || []).map((n) => (typeof n === 'string' ? { text: n } : n))
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
-    return `<li class="m-msg ai${m.error ? ' err' : ''}">
+    return `<li class="m-msg ai${m.error ? ' err' : ''}" data-at="${m.at || ''}">
       <span class="m-ava" aria-hidden="true">${ART('maestro')}</span>
-      <div class="m-body">${md(m.content)}${viz}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
+      <div class="m-body">${md(m.content)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
     </li>`;
   }
   // Келесі сұраққа ұсыныс: тек соңғы жауаптың астында
@@ -383,12 +446,28 @@
       tomorrow: open.filter((x) => x.due === tom),
     };
   }
+  // Осы апта: дүйсенбіден бері орындалғаны, қалғаны, алдағы 7 күн
+  function week() {
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    const mon = d.getTime() - ((d.getDay() + 6) % 7) * 864e5;
+    const t = iso(new Date()), end = iso(new Date(Date.now() + 7 * 864e5));
+    const all = plan.read();
+    return {
+      done: all.filter((x) => x.done && (x.doneAt || x.at || 0) >= mon),
+      open: all.filter((x) => !x.done),
+      late: all.filter((x) => !x.done && x.due && x.due < t),
+      next: all.filter((x) => !x.done && x.due && x.due >= t && x.due <= end),
+    };
+  }
+  const weekTime = () => { const d = new Date(); return (d.getDay() === 0 && d.getHours() >= 14) || (d.getDay() === 1 && d.getHours() < 12); };
+
   const firstName = () => ((window.groowinUser && window.groowinUser()) || '').trim().split(/\s+/)[0];
   const q = (t) => `«${t.length > 40 ? t.slice(0, 39) + '…' : t}»`;
 
   function summary() {
     const d = today();
     const part = daypart();
+    if (weekTime() && plan.read().length) { const w = week(); return `Апта қорытындысы: ${w.done.length} қадам орындалды, ${w.open.length} қалды${w.late.length ? `, ${w.late.length} кешікті` : ''}. Келесі аптаны бірге жоспарлайық па?`; }
     if (d.late.length) return `${d.late.length} қадамның мерзімі өтіп кетті: ${q(d.late[0].task)}. Қайта жоспарлап берейін бе?`;
     if (d.now.length) return `Бүгін ${d.now.length} қадам бар: ${q(d.now[0].task)}${d.now.length > 1 ? ' және тағы басқа' : ''}.`;
     if ((part === 'кеш' || part === 'түн') && d.tomorrow.length) return `Ертең ${d.tomorrow.length} қадам күтіп тұр: ${q(d.tomorrow[0].task)}. Бүгін дайындалып қояйық па?`;
@@ -400,6 +479,7 @@
     const part = daypart();
     const wd = new Date().getDay();
     const list = [];
+    if (weekTime() && plan.read().length) list.push('Апталық есеп пен келесі аптаның жоспарын жаса');
     if (d.late.length) list.push('Кешіккен қадамдарымды қайта жоспарла');
     if (d.now.length) list.push('Бүгінгі қадамдарыма көмектес');
     if (part === 'таң' && wd > 0 && wd < 6) list.push('Бүгінгі сабаққа тез дайындалайық');
@@ -408,6 +488,14 @@
     if ((unemData() || { tx: [] }).tx.length) list.push('Осы айда ақшам қайда кетті?');
     list.push('Маған апталық жоба құрып бер', 'Қызық бір физика дерегін айтшы', 'Ом заңы бойынша зертхана тап');
     return [...new Set(list)].slice(0, 4);
+  }
+
+  const G_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1A10 10 0 0 0 2 12c0 1.6.4 3.1 1.1 4.6L6.4 14z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>';
+  function gChip() {
+    const G = window.groowinGoogle;
+    if (!G) return '';
+    const on = G.ready();
+    return `<button type="button" class="m-conn-btn" data-gconnect aria-pressed="${on}" title="Google Calendar және Drive">${G_ICON}<span>Google</span><b>${on ? 'қосулы' : G.linked() ? 'жаңарту' : 'қосу'}</b></button>`;
   }
 
   function renderMemory() {
@@ -431,14 +519,15 @@
         <p class="m-hello-sum">${esc(sum || 'Мен Маэстро. Сұрағыңды қарапайым тілмен жаза бер: түсіндіремін, табамын, жоспар құрамын.')}</p>
         ${sum ? '<button type="button" class="m-note-link" data-goplan="">Жобаларымды ашу</button>' : ''}
         <div class="m-starters">${starters().map((x) => `<button type="button" class="chip" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-        <div class="m-conn"><button type="button" class="m-conn-btn" id="m-mem-chip" hidden></button></div>
+        <div class="m-conn">${gChip()}<button type="button" class="m-conn-btn" id="m-mem-chip" hidden></button></div>
         <div class="m-mem" id="m-mem" hidden></div>
         ${histHtml()}
       </li>`;
       renderMemory();
     } else {
       const last = chat[chat.length - 1];
-      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) : '') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span></div></li>' : '');
+      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) : '') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span><button type="button" class="m-stop" data-stop aria-label="Тоқтату">Тоқтату</button></div></li>' : '')
+        + (interrupted() ? '<li class="m-next"><button type="button" class="chip m-resume" data-retry><span>Жауап толмай қалды. Жалғастыру</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></li>' : '');
     }
     $('m-clear').hidden = !chat.length;
     typeset(log);
@@ -518,6 +607,8 @@
       } else if (a.do === 'forget') {
         const m = memory.read()[Number(a.n) - 1];
         if (m) { memory.remove(m.id); notes.push({ text: 'Ұмыттым: ' + m.fact }); }
+      } else if (a.do === 'calendar_add' || a.do === 'drive_save') {
+        a.state = 'wait'; // Google әрекеті: runGoogle() орындайды
       } else if (a.do === 'theme' && /^(white|milk|black)$/.test(a.value) && window.groowinTheme) {
         window.groowinTheme.set(a.value);
         notes.push({ text: 'Тақырып ауысты' });
@@ -526,44 +617,79 @@
     return notes;
   }
 
-  async function say(text) {
+  // Жіберілетін тарих: соңғы 16 хабарлама, ұзын жауаптар қысқартылады (модельге контекст көп қалады)
+  const history4api = () => chat.filter((m) => !m.local && !m.error).slice(-16).map((m, i, arr) => ({
+    role: m.role,
+    content: i < arr.length - 4 && m.content.length > 1500 ? m.content.slice(0, 1500) + ' …' : m.content,
+  }));
+  let ctl = null;
+
+  async function say(text, opts = {}) {
     text = String(text || '').trim();
-    if (!text || busy) return;
-    chat.push({ role: 'user', content: text.slice(0, 2000), at: Date.now() });
+    if (busy || (!text && !opts.again)) return;
+    if (!opts.again) chat.push({ role: 'user', content: text.slice(0, 2000), at: Date.now() });
     busy = true;
+    store.set('groowin-maestro-pending', Date.now()); // қосымша жабылса, қайта ашқанда жалғастыруға
     renderChat();
     saveChat();
     // Ұзақ ойланғанда не болып жатқанын көрсету
     const t0 = Date.now();
-    const STEPS = ['Сұрағыңды түсініп жатыр…', 'Жобалар мен зертханаларды қарап жатыр…', 'Ойланып жатыр…', 'Жауапты жинақтап жатыр…'];
+    const STEPS = ['Сұрағыңды түсініп жатыр…', 'Жобалар мен зертханаларды қарап жатыр…', 'Ойланып жатыр…', 'Тексеріп жатыр…', 'Жауапты жинақтап жатыр…'];
     const tick = setInterval(() => {
       const el = $('m-think');
       if (!el) return;
       const s = Math.round((Date.now() - t0) / 1000);
-      el.textContent = s < 2 ? '' : `${STEPS[Math.min(STEPS.length - 1, Math.floor(s / 6))]} ${s} с`;
+      el.textContent = s < 2 ? '' : `${STEPS[Math.min(STEPS.length - 1, Math.floor(s / 8))]} ${s} с`;
     }, 1000);
     let msg;
+    ctl = new AbortController();
+    const guard = setTimeout(() => ctl.abort('timeout'), 150000);
     try {
       if (!navigator.onLine) throw new Error('offline');
+      const G = window.groowinGoogle;
+      if (G && G.ready()) await Promise.race([G.upcoming().catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
       const r = await fetch(ENDPOINT, {
         method: 'POST',
+        signal: ctl.signal,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device() },
-        body: JSON.stringify({ messages: chat.filter((m) => !m.local && !m.error).slice(-12).map((m) => ({ role: m.role, content: m.content })), context: context() }),
+        body: JSON.stringify({ messages: history4api(), context: context() }),
       });
       const d = await r.json().catch(() => ({}));
       if (r.status === 429 && d.quota) showQuota(d.quota);
       if (!r.ok || !d.reply) throw new Error(d.error || 'Маэстро қазір жауап бере алмады. Сәлден соң қайта көр.');
       if (d.quota) showQuota(d.quota);
-      msg = { role: 'assistant', content: d.reply, actions: d.actions || [], next: d.next || [], at: Date.now() };
+      const next = Array.isArray(d.next) ? d.next : [];
+      if (d.cut) next.unshift('Жалғастыр');
+      msg = { role: 'assistant', content: d.reply, actions: d.actions || [], next, at: Date.now() };
       msg.notes = applyActions(msg.actions);
     } catch (e) {
-      msg = { role: 'assistant', error: true, content: e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жаз.' : e.message };
+      const aborted = e && e.name === 'AbortError';
+      msg = { role: 'assistant', error: true, at: Date.now(), content: aborted ? (ctl.signal.reason === 'timeout' ? 'Жауап тым ұзаққа созылды. Қайта жіберіп көр.' : 'Тоқтатылды.') : e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жібер.' : e.message };
     }
+    clearTimeout(guard);
     clearInterval(tick);
+    ctl = null;
     busy = false;
+    localStorage.removeItem('groowin-maestro-pending');
     chat.push(msg);
     saveChat();
     renderChat();
+    if (!msg.error && (msg.actions || []).some((a) => a.state === 'wait') && window.groowinGoogle && window.groowinGoogle.ready()) {
+      msg.actions.forEach((a, i) => { if (a.state === 'wait') runGoogle(msg.at, i); });
+    }
+  }
+
+  // Қате болса не жауап келмей қалса: соңғы сұрақты қайта жіберу
+  function retry() {
+    while (chat.length && chat[chat.length - 1].role === 'assistant' && chat[chat.length - 1].error) chat.pop();
+    if (!chat.length || chat[chat.length - 1].role !== 'user') return;
+    say('', { again: true });
+  }
+
+  // Қосымша жауап күтіп тұрғанда жабылып қалса: қайта ашқанда жалғастыру ұсынылады
+  function interrupted() {
+    const last = chat[chat.length - 1];
+    return !busy && last && last.role === 'user';
   }
 
   log.addEventListener('click', (e) => {
@@ -573,6 +699,18 @@
     if (gp) { tab('plan'); if (gp.dataset.goplan) { const c = document.querySelector(`#m-plan [data-p="${CSS.escape(gp.dataset.goplan)}"]`); if (c) c.click(); } return; }
     const fg = e.target.closest('[data-forget]');
     if (fg) { memory.remove(fg.dataset.forget); return; }
+    const gr = e.target.closest('[data-grun]');
+    if (gr) { const [at, i] = gr.dataset.grun.split(':'); runGoogle(at, Number(i)); return; }
+    const gl = e.target.closest('[data-glink]');
+    if (gl) { const u = gl.dataset.glink; if (/^https:\/\/(docs|drive|calendar|www)\.google\.com\//.test(u)) { if (window.GroowinApp && window.GroowinApp.openExternal) window.GroowinApp.openExternal(u); else window.open(u, '_blank', 'noopener'); } return; }
+    if (e.target.closest('[data-gconnect]')) {
+      const G = window.groowinGoogle;
+      if (G && G.ready()) { if (confirm('Google қосылымын осы құрылғыда өшіру керек пе?')) { G.forget(); renderChat(); } return; }
+      if (G) G.connect().then((how) => { if (how === 'browser') toastNote('Браузерде Google рұқсатын бер, сосын Groowin өзі ашылады.'); }).catch((er) => toastNote('Google қосылмады: ' + er.message));
+      return;
+    }
+    if (e.target.closest('[data-retry]')) { retry(); return; }
+    if (e.target.closest('[data-stop]')) { if (ctl) ctl.abort(); return; }
     const hs = e.target.closest('[data-hist]');
     if (hs) { restore(hs.dataset.hist); return; }
     const hd = e.target.closest('[data-histdel]');

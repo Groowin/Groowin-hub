@@ -43,7 +43,11 @@
         sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
         });
-        sb.auth.onAuthStateChange((_e, session) => setUser(session ? session.user : null));
+        sb.auth.onAuthStateChange((_e, session) => {
+          // Google рұқсат берген соң: Calendar/Drive токенін сақтаймыз (google.js)
+          if (session && session.provider_token && window.groowinGoogle) window.groowinGoogle.save(session.provider_token, 3600);
+          setUser(session ? session.user : null);
+        });
         resolve(sb);
       };
       s.onerror = () => reject(new Error('Кітапхана жүктелмеді'));
@@ -229,6 +233,25 @@
     say('Шықтың. Деректер осы құрылғыда қалады.', 'ok');
   });
 
+  /* ---------- Google қосылымы (Calendar, Drive) ---------- */
+  // Google рұқсат сұрайды. Қайтқанда provider_token келеді, оны google.js сақтайды.
+  async function connectGoogle(scopes) {
+    await load();
+    const base = location.origin + location.pathname;
+    try { localStorage.setItem('groowin-google-return', String(Date.now())); } catch (e) {}
+    const opts = { scopes, queryParams: { prompt: 'consent', include_granted_scopes: 'true', access_type: 'online' } };
+    if (native) {
+      const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { ...opts, redirectTo: base + '?app-auth=1', skipBrowserRedirect: true } });
+      if (error) throw error;
+      native.openAuth(data.url);
+      return 'browser';
+    }
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { ...opts, redirectTo: base } });
+    if (error) throw error;
+    return 'redirect';
+  }
+  window.groowinAccount = { connectGoogle };
+
   /* ---------- Іске қосу ---------- */
 
   // Қосымшаға Google-дан қайтқанда бет қайта жүктелмейді, тек # өзгереді
@@ -238,6 +261,7 @@
     history.replaceState(null, '', location.pathname + location.search);
     try {
       await load();
+      if (h.get('provider_token') && window.groowinGoogle) window.groowinGoogle.save(h.get('provider_token'), 3600);
       const { error } = await sb.auth.setSession({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token') });
       if (error) throw error;
       if (dlg.open) dlg.close();
