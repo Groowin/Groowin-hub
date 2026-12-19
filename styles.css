@@ -29,6 +29,8 @@
   --wash-green: #D3E7CB; --accent-green: #3A8A4C;
   --wash-lilac: #E2D6F3; --accent-lilac: #7A5BC7;
   --wash-coral: #F7D3C6; --accent-coral: #D4603F;
+  --wash-teal: #CBE9E6;  --accent-teal: #1F8A80;
+  --wash-pink: #F6D5E5;  --accent-pink: #C2457F;
 }
 [data-theme="white"] {
   --bg: #FFFFFF;
@@ -54,6 +56,8 @@
   --wash-green: #263D2A; --accent-green: #7CC48A;
   --wash-lilac: #352C49; --accent-lilac: #B59BEB;
   --wash-coral: #4A2A22; --accent-coral: #F0937A;
+  --wash-teal: #1E3D3A;  --accent-teal: #6CCFC4;
+  --wash-pink: #47263A;  --accent-pink: #F08DBB;
 }
 
 * { box-sizing: border-box; }
@@ -1100,3 +1104,20 @@ time.late { color: var(--accent-coral) !important; font-weight: 600; }
 @keyframes vt-out { to { opacity: 0; transform: scale(.985); } }
 @keyframes vt-in { from { opacity: 0; transform: scale(1.01); } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+
+/* ---------- Профильдегі қосылымдар ---------- */
+.conn-sec { margin-top: 1.4rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.conn-sec h3 { margin: 0 0 .25rem; font: 600 1rem/1.3 var(--text); }
+.conn-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.conn-row { display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: .2rem .75rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.conn-ic svg { width: 30px; height: 30px; display: block; }
+.conn-txt { display: grid; min-width: 0; }
+.conn-txt b { font-weight: 500; }
+.conn-txt small { color: var(--graphite); font-size: .8125rem; line-height: 1.3; }
+.conn-on { font-size: .75rem; color: #3A8A4C; font-weight: 500; }
+.conn-mini { grid-column: 2 / -1; justify-self: start; padding: .3rem .7rem; border-radius: 999px; border: 1px dashed var(--line); background: none; color: var(--graphite); font: 400 .8125rem/1 var(--text); cursor: pointer; }
+.conn-sw { position: relative; width: 42px; height: 24px; border-radius: 999px; border: 0; background: var(--line); cursor: pointer; transition: background .2s; }
+.conn-sw i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s; }
+.conn-sw[aria-checked="true"] { background: #3A8A4C; }
+.conn-sw[aria-checked="true"] i { transform: translateX(18px); }
+.m-conn-btn svg[stroke] { color: var(--accent-lilac); }

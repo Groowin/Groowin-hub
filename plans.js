@@ -9,8 +9,8 @@
   const PROJ_KEY = 'groowin-myprojects';
   const VIEW_KEY = 'groowin-plan-view';
   const INBOX = 'inbox';
-  const COLORS = ['lilac', 'blue', 'green', 'ochre', 'coral'];
-  const ICONS = ['star', 'book', 'flask', 'bulb', 'rocket', 'target', 'flag', 'heart', 'music', 'atom', 'board', 'speech'];
+  const COLORS = ['lilac', 'blue', 'green', 'ochre', 'coral', 'teal', 'pink'];
+  const ICONS = ['star', 'book', 'flask', 'bulb', 'rocket', 'target', 'flag', 'heart', 'music', 'atom', 'board', 'speech', 'calc', 'globe', 'leaf', 'dna', 'palette', 'ball', 'pencil', 'clock', 'coin', 'code', 'camera', 'trophy', 'magnet', 'heartbeat'];
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

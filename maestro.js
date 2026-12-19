@@ -79,7 +79,7 @@
   /* Қосылымдар: бір доменде (groowin.github.io) тұрған басқа жобалардың деректері.
      Тек қолданушы өзі қосқанда оқылады, ЖИ-ге жеке жазбалар емес, тек қорытынды жіберіледі. */
   const conn = {
-    read: () => ({ unem: true, ...store.get('groowin-conn', {}) }),
+    read: () => ({ unem: true, wiki: true, ...store.get('groowin-conn', {}) }),
     on: (k) => !!conn.read()[k],
     toggle(k) { const c = conn.read(); c[k] = !c[k]; store.set('groowin-conn', c); },
   };
@@ -119,6 +119,23 @@
     return L.join('\n');
   }
   window.groowinConn = conn;
+
+  /* Уикипедия қосылымы: сұраққа қатысты қысқа үзінді (қазақша, болмаса орысша). Кілт керек емес. */
+  async function wikiFor(q) {
+    q = String(q || '').replace(/[«»"?!.,:;()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!conn.on('wiki') || q.length < 10 || !navigator.onLine) return '';
+    const one = async (lang) => {
+      const u = `https://${lang}.wikipedia.org/w/api.php?` + new URLSearchParams({ action: 'query', generator: 'search', gsrsearch: q, gsrlimit: '2', prop: 'extracts', exintro: '1', explaintext: '1', exchars: '700', format: 'json', origin: '*' });
+      const d = await (await fetch(u)).json();
+      return Object.values((d.query && d.query.pages) || {}).sort((a, b) => a.index - b.index)
+        .filter((p) => p.extract).map((p) => `«${p.title}» (${lang}): ${p.extract.replace(/\s+/g, ' ')}`);
+    };
+    try {
+      const run = (async () => { let r = await one('kk'); if (!r.length) r = await one('ru'); return r.join('\n'); })();
+      return await Promise.race([run, new Promise((res) => setTimeout(() => res(''), 3000))]);
+    } catch (e) { return ''; }
+  }
+  let wikiCtx = '';
 
   // Groowin платформасының ішінде не бар (платформа бөлек аккаунтпен жұмыс істейді)
   const PLATFORM = `GROOWIN ПЛАТФОРМАСЫ (id: platform) ішінде не бар:
@@ -167,6 +184,7 @@
 
     lines.push('\n' + PLATFORM);
     if (conn.on('unem')) lines.push('ҮНЕМ (қолданушының шығындары, тек қорытынды):\n' + unemSummary());
+    if (wikiCtx) lines.push('\nУИКИПЕДИЯ (іздеу нәтижесі; сұраққа шынымен қатысты болса ғана сүйен, «Уикипедия бойынша» деп айт, қатысы жоқ болса елеме):\n' + wikiCtx);
 
     const mem = memory.read();
     lines.push('\nЕСІМДЕ (қолданушы туралы бұрын білгенің):' + (mem.length ? '' : ' әзірге ештеңе'));
@@ -196,13 +214,11 @@
     lines.push(`\nОСЫ АПТА (дүйсенбіден бері): ${w.done.length} қадам орындалды${w.done.length ? ': ' + w.done.slice(0, 8).map((t) => t.task).join('; ') : ''}. Қалғаны: ${w.open.length}, оның кешіккені: ${w.late.length}. Келесі 7 күнге жоспарланғаны: ${w.next.length}.`);
 
     const G = window.groowinGoogle;
-    if (G && G.ready()) {
+    lines.push('\nGOOGLE: calendar_add (күнтізбеге оқиға) және drive_save (құжат) әрекеттері әрқашан жұмыс істейді: қолданушыға батырма шығады, бір басумен Google Calendar-ға қосады не құжатты файл етіп сақтайды. Керек болса батыл қос.');
+    if (G && G.has('cal')) {
       const ev = G.cached();
-      lines.push('\nGOOGLE ҚОСУЛЫ: calendar_add (күнтізбеге оқиға) және drive_save (Google Docs құжаты) әрекеттері жұмыс істейді.');
       lines.push('АЛДАҒЫ 7 КҮН КҮНТІЗБЕДЕ:' + (ev.length ? '' : ' оқиға жоқ'));
       ev.slice(0, 20).forEach((e) => lines.push(`- ${e.start.replace('T', ' ').slice(0, 16)} ${e.title}`));
-    } else {
-      lines.push(`\nGOOGLE: ${G && G.linked() ? 'бұрын қосылған, бірақ мерзімі бітті (әрекетті бере бер, қолданушыға «қайта қосу» батырмасы шығады)' : 'қосылмаған'}. Күнтізбе не Drive керек болса да, calendar_add / drive_save әрекетін қос: қолданушы бір батырмамен Google-ды қосады, сосын әрекет өзі орындалады.`);
     }
     return lines.join('\n');
   }
@@ -364,12 +380,16 @@
   function gCard(a, i, m) {
     if (!a || (a.do !== 'calendar_add' && a.do !== 'drive_save')) return '';
     const cal = a.do === 'calendar_add';
-    const what = cal ? `📅 ${esc(a.title || 'Оқиға')}<small>${esc([a.date && plan.fmtDue ? a.date : '', a.time || ''].filter(Boolean).join(' · '))}</small>` : `📄 ${esc(a.title || 'Құжат')}<small>Google Docs</small>`;
+    const what = cal ? `📅 ${esc(a.title || 'Оқиға')}<small>${esc([a.date && plan.fmtDue ? a.date : '', a.time || ''].filter(Boolean).join(' · '))}</small>` : `📄 ${esc(a.title || 'Құжат')}<small>${window.groowinGoogle && window.groowinGoogle.has('drive') ? 'Google Docs' : 'Құжат (Word, Google Docs ашады)'}</small>`;
     let tail;
     if (a.state === 'done') tail = `<span class="m-g-ok">✓ ${cal ? 'Күнтізбеге қосылды' : 'Drive-қа сақталды'}</span>${a.link ? `<button type="button" class="m-g-open" data-glink="${esc(a.link)}">Ашу</button>` : ''}`;
     else if (a.state === 'busy') tail = '<span class="m-g-ok">Жіберіп жатыр…</span>';
     else if (a.state === 'err') tail = `<span class="m-g-err">${esc(a.err || 'Қате')}</span><button type="button" class="m-g-go" data-grun="${m.at}:${i}">Қайталау</button>`;
-    else tail = `<button type="button" class="m-g-go" data-grun="${m.at}:${i}">${window.groowinGoogle && window.groowinGoogle.ready() ? (cal ? 'Күнтізбеге қосу' : 'Drive-қа сақтау') : G_ICON + ' Google-ды қосу'}</button>`;
+    else if (window.groowinGoogle && window.groowinGoogle.has(cal ? 'cal' : 'drive')) tail = `<button type="button" class="m-g-go" data-grun="${m.at}:${i}">${G_ICON} ${cal ? 'Күнтізбеге қосу' : 'Drive-қа сақтау'}</button>`;
+    // Google тікелей қосылмаса да жұмыс істейді: толтырылған оқиға не .doc файл
+    else tail = cal
+      ? `<button type="button" class="m-g-go" data-gtpl="${m.at}:${i}">${G_ICON} Күнтізбеге қосу</button>`
+      : `<button type="button" class="m-g-go" data-gdoc="${m.at}:${i}">${window.GroowinApp && window.GroowinApp.shareDoc ? 'Файл етіп жіберу' : 'Файл етіп жүктеу'}</button><button type="button" class="m-g-open" data-gcopy="${m.at}:${i}">Көшіру</button>`;
     return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail">${tail}</span></div>`;
   }
 
@@ -378,10 +398,10 @@
     const a = m && m.actions && m.actions[i];
     const G = window.groowinGoogle;
     if (!a || !G) return;
-    if (!G.ready()) {
+    if (!G.has(a.do === 'calendar_add' ? 'cal' : 'drive')) {
       store.set('groowin-google-pending', { at, i, t: Date.now() });
       try {
-        const how = await G.connect();
+        const how = await G.connect(a.do === 'calendar_add' ? 'cal' : 'drive');
         if (how === 'browser') toastNote('Браузерде Google рұқсатын бер. Groowin-ге қайтқанда әрекет өзі орындалады.');
       } catch (e) { a.state = 'err'; a.err = 'Google қосылмады: ' + e.message; saveChat(); renderChat(); }
       return;
@@ -400,7 +420,7 @@
     const G = window.groowinGoogle;
     const p = store.get('groowin-google-pending', null);
     if (!G || !G.ready()) return;
-    G.upcoming().catch(() => {});
+    if (G.has('cal')) G.upcoming().catch(() => {});
     if (!p || Date.now() - p.t > 30 * 60e3) return;
     localStorage.removeItem('groowin-google-pending');
     openMaestro('chat');
@@ -491,12 +511,57 @@
   }
 
   const G_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1A10 10 0 0 0 2 12c0 1.6.4 3.1 1.1 4.6L6.4 14z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>';
+  const PLUG = '<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v4"/></svg>';
   function gChip() {
-    const G = window.groowinGoogle;
-    if (!G) return '';
-    const on = G.ready();
-    return `<button type="button" class="m-conn-btn" data-gconnect aria-pressed="${on}" title="Google Calendar және Drive">${G_ICON}<span>Google</span><b>${on ? 'қосулы' : G.linked() ? 'жаңарту' : 'қосу'}</b></button>`;
+    const c = conn.read();
+    const n = 2 + ['unem', 'wiki'].filter((k) => c[k]).length;
+    return `<button type="button" class="m-conn-btn" data-openconn title="Маэстро қандай деректерді көреді">${PLUG}<span>Қосылымдар</span><b>${n}</b></button>`;
   }
+
+  /* ---------- Профильдегі «Қосылымдар» тізімі ---------- */
+  const CONN_ICON = {
+    unem: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3" fill="#D3E7CB" stroke="#3A8A4C" stroke-width="1.8"/><path d="M3 10h18" stroke="#3A8A4C" stroke-width="1.8"/><circle cx="16.5" cy="14.5" r="1.6" fill="#3A8A4C"/></svg>',
+    wiki: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.8"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="#2F6BD8" stroke-width="1.5"/></svg>',
+    cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#fff" stroke="#4285F4" stroke-width="1.8"/><path d="M3 10h18" stroke="#4285F4" stroke-width="1.8"/><path d="M8 3v4M16 3v4" stroke="#4285F4" stroke-width="1.8" stroke-linecap="round"/><text x="12" y="18.5" text-anchor="middle" font-size="7" font-weight="700" fill="#EA4335" font-family="Arial">31</text></svg>',
+    drive: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7l6.5 11-3.5 6h-13L2 14z" fill="none"/><path d="M8.5 3h7L22 14h-7z" fill="#FBBC05"/><path d="M8.5 3L2 14l3.5 6 6.5-11z" fill="#34A853"/><path d="M5.5 20h13l3.5-6H9z" fill="#4285F4"/></svg>',
+    soon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E2D6F3" stroke="#7A5BC7" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="#7A5BC7" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  };
+  function renderConn() {
+    const box = document.getElementById('conn-list');
+    if (!box) return;
+    const c = conn.read();
+    const G = window.groowinGoogle;
+    const n = (unemData() || { tx: [] }).tx.length;
+    const sw = (k) => `<button type="button" class="conn-sw" role="switch" aria-checked="${!!c[k]}" data-conn-toggle="${k}" aria-label="Қосу/өшіру"><i></i></button>`;
+    const direct = (k) => {
+      if (!G) return '';
+      if (G.has(k)) return `<button type="button" class="conn-mini" data-conn-g="off">Тікелей: қосулы · өшіру</button>`;
+      return `<button type="button" class="conn-mini" data-conn-g="${k}">${G.linkedTo(k) ? 'Тікелей: жаңарту' : 'Тікелей қосу (тест)'}</button>`;
+    };
+    const row = (ic, title, sub, tail) => `<li class="conn-row"><span class="conn-ic">${CONN_ICON[ic]}</span><span class="conn-txt"><b>${title}</b><small>${sub}</small></span>${tail}</li>`;
+    box.innerHTML = [
+      row('unem', 'Үнем', n ? `Шығындар қорытындысы · ${n} жазба` : 'Бұл құрылғыда әзірге жазба жоқ', sw('unem')),
+      row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
+      row('cal', 'Google Calendar', 'Сабақ, кездесу: бір батырмамен күнтізбеге', `<span class="conn-on">әрқашан</span>${direct('cal')}`),
+      row('drive', 'Құжаттар (Docs, Word)', 'ҚМЖ, тест: файл етіп сақтау не бөлісу', `<span class="conn-on">әрқашан</span>${direct('drive')}`),
+      row('soon', 'Жақында', 'Groowin платформасы (ҚМЖ тарихы), Telegram', ''),
+    ].join('');
+  }
+  window.groowinRenderConn = renderConn;
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-conn-toggle]');
+    if (t) { conn.toggle(t.dataset.connToggle); renderConn(); return; }
+    const g = e.target.closest('[data-conn-g]');
+    if (g) {
+      const G = window.groowinGoogle;
+      if (!G) return;
+      if (g.dataset.connG === 'off') { G.forget(); renderConn(); return; }
+      G.connect(g.dataset.connG).catch((er) => { g.textContent = 'Қосылмады: ' + er.message; });
+      return;
+    }
+    if (e.target.closest('#account-open')) setTimeout(renderConn, 0);
+  });
+  document.addEventListener('groowin:google', () => renderConn());
 
   function renderMemory() {
     const box = $('m-mem');
@@ -647,7 +712,12 @@
     try {
       if (!navigator.onLine) throw new Error('offline');
       const G = window.groowinGoogle;
-      if (G && G.ready()) await Promise.race([G.upcoming().catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
+      const lastQ = [...chat].reverse().find((x) => x.role === 'user');
+      const [, w] = await Promise.all([
+        G && G.has('cal') ? Promise.race([G.upcoming().catch(() => {}), new Promise((r) => setTimeout(r, 2500))]) : null,
+        wikiFor(lastQ && lastQ.content),
+      ]);
+      wikiCtx = w || '';
       const r = await fetch(ENDPOINT, {
         method: 'POST',
         signal: ctl.signal,
@@ -674,8 +744,8 @@
     chat.push(msg);
     saveChat();
     renderChat();
-    if (!msg.error && (msg.actions || []).some((a) => a.state === 'wait') && window.groowinGoogle && window.groowinGoogle.ready()) {
-      msg.actions.forEach((a, i) => { if (a.state === 'wait') runGoogle(msg.at, i); });
+    if (!msg.error && window.groowinGoogle) {
+      (msg.actions || []).forEach((a, i) => { if (a.state === 'wait' && window.groowinGoogle.has(a.do === 'calendar_add' ? 'cal' : 'drive')) runGoogle(msg.at, i); });
     }
   }
 
@@ -701,12 +771,30 @@
     if (fg) { memory.remove(fg.dataset.forget); return; }
     const gr = e.target.closest('[data-grun]');
     if (gr) { const [at, i] = gr.dataset.grun.split(':'); runGoogle(at, Number(i)); return; }
+    const gx = e.target.closest('[data-gtpl],[data-gdoc],[data-gcopy]');
+    if (gx) {
+      const [at, i] = (gx.dataset.gtpl || gx.dataset.gdoc || gx.dataset.gcopy).split(':');
+      const m = chat.find((x) => String(x.at) === at);
+      const a = m && m.actions && m.actions[Number(i)];
+      const G = window.groowinGoogle;
+      if (!a || !G) return;
+      if (gx.dataset.gtpl) {
+        const u = G.calLink(a);
+        if (window.GroowinApp && window.GroowinApp.openExternal) window.GroowinApp.openExternal(u); else window.open(u, '_blank', 'noopener');
+      } else if (gx.dataset.gdoc) G.docFile({ title: a.title, text: a.text || m.content });
+      else {
+        const t = (a.title ? a.title + '\n\n' : '') + (a.text || m.content);
+        (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { gx.textContent = 'Көшірілді ✓'; }).catch(() => { gx.textContent = 'Көшіру мүмкін болмады'; });
+      }
+      return;
+    }
     const gl = e.target.closest('[data-glink]');
     if (gl) { const u = gl.dataset.glink; if (/^https:\/\/(docs|drive|calendar|www)\.google\.com\//.test(u)) { if (window.GroowinApp && window.GroowinApp.openExternal) window.GroowinApp.openExternal(u); else window.open(u, '_blank', 'noopener'); } return; }
-    if (e.target.closest('[data-gconnect]')) {
-      const G = window.groowinGoogle;
-      if (G && G.ready()) { if (confirm('Google қосылымын осы құрылғыда өшіру керек пе?')) { G.forget(); renderChat(); } return; }
-      if (G) G.connect().then((how) => { if (how === 'browser') toastNote('Браузерде Google рұқсатын бер, сосын Groowin өзі ашылады.'); }).catch((er) => toastNote('Google қосылмады: ' + er.message));
+    if (e.target.closest('[data-openconn]')) {
+      const acc = document.getElementById('account');
+      renderConn();
+      if (acc && !acc.open) acc.showModal();
+      setTimeout(() => { const el = document.getElementById('conn-sec'); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
       return;
     }
     if (e.target.closest('[data-retry]')) { retry(); return; }

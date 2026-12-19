@@ -88,6 +88,21 @@ class MainActivity : Activity() {
             if (ok) runOnUiThread { openOutside(Uri.parse(url)) }
         }
 
+        /** Маэстро жасаған құжатты .doc файл етіп бөлісу (Word, Google Docs, Telegram т.б.) */
+        @JavascriptInterface fun shareDoc(name: String, html: String) {
+            try {
+                val dir = java.io.File(cacheDir, "docs").apply { mkdirs() }
+                val safe = name.replace(Regex("[\\\\/:*?\"<>|]+"), " ").trim().take(80).ifEmpty { "Маэстро" }
+                val f = java.io.File(dir, "$safe.doc")
+                f.writeText("\uFEFF" + html.take(400_000))
+                val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, packageName + ".fp", f)
+                val send = Intent(Intent.ACTION_SEND).setType("application/msword")
+                    .putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TITLE, safe)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runOnUiThread { startActivity(Intent.createChooser(send, safe)) }
+            } catch (_: Exception) {}
+        }
+
         /** Жаңартуды қосымша ішінде жүктеп орнату. Барысы: window.__upd(id, 'dl'|'ready'|'err', %) */
         @JavascriptInterface fun installUpdate(id: String, url: String) {
             ApkInstaller.start(this@MainActivity, web, id, url)

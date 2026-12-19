@@ -139,6 +139,125 @@ window.GROOWIN_ART = {
       <path d="M84 68c4-2 8-2 10 0M82 75c5-1 9 0 12 1"/>
     </g>`,
 
+  calc: `
+    <path class="wash" d="M30 26c16-10 48-10 60 2s8 56-4 66-46 10-58-2-14-54 2-66z"/>
+    <g class="ink">
+      <rect x="32" y="16" width="56" height="88" rx="10"/>
+      <rect class="accent" x="40" y="26" width="40" height="18" rx="4"/>
+      <path d="M44 58h6M60 58h6M76 58h0M44 72h6M60 72h6M44 86h6M60 86h6"/>
+      <path class="accent" d="M72 70h10M77 65v10M72 86h10"/>
+    </g>`,
+
+  globe: `
+    <path class="wash" d="M28 40c12-20 52-24 66-4s6 54-16 62-48 0-54-20-6-26 4-38z"/>
+    <g class="ink">
+      <circle cx="60" cy="56" r="34"/>
+      <path class="accent" d="M40 36c8 4 10 12 18 12s8 10 2 16-2 14 6 16M78 30c-4 8 2 12 8 14M72 82c4-6 12-8 16-4"/>
+      <path d="M60 90v14M44 104h32"/>
+    </g>`,
+
+  leaf: `
+    <path class="wash" d="M30 44c14-22 54-26 66-6s4 52-18 60-46-2-52-22-4-20 4-32z"/>
+    <g class="ink">
+      <path d="M26 96C26 50 56 22 98 20c2 44-24 76-72 76z"/>
+      <path class="accent" d="M26 96c18-22 36-40 58-58M52 72l-2-16M64 60l12 2M44 82l12 2"/>
+    </g>`,
+
+  dna: `
+    <path class="wash" d="M36 24c16-10 42-6 50 10s6 56-6 68-40 6-48-10-12-58 4-68z"/>
+    <g class="ink">
+      <path d="M42 14c0 22 36 30 36 52s-36 30-36 52"/>
+      <path class="accent" d="M78 14c0 22-36 30-36 52s36 30 36 52"/>
+      <path d="M48 28h24M52 44h16M48 88h24M52 104h16"/>
+    </g>`,
+
+  palette: `
+    <path class="wash" d="M26 42c14-20 56-24 68-4s4 50-18 58-46 2-52-18-6-24 2-36z"/>
+    <g class="ink">
+      <path d="M60 18c-26 0-44 18-44 40s18 42 40 42c8 0 10-6 6-12s0-12 8-12h12c14 0 22-8 22-20 0-22-20-38-44-38z"/>
+      <circle class="fill-accent" cx="40" cy="52" r="5"/>
+      <circle class="fill-accent" cx="56" cy="36" r="5"/>
+      <circle class="fill-accent" cx="76" cy="40" r="5"/>
+      <circle cx="40" cy="74" r="5"/>
+    </g>`,
+
+  ball: `
+    <path class="wash" d="M30 36c14-18 52-20 64-2s6 52-16 60-46 2-52-18-6-28 4-40z"/>
+    <g class="ink">
+      <circle cx="60" cy="58" r="36"/>
+      <path class="accent" d="M60 44l13 9-5 15H52l-5-15z"/>
+      <path d="M60 22v22M73 53l20-6M68 68l12 16M52 68L40 84M47 53l-20-6"/>
+    </g>`,
+
+  pencil: `
+    <path class="wash" d="M32 36c14-16 50-18 62-2s6 50-14 58-44 4-50-14-8-30 2-42z"/>
+    <g class="ink">
+      <path d="M84 18l18 18-56 56-24 6 6-24z"/>
+      <path class="accent" d="M74 28l18 18M28 74l18 18"/>
+      <path d="M22 104h40"/>
+    </g>`,
+
+  clock: `
+    <path class="wash" d="M28 40c12-20 52-24 66-4s6 54-16 62-48 0-54-20-6-26 4-38z"/>
+    <g class="ink">
+      <circle cx="60" cy="60" r="38"/>
+      <path class="accent" d="M60 36v24l16 10"/>
+      <path d="M60 26v4M60 90v4M26 60h4M90 60h4"/>
+      <path d="M30 22l-8 8M90 22l8 8"/>
+    </g>`,
+
+  coin: `
+    <path class="wash" d="M28 44c12-20 54-22 66-4s4 48-18 56-46 2-52-18-4-22 4-34z"/>
+    <g class="ink">
+      <ellipse cx="48" cy="80" rx="26" ry="10"/>
+      <path d="M22 80v-12c0-6 12-10 26-10s26 4 26 10v12"/>
+      <circle cx="76" cy="44" r="24"/>
+      <path class="accent" d="M68 36h16M68 44h16M76 44v14"/>
+    </g>`,
+
+  code: `
+    <path class="wash" d="M24 38c14-14 58-16 72 0s8 46-10 56-52 6-60-10-14-32-2-46z"/>
+    <g class="ink">
+      <rect x="16" y="22" width="88" height="68" rx="8"/>
+      <path d="M16 36h88"/>
+      <path class="accent" d="M44 54l-10 10 10 10M76 54l10 10-10 10M64 50l-8 28"/>
+      <path d="M40 104h40"/>
+    </g>`,
+
+  camera: `
+    <path class="wash" d="M24 44c14-16 58-18 72-2s6 42-12 50-50 4-58-10-14-24-2-38z"/>
+    <g class="ink">
+      <path d="M18 40h18l8-12h32l8 12h18v52H18z"/>
+      <circle class="accent" cx="60" cy="64" r="16"/>
+      <circle class="fill-accent" cx="60" cy="64" r="5"/>
+      <path d="M86 50h6"/>
+    </g>`,
+
+  trophy: `
+    <path class="wash" d="M32 30c14-14 46-14 58 2s4 48-14 56-40 2-46-14-10-32 2-44z"/>
+    <g class="ink">
+      <path d="M38 18h44v22c0 16-10 26-22 26S38 56 38 40z"/>
+      <path class="accent" d="M38 26H22c0 14 6 22 18 22M82 26h16c0 14-6 22-18 22"/>
+      <path d="M60 66v16M44 102h32l-4-20H48z"/>
+      <path class="accent" d="M54 34l6-6v20"/>
+    </g>`,
+
+  magnet: `
+    <path class="wash" d="M30 30c14-14 50-14 62 2s6 52-14 60-46 2-52-16-8-34 4-46z"/>
+    <g class="ink">
+      <path d="M30 20v40a30 30 0 0 0 60 0V20H74v40a14 14 0 0 1-28 0V20z"/>
+      <path class="accent" d="M30 20h16v14H30zM74 20h16v14H74z"/>
+      <path d="M20 98l-6 6M60 104v8M100 98l6 6"/>
+    </g>`,
+
+  heartbeat: `
+    <path class="wash" d="M28 40c12-18 54-22 66-2s4 50-18 58-46 0-52-20-4-24 4-36z"/>
+    <g class="ink">
+      <path d="M60 98C30 78 16 60 16 42c0-14 10-24 22-24 10 0 18 6 22 14 4-8 12-14 22-14 12 0 22 10 22 24 0 18-14 36-44 56z"/>
+      <path class="accent" d="M26 58h18l6-12 10 24 8-16 4 4h22"/>
+    </g>`,
+
+
   monogram: (letter) => `
     <path class="wash" d="M34 32c16-12 48-10 58 8s4 46-16 54-44 0-50-18 0-34 8-44z"/>
     <g class="ink">
@@ -149,7 +268,7 @@ window.GROOWIN_ART = {
 
 /* Әр иллюстрацияның түсі (projects.js → color арқылы ауыстыруға болады) */
 const GROOWIN_COLORS = { board: 'ochre', atom: 'blue', jar: 'green', baton: 'lilac', speech: 'coral' };
-const GROOWIN_PALETTE = ['ochre', 'blue', 'green', 'lilac', 'coral'];
+const GROOWIN_PALETTE = ['ochre', 'blue', 'green', 'lilac', 'coral', 'teal', 'pink'];
 
 window.groowinArt = function (icon, title, color) {
   const c = color || GROOWIN_COLORS[icon] || GROOWIN_PALETTE[[...(title || '')].reduce((a, ch) => a + ch.charCodeAt(0), 0) % GROOWIN_PALETTE.length];
