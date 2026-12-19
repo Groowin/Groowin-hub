@@ -88,6 +88,9 @@ class MainActivity : Activity() {
             if (ok) runOnUiThread { openOutside(Uri.parse(url)) }
         }
 
+        /** Маэстро ұсынған оқиғаны телефон күнтізбесіне тікелей жазу (рұқсатты Android сұрайды) */
+        @JavascriptInterface fun addEvent(json: String) { runOnUiThread { CalendarAdd.request(this@MainActivity, web, json) } }
+
         /** Маэстро жасаған құжатты .doc файл етіп бөлісу (Word, Google Docs, Telegram т.б.) */
         @JavascriptInterface fun shareDoc(name: String, html: String) {
             try {
@@ -143,6 +146,11 @@ class MainActivity : Activity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        if (code == CalendarAdd.REQ) CalendarAdd.onPermission(this, web, results.isNotEmpty() && results.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         web = WebView(this)

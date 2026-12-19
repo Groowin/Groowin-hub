@@ -30,18 +30,21 @@ type P = { name: string; url: string; key: string; model: string };
 const CUSTOM: P[] = Deno.env.get("MAESTRO_URL") && Deno.env.get("MAESTRO_MODEL")
   ? [{ name: "custom", url: Deno.env.get("MAESTRO_URL")!, key: "MAESTRO_KEY", model: Deno.env.get("MAESTRO_MODEL")! }]
   : [];
-const BASE: P[] = [
-  { name: "gemini", url: GEM, key: "GEMINI_API_KEY", model: "gemini-3.6-flash" },
+// Тексерілді (2026-12): қазақшаны ең дұрыс Gemini Flash-Lite жазады, Groq gpt-oss-120b екінші.
+// Nemotron (MAESTRO_*) физика терминдерін қате айтады: тек қосалқы ми. Кілт KEY не KEY_2 атымен тұруы мүмкін.
+const MAIN: P[] = [
+  { name: "gemini", url: GEM, key: "GEMINI_API_KEY", model: Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite" },
   { name: "groq", url: GRQ, key: "GROQ_API_KEY", model: "openai/gpt-oss-120b" },
-  { name: "gemini", url: GEM, key: "GEMINI_API_KEY", model: "gemini-3.5-flash-lite" },
+];
+const BASE: P[] = [
   { name: "cerebras", url: CER, key: "CEREBRAS_API_KEY", model: Deno.env.get("CEREBRAS_MODEL") ?? "gpt-oss-120b" },
   { name: "mistral", url: MIS, key: "MISTRAL_API_KEY", model: Deno.env.get("MISTRAL_MODEL") ?? "mistral-small-latest" },
   { name: "openrouter", url: ORT, key: "OPENROUTER_API_KEY", model: Deno.env.get("OPENROUTER_MODEL") ?? "openai/gpt-oss-120b:free" },
 ];
 const CHAIN: P[] = [
+  ...MAIN.flatMap((p) => [p, { ...p, key: p.key + "_2" }]),
   ...CUSTOM,
   ...BASE,
-  ...BASE.filter((p) => ["groq", "gemini"].includes(p.name)).map((p) => ({ ...p, key: p.key + "_2" })),
 ];
 const dead = new Map<string, number>();
 
@@ -87,6 +90,8 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - Жоба не жоспар сұраса: нақты қадамдар мен бүгіннен бастап нақты күндер ("project_add").
 - Адам өзі туралы тұрақты дерек айтса (қай пәннен, қай сыныпқа сабақ береді, мектебі, мақсаты, ұнататын стилі), оны "remember" арқылы есте сақта. Құпия сөз, денсаулық, туыстар туралы жеке мәлімет сақтама.
 - Контекстте жоқ бетті, жобаны, фактіні ойдан шығарма. Білмесең, ашық айт.
+- reply ішінде әрекет атауын (calendar_add, project_add, drive_save, tool т.б.) ешқашан жазба: қолданушы оны түсінбейді. Әрекетті actions-қа қос та, reply-да адамша айт («Күнтізбеге қосатын батырма дайын»).
+- Google Calendar-ды оқи алмаймын деп айтпа: контексте «АЛДАҒЫ 7 КҮН» болса, сол — күнтізбе. Жоқ болса, тек Groowin жоспарын айт.
 - reply ішіне сілтеме, URL жазба: бетті actions арқылы ұсын, ол батырма болып шығады.
 - Трейдинг, биржа, крипто Groowin-ге кірмейді: ондай кеңес берме.
 
@@ -97,7 +102,7 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 {"do":"open","id":"<Groowin жоба id>"}
 {"do":"page","url":"<контексттегі url>","title":"<атауы>"}
 {"do":"lesson","url":"<контексттегі url>","title":"<атауы>"}   (сыныпта үлкен экранда QR-мен көрсету)
-{"do":"project_add","title":"<жоба атауы>","color":"lilac|blue|green|ochre|coral","icon":"star|book|flask|bulb|rocket|target|flag|heart|music|atom|board|speech","tasks":[{"task":"<қадам>","due":"YYYY-MM-DD"}]}
+{"do":"project_add","title":"<жоба атауы>","color":"lilac|blue|green|ochre|coral|teal|pink","icon":"star|book|flask|bulb|rocket|target|flag|heart|music|atom|board|speech|calc|globe|leaf|dna|palette|ball|pencil|clock|coin|code|camera|trophy|magnet|heartbeat","tasks":[{"task":"<қадам>","due":"YYYY-MM-DD"}]}
 {"do":"plan_add","task":"<қадам>","due":"YYYY-MM-DD немесе бос","project":"<қолданушы жобасының id немесе атауы, болмаса бос>"}
 {"do":"plan_done","n":<контексттегі қадам нөмірі>}
 {"do":"remember","fact":"<қысқа дерек, үшінші жақпен: «8-сыныпқа физикадан сабақ береді»>"}
@@ -107,6 +112,17 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 {"do":"draw","title":"...","items":[...]}   (жоғарыдағы ереже бойынша)
 {"do":"calendar_add","title":"<оқиға>","date":"YYYY-MM-DD","time":"HH:MM немесе бос","minutes":45,"remind":15,"note":"<қысқа>"}   (Google Calendar; сабақ, кездесу, дедлайн)
 {"do":"drive_save","title":"<құжат атауы>","text":"<құжаттың толық мәтіні, **қалың**, - тізім, # тақырып>"}   (Google Docs; ҚМЖ, тест, жоспар)
+
+АГЕНТ РЕЖИМІ (құралдар):
+Сен жай чат емессің, агентсің: дерек керек болса өзің іздеп аласың. Құрал шақыру үшін actions ішіне {"do":"tool","name":"<атауы>","args":{...}} қос, reply-ға бір қысқа сөйлем жаз («Кітапханадан қарап жатырмын 📚»). Нәтиже келесі хабарламада «ҚҰРАЛ НӘТИЖЕСІ» болып келеді, сосын толық жауап бересің. Бір айналымда 3 құралға дейін, барлығы 3 айналым.
+Құралдар:
+- library_search {"query":"<тақырып, кілт сөздер>","grade":8,"subject":"physics|math"} — Groowin платформасының кітапханасы (оқулықтар, әдістемелер): үзінді, кітап атауы, бет. Оқулықта не жазылған, қай бетте, анықтама, есептер сұралса МІНДЕТТІ түрде алдымен осыны шақыр.
+- library_list {} — кітапханада қандай кітаптар бар.
+- my_lessons {} — мұғалімнің платформадағы ҚМЖ / сабақ жоспарлары.
+- my_planner {} — платформа жоспарлағышындағы істер мен мерзімдер.
+- my_materials {"query":"<атауының бөлігі, бос болса бәрі>"} — мұғалімнің жүктеген материалдары.
+- wiki {"query":"<қысқа тақырып>"} — Уикипедия (факт, тарих, адамдар, анықтама).
+Ережелер: оқулықтан алынған фактіге дереккөзді жақшада көрсет: (Кітап атауы, 45-б.). Құрал қате берсе (мысалы аккаунтқа кірмеген), қысқа айт та, өз біліміңмен жауап бер. Жай сөйлесуге, оңай сұраққа құрал шақырма. Қолданушы «жоспарларымды қара», «бәрін қарап шық» десе — контексттегі ЖОСПАР бөлімін және my_planner, my_lessons құралдарын бірге қолдан.
 
 ҚОСЫЛЫМДАР (Үнем т.б.):
 - Контекстте «ҮНЕМ» бөлімі болса, ол — қолданушының өз шығындарының қорытындысы. Ақша туралы сұраса, тек сол сандарға сүйен, жаңа сан ойлап таппа, сомаларды «12 500 ₸» түрінде жаз.
@@ -157,7 +173,7 @@ Deno.serve(async (req) => {
     total += m.content.length;
   }
   const ctx = typeof b.context === "string" ? b.context.slice(0, 24000) : "";
-  if (total > 20000) return json({ error: "Сұрау тым үлкен" }, 413);
+  if (total > 40000) return json({ error: "Сұрау тым үлкен" }, 413);
 
   let used = 0;
   try {
@@ -216,7 +232,11 @@ Deno.serve(async (req) => {
       // JSON-да кері сызық бір рет жазылса, \frac → \f (form feed), \theta → таб т.б. болып кетеді: қалпына келтіреміз
       const reply = (typeof out.reply === "string" ? out.reply : content)
         .replace(/\f/g, "\\f").replace(/\x08/g, "\\b").replace(/\t(?=[a-z])/g, "\\t").replace(/\r(?=[a-z])/g, "\\r")
-        .replace(/\v(?=[a-z])/g, "\\v").replace(/\n(?=(?:eq|abla|u\b|ot|eg|i\b|ewline)\b)/g, "\\n");
+        .replace(/\v(?=[a-z])/g, "\\v").replace(/\n(?=(?:eq|abla|u\b|ot|eg|i\b|ewline)\b)/g, "\\n")
+        // Модель жаңа жолды екі рет escape жасаса (\\n), мәтінде «\n» әрпі қалады: LaTeX командасы емес болса, жаңа жолға айналдырамыз
+        .replace(/\\n(?!(?:eq|abla|u|ot|eg|i|ewline|ewcommand|leq|geq)\b)/g, "\n")
+        // Бұзылған JSON-нан қалған басындағы «": "» қоқысы
+        .replace(/^(?:\s*"?\s*:\s*"?)+/, "").replace(/"\s*}?\s*$/, (m0: string) => (/^"/.test(m0) ? "" : m0)).trim();
       const actions = Array.isArray(out.actions) ? out.actions.slice(0, 6) : [];
       const next = Array.isArray(out.next) ? out.next.filter((x: unknown) => typeof x === "string").slice(0, 3) : [];
       return json({ reply, actions, next, cut, model: p.model, quota: quota(used) });

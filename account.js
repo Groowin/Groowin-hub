@@ -250,7 +250,12 @@
     if (error) throw error;
     return 'redirect';
   }
-  window.groowinAccount = { connectGoogle };
+  // Маэстро платформа деректерін (кітапхана, ҚМЖ, жоспарлағыш) осы клиент арқылы оқиды: RLS тек өз деректерін береді
+  window.groowinAccount = {
+    connectGoogle,
+    user: () => user,
+    async client() { await load(); return sb; },
+  };
 
   /* ---------- Іске қосу ---------- */
 
