@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_bg">#1C1B19</color>
+    <color name="w_ink">#F2EEE6</color>
+    <color name="w_soft">#A8A397</color>
+    <color name="t_maestro">#F2EEE6</color>
+    <color name="t_maestro_ink">#1C1B19</color>
+    <color name="t_plan">#4A3A17</color>
+    <color name="t_plan_ink">#F2DDAE</color>
+    <color name="t_en">#24402A</color>
+    <color name="t_en_ink">#D3E7CB</color>
+    <color name="t_deep">#1E3352</color>
+    <color name="t_deep_ink">#CFE0F5</color>
+</resources>

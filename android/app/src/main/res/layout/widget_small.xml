@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Шағын виджет (2x2): төрт плитка торы -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/w_bg" android:padding="7dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <FrameLayout android:id="@+id/w_go_maestro" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="3dp" android:background="@drawable/w_tile_maestro" android:padding="12dp">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/w_ic_maestro" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Маэстро"
+                    android:textColor="@color/t_maestro_ink" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/w_sub_maestro" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Сұрақ қой"
+                    android:textColor="@color/t_maestro_ink" android:alpha="0.78" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:id="@+id/w_go_plan" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="3dp" android:background="@drawable/w_tile_plan" android:padding="12dp">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/w_ic_plan" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Жоспар"
+                    android:textColor="@color/t_plan_ink" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/w_sub_plan" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Бүгін бос"
+                    android:textColor="@color/t_plan_ink" android:alpha="0.78" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <FrameLayout android:id="@+id/w_go_en" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="3dp" android:background="@drawable/w_tile_en" android:padding="12dp">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/w_ic_en" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="English"
+                    android:textColor="@color/t_en_ink" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/w_sub_en" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="5 минут"
+                    android:textColor="@color/t_en_ink" android:alpha="0.78" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:id="@+id/w_go_deep" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_margin="3dp" android:background="@drawable/w_tile_deep" android:padding="12dp">
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/w_ic_deep" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:orientation="vertical">
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Терең"
+                    android:textColor="@color/t_deep_ink" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/w_sub_deep" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Интернеттен ізде"
+                    android:textColor="@color/t_deep_ink" android:alpha="0.78" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

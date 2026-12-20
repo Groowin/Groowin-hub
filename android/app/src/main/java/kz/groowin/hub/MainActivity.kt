@@ -164,6 +164,14 @@ class MainActivity : Activity() {
             Updates.checkSoon(this@MainActivity)
         }
 
+        /** Виджет деректері: key = "en" (English прогресі). Кішкентай JSON ғана */
+        @JavascriptInterface fun setWidget(key: String, json: String) {
+            if (!Regex("^[a-z]{1,10}$").matches(key) || json.length > 4000) return
+            try { org.json.JSONObject(json) } catch (e: Exception) { return }
+            getSharedPreferences("groowin", MODE_PRIVATE).edit().putString("w_$key", json).apply()
+            HubWidget.refresh(this@MainActivity)
+        }
+
         /** Еске салғыш: орындалмаған, мерзімі бар қадамдар (plans.js) */
         @JavascriptInterface fun setReminders(json: String) {
             Reminders.set(this@MainActivity, json)

@@ -884,9 +884,8 @@
       row('gmail', 'Gmail', G && G.has('mail') ? 'Маэстро хаттарыңды санаттайды (жарнама, маңызды) және хат дайындайды. Тек оқиды, ештеңе жібермейді, өшірмейді'
         : 'Қоссаң, Маэстро кіріс хаттарды қарап, қайсысы жарнама, қайсысы маңызды екенін айтады (тек оқиды)',
         G && G.has('mail') ? on : `<button type="button" class="conn-btn" data-gmail>${G && G.linkedTo('mail') ? 'Жаңарту' : 'Қосу'}</button>`),
-      row('drive', 'Құжаттар (Docs, Word)', 'ҚМЖ, тест: файл етіп сақтау не бөлісу', on),
-      row('drive', 'Google Drive', G && G.has('docs') ? 'Маэстро Drive-тағы файлдарды тауып оқиды (Docs, Sheets, Slides). Тек оқиды, ештеңе өзгертпейді'
-        : 'Қоссаң, Маэстро Drive-тағы құжаттарыңды тауып, оқып береді (тек оқиды)',
+      row('drive', 'Google Drive', G && G.has('docs') ? 'Маэстро құжатты сақтайды, Drive-тағы файлдарды тауып оқиды (Docs, Sheets, Slides). Ештеңе өшірмейді'
+        : 'ҚМЖ, тестті файл етіп сақтау қазір де жұмыс істейді. Қоссаң, Маэстро Drive-тағы құжаттарыңды тауып оқиды',
         G && G.has('docs') ? on : `<button type="button" class="conn-btn" data-gdocs>${G && G.linkedTo('docs') ? 'Жаңарту' : 'Қосу'}</button>`),
     ].join('');
   }
@@ -1532,10 +1531,11 @@
     const h = location.hash;
     let q = '';
     if (h.startsWith('#maestro=')) { try { q = decodeURIComponent(h.slice(9)).trim().slice(0, 1200); } catch (e) {} }
-    if (h !== '#maestro' && h !== '#plan' && !q) return;
+    if (h !== '#maestro' && h !== '#plan' && h !== '#deep' && !q) return;
     const t = h === '#plan' ? 'plan' : 'chat';
     history.replaceState(null, '', location.pathname + location.search);
     openMaestro(t);
+    if (h === '#deep') deep.set(true);
     if (q) setTimeout(() => say(q), 350);
   }
   window.addEventListener('hashchange', hashOpen);

@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_bg">#F2EEE6</color>
+    <!-- Виджет: хабтың жылы қағаз түсі және төрт плитка екпіні -->
+    <color name="w_bg">#F7F3EC</color>
+    <color name="w_ink">#1C1B19</color>
+    <color name="w_soft">#6B675F</color>
+    <color name="t_maestro">#1C1B19</color>
+    <color name="t_maestro_ink">#FFFFFF</color>
+    <color name="t_plan">#F2DDAE</color>
+    <color name="t_plan_ink">#5A3D06</color>
+    <color name="t_en">#D3E7CB</color>
+    <color name="t_en_ink">#1F4A28</color>
+    <color name="t_deep">#CFE0F5</color>
+    <color name="t_deep_ink">#173A75</color>
 </resources>

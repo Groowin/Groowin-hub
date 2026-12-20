@@ -33,7 +33,15 @@
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   let remT;
-  function answered(n = 1) { const d = dayNum(); S.days[d] = (S.days[d] || 0) + n; save(); clearTimeout(remT); remT = setTimeout(() => scheduleRemind(), 1500); }
+  function answered(n = 1) { const d = dayNum(); S.days[d] = (S.days[d] || 0) + n; save(); clearTimeout(remT); remT = setTimeout(() => { scheduleRemind(); toWidget(); }, 1500); }
+  // Android виджеті: қатар күн саны және бүгінгі жауаптар
+  function toWidget() {
+    const app = window.GroowinApp;
+    if (!app || !app.setWidget) return;
+    const n = new Date(), day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    try { app.setWidget('en', JSON.stringify({ streak: streak(), today: todayCount(), day })); } catch (e) {}
+  }
+  setTimeout(toWidget, 2000);
   const todayCount = () => S.days[dayNum()] || 0;
   function streak() {
     let d = dayNum(); let n = 0;

@@ -29,6 +29,7 @@ object Reminders {
         try { JSONArray(json) } catch (e: Exception) { return }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("plan", json).apply()
         schedule(ctx)
+        HubWidget.refresh(ctx)
     }
 
     fun schedule(ctx: Context) {
