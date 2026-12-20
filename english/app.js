@@ -198,8 +198,20 @@
         <span class="kk">${esc(w.kk)}</span>
         <span class="ex"><span lang="en">${esc(w.ex)}</span> ${sayBtn(w.ex, 'Мысалды тыңдау')}<br><small>${esc(w.exk)}</small></span></div>
       ${st}
+      <button type="button" class="w-pic" data-wpic="${esc(w.en)}" title="Суретін көр" aria-label="Суретін көр"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 18 5.5-5 4 3.5 2.5-2 4.5 3.5"/></svg></button>
     </li>`;
   }
+  // Сөздің суреті: басқанда ғана іздейді (pics.js, Wikimedia Commons/Openverse)
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-wpic]');
+    if (!b) return;
+    const li = b.closest('li');
+    const old = li.querySelector('.pics');
+    if (old) { old.remove(); b.classList.remove('on'); return; }
+    const box = document.createElement('div');
+    box.className = 'pics'; box.dataset.picsN = '3'; box.dataset.pics = b.dataset.wpic;
+    li.appendChild(box); b.classList.add('on');
+  });
   function viewTopic(id) {
     const t = TOPICS.find((x) => x.id === id);
     if (!t) return go('#/words');

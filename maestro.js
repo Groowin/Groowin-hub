@@ -278,7 +278,19 @@
     if (!G || !G.has('mail')) return { error: 'Gmail қосылмаған: Профиль → Қосылымдар → Gmail → «Қосу»' };
     return G.inbox(Math.max(1, Math.min(30, parseInt(a && a.days, 10) || 7)));
   };
+  TOOLS.drive_find = async (a) => {
+    const G = window.groowinGoogle;
+    if (!G || !G.has('docs')) return { error: 'Drive-ты оқу қосылмаған: Профиль → Қосылымдар → Google Drive → «Қосу»' };
+    return { files: await G.driveFind(a && a.query) };
+  };
+  TOOLS.drive_read = async (a) => {
+    const G = window.groowinGoogle;
+    if (!G || !G.has('docs')) return { error: 'Drive-ты оқу қосылмаған: Профиль → Қосылымдар → Google Drive → «Қосу»' };
+    return G.driveRead(a && a.id);
+  };
   const TOOL_LABEL = {
+    drive_find: (a) => '📂 Drive-тан іздеді' + (a && a.query ? `: «${cut(a.query, 40)}»` : ''),
+    drive_read: () => '📄 Drive файлын оқыды',
     gmail_inbox: () => '✉️ Gmail-ды қарап шықты',
     phone_calendar: () => '📅 Телефон күнтізбесін қарады',
     calendar_check: () => '🩺 Күнтізбе баптауын тексерді',
@@ -421,6 +433,9 @@
     const acc = window.groowinAccount && window.groowinAccount.user && window.groowinAccount.user();
     lines.push(`\nGROOWIN АККАУНТ: ${acc ? 'кірген, платформа құралдары (library_search, library_list, my_lessons, my_planner, my_materials) жұмыс істейді' : 'кірмеген: платформа құралдары қате береді, керек болса профильден кіруді ұсын'}. Уикипедия: ${conn.on('wiki') ? 'қосулы (wiki құралы)' : 'өшірулі'}.`);
     lines.push(window.groowinGoogle && window.groowinGoogle.has('mail') ? '\nGMAIL: қосулы (тек оқу). Хаттар туралы сұраса gmail_inbox құралын шақыр.' : '\nGMAIL: оқуға қосылмаған. Хаттарды қарау сұралса: Профиль → Қосылымдар → Gmail → «Қосу» де.');
+    lines.push('\nСУРЕТ: actions ішіне {"do":"images","query":"<АҒЫЛШЫНША 2-4 нақты сөз: x-ray tube, refraction prism, red fox>","n":4} қоссаң, жауап астында ашық лицензиялы суреттер (Wikimedia Commons, Openverse) шығады. Физика құбылысын, құралды, жануарды, орынды, ағылшын сөзін түсіндіргенде немесе «сурет тап/көрсет» десе қос. Жалпы сөзді нақтыла («толқын» емес «ocean wave» не «sound wave diagram»). Автор, лицензия жазба.');
+    lines.push('\nDRIVE құралдары: drive_find {"query":"<файл атауы не ішіндегі сөз, бос болса соңғылары>"} (Google Drive файлдары: id, атауы, түрі), drive_read {"id":"<drive_find id>"} (Docs, Sheets, Slides мәтіні). Оқығанды қысқа қорытып бер.');
+    lines.push(window.groowinGoogle && window.groowinGoogle.has('docs') ? '\nDRIVE: оқуға қосулы. Файлдар туралы сұраса drive_find, сосын drive_read құралын шақыр.' : '\nDRIVE: оқуға қосылмаған. Drive-тағы файлды қарау сұралса: Профиль → Қосылымдар → Google Drive → «Қосу» де.');
     lines.push('\nGOOGLE: calendar_add (күнтізбеге оқиға) және drive_save (құжат) әрекеттері әрқашан жұмыс істейді: қолданушыға батырма шығады, бір басумен Google Calendar-ға қосады не құжатты файл етіп сақтайды. Керек болса батыл қос.');
     if (conn.on('weather')) {
       const w = wx.read();
@@ -723,11 +738,23 @@
       $('m-input').placeholder = this.on ? 'Интернеттен не іздейін?' : 'Маэстроға жаз…';
     },
   };
+  // Дереккөздер: сайт иконкасы + қысқа атауы (ұзын сілтеме көрсетілмейді)
+  const SITE = { 'instagram.com': 'Instagram', 'threads.net': 'Threads', 'threads.com': 'Threads', '2gis.kz': '2ГИС', '2gis.ru': '2ГИС', 'youtube.com': 'YouTube', 'tiktok.com': 'TikTok', 'reddit.com': 'Reddit', 'facebook.com': 'Facebook', 'kaspi.kz': 'Kaspi', 'olx.kz': 'OLX', 'krisha.kz': 'Krisha', 'wikipedia.org': 'Уикипедия', 'tengrinews.kz': 'Tengrinews', 'zakon.kz': 'Zakon.kz', 'google.com': 'Google', 'vk.com': 'VK', 't.me': 'Telegram' };
   function srcList(list) {
     if (!Array.isArray(list) || !list.length) return '';
     const safe = list.filter((x) => x && /^https:\/\//.test(x.url));
-    return safe.length ? `<details class="m-src" open><summary>Дереккөздер (${safe.length})</summary><ol>${safe.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || x.url.replace(/^https:\/\/([^/]+).*/, '$1'))}</a></li>`).join('')}</ol></details>` : '';
+    if (!safe.length) return '';
+    const host = (x) => {
+      const t = String(x.title || '').trim().toLowerCase();
+      if (/^[a-z0-9.-]+\.[a-z]{2,}$/.test(t)) return t.replace(/^www\./, '');
+      try { return new URL(x.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; }
+    };
+    const name = (h, x) => { const k = Object.keys(SITE).find((d) => h === d || h.endsWith('.' + d)); return k ? SITE[k] : h || String(x.title || 'сайт').slice(0, 40); };
+    return `<details class="m-src" open><summary>Дереккөздер (${safe.length})</summary><ol>${safe.map((x) => { const h = host(x); return `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(h)}">${h ? `<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=32" alt="" width="16" height="16" loading="lazy" onerror="this.remove()">` : ''}<span>${esc(name(h, x))}</span></a></li>`; }).join('')}</ol></details>`;
   }
+  // Сурет: {"do":"images","query":"<ағылшынша>"} — pics.js Commons/Openverse-тен толтырады
+  const pics = (m) => (m.actions || []).filter((a) => a && a.do === 'images' && a.query).slice(0, 2)
+    .map((a) => `<div class="pics" data-pics="${esc(String(a.query).slice(0, 80))}" data-pics-n="${Math.max(2, Math.min(8, parseInt(a.n, 10) || 4))}"></div>`).join('');
   function bubble(m) {
     if (m.role === 'user') return `<li class="m-msg me"><div class="m-body">${m.doc ? `<span class="m-doc">📄 <b>${esc(m.doc.name)}</b><small>${docSize(m.doc.text)}</small></span>` : ''}<p>${esc(m.content)}</p></div></li>`;
     const known = knownUrls();
@@ -739,7 +766,7 @@
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}" data-at="${m.at || ''}">
       <span class="m-ava" aria-hidden="true">${ART('maestro')}</span>
-      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(m.content)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
+      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(m.content)}${pics(m)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
     </li>`;
   }
   // Келесі сұраққа ұсыныс: тек соңғы жауаптың астында
@@ -858,6 +885,9 @@
         : 'Қоссаң, Маэстро кіріс хаттарды қарап, қайсысы жарнама, қайсысы маңызды екенін айтады (тек оқиды)',
         G && G.has('mail') ? on : `<button type="button" class="conn-btn" data-gmail>${G && G.linkedTo('mail') ? 'Жаңарту' : 'Қосу'}</button>`),
       row('drive', 'Құжаттар (Docs, Word)', 'ҚМЖ, тест: файл етіп сақтау не бөлісу', on),
+      row('drive', 'Google Drive', G && G.has('docs') ? 'Маэстро Drive-тағы файлдарды тауып оқиды (Docs, Sheets, Slides). Тек оқиды, ештеңе өзгертпейді'
+        : 'Қоссаң, Маэстро Drive-тағы құжаттарыңды тауып, оқып береді (тек оқиды)',
+        G && G.has('docs') ? on : `<button type="button" class="conn-btn" data-gdocs>${G && G.linkedTo('docs') ? 'Жаңарту' : 'Қосу'}</button>`),
     ].join('');
   }
   window.groowinRenderConn = renderConn;
@@ -896,6 +926,10 @@
     if (e.target.closest('[data-calperm]')) { window.GroowinApp.askCalendar(); return; }
     if (e.target.closest('[data-gmail]')) {
       window.groowinGoogle.connect('mail').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Gmail-ды оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Gmail қосылмады: ' + er.message));
+      return;
+    }
+    if (e.target.closest('[data-gdocs]')) {
+      window.groowinGoogle.connect('docs').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Drive-ты оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Drive қосылмады: ' + er.message));
       return;
     }
     if (e.target.closest('[data-appset]')) { window.GroowinApp.appSettings(); return; }
@@ -1138,7 +1172,7 @@
         const d = await r.json().catch(() => ({}));
         thinkNote = '';
         if (!r.ok || !d.reply) throw new Error(d.error || 'Зерттеу болмады. Сәлден соң қайта көр.');
-        msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), deep: true, next: ['Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };
+        msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, next: ['Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };
       } else {
       const G = window.groowinGoogle;
       const lastQ = [...chat].reverse().find((x) => x.role === 'user');

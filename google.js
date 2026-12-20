@@ -11,7 +11,7 @@
 */
 (function () {
   const KEY = 'groowin-google';
-  const SC = { cal: 'https://www.googleapis.com/auth/calendar.events', drive: 'https://www.googleapis.com/auth/drive.file', mail: 'https://www.googleapis.com/auth/gmail.readonly' };
+  const SC = { cal: 'https://www.googleapis.com/auth/calendar.events', drive: 'https://www.googleapis.com/auth/drive.file', mail: 'https://www.googleapis.com/auth/gmail.readonly', docs: 'https://www.googleapis.com/auth/drive.readonly' };
   const SCOPES = SC.drive + ' ' + SC.cal;
   const pad = (n) => String(n).padStart(2, '0');
   const mdHtml = (text) => String(text || '').slice(0, 60000)
@@ -36,8 +36,12 @@
     save(token, sec) {
       if (!token) return;
       const old = store.get(KEY, {}) || {};
-      const want = store.get('groowin-google-want', null);
-      const kinds = [...new Set([...(old.kinds || []), ...(want || ['cal', 'drive'])])];
+      // Тек «Қосу» басылғаннан кейін келген токенді аламыз. Жай Google-мен кіру токенінде Gmail/Drive рұқсаты жоқ,
+      // ал supabase әр қайта жүктелгенде ескі токенді қайта береді: екеуі де бұрынғы дұрыс токенді бұзбасын.
+      const w = store.get('groowin-google-want', null);
+      const want = w && Array.isArray(w.kinds) && Date.now() - (w.at || 0) < 15 * 60e3 ? w.kinds : null;
+      if (!want || token === old.token) return;
+      const kinds = [...new Set([...(old.kinds || []), ...want])];
       localStorage.removeItem('groowin-google-want');
       store.set(KEY, { token, kinds, exp: Date.now() + Math.min(Number(sec) || 3600, 3600) * 1000 - 120e3, at: Date.now() });
       document.dispatchEvent(new CustomEvent('groowin:google'));
@@ -45,7 +49,7 @@
     forget() { localStorage.removeItem(KEY); localStorage.removeItem('groowin-google-cal'); localStorage.removeItem('groowin-google-mail'); document.dispatchEvent(new CustomEvent('groowin:google')); },
     // kind: 'cal' | 'drive' — тек керек рұқсат сұралады (бұрын берілгені сақталады)
     connect(kind) {
-      if (SC[kind]) { const t = store.get(KEY, null); store.set('groowin-google-want', [...new Set([...((t && t.kinds) || []), kind])]); }
+      if (SC[kind]) { const t = store.get(KEY, null); store.set('groowin-google-want', { kinds: [...new Set([...((t && t.kinds) || []), kind])], at: Date.now() }); }
       if (window.groowinAccount) return window.groowinAccount.connectGoogle(SC[kind] || SCOPES);
       return Promise.reject(new Error('Аккаунт модулі жоқ'));
     },
@@ -92,6 +96,7 @@
       if (r.status === 403) {
         const d = await r.json().catch(() => ({}));
         const m = (d.error && d.error.message) || '';
+        if (/insufficient/i.test(m)) { const t = store.get(KEY, {}); t.exp = 0; store.set(KEY, t); throw Object.assign(new Error('Google рұқсаты жетпейді: Профиль → Қосылымдар → «Жаңарту» бас'), { code: 'auth' }); }
         throw Object.assign(new Error(/not been used|disabled/i.test(m) ? 'Google Cloud-та бұл API қосылмаған (Calendar API / Drive API).' : 'Google рұқсат бермеді: ' + m.slice(0, 120)), { code: 'forbidden' });
       }
       if (!r.ok) throw new Error('Google қатесі: ' + r.status);
@@ -169,6 +174,30 @@
       const sum = { days, total: out.length, unread, byCategory: byCat, topSenders: top, personal: important };
       store.set('groowin-google-mail', { at: Date.now(), days, sum });
       return sum;
+    },
+
+    /* Drive-ты оқу (drive.readonly): файл іздеу. query бос болса — соңғы өзгерген файлдар */
+    async driveFind(query) {
+      const q = String(query || '').trim().slice(0, 100).replace(/\\/g, '').replace(/'/g, "\\'");
+      const p = new URLSearchParams({ pageSize: '12', fields: 'files(id,name,mimeType,modifiedTime,webViewLink)', q: (q ? `(name contains '${q}' or fullText contains '${q}') and ` : '') + 'trashed=false' });
+      if (!q) p.set('orderBy', 'modifiedTime desc');
+      const d = await this.api('https://www.googleapis.com/drive/v3/files?' + p);
+      return (d.files || []).map((f) => ({ id: f.id, name: f.name, type: f.mimeType.replace('application/vnd.google-apps.', 'google-'), modified: String(f.modifiedTime || '').slice(0, 10), link: f.webViewLink }));
+    },
+    /* Файл мәтіні: Google Docs/Slides — мәтін, Sheets — CSV, қарапайым мәтін файлы — өзі */
+    async driveRead(id) {
+      if (!/^[\w-]{10,}$/.test(String(id || ''))) throw new Error('Файл id қате');
+      const f = await this.api(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,mimeType,webViewLink`);
+      const EX = { 'application/vnd.google-apps.document': 'text/plain', 'application/vnd.google-apps.presentation': 'text/plain', 'application/vnd.google-apps.spreadsheet': 'text/csv' };
+      const token = this.token();
+      let url;
+      if (EX[f.mimeType]) url = `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(EX[f.mimeType])}`;
+      else if (/^text\/|json|csv|markdown/.test(f.mimeType)) url = `https://www.googleapis.com/drive/v3/files/${id}?alt=media`;
+      else return { name: f.name, link: f.webViewLink, error: 'Бұл файл түрін оқи алмаймын (' + f.mimeType + '). Тек Google Docs, Sheets, Slides және мәтін файлдары.' };
+      const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+      if (!r.ok) throw new Error('Drive файлын оқу қатесі: ' + r.status);
+      const text = await r.text();
+      return { name: f.name, link: f.webViewLink, text: text.slice(0, 12000), cut: text.length > 12000 };
     },
 
     /* Мәтінді Google Docs құжаты ретінде сақтау. {title, text} */

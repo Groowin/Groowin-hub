@@ -228,7 +228,7 @@ main > * { max-width: 84rem; margin-inline: auto; }
 
 .words { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 27rem), 1fr)); gap: .75rem; }
 .words.found { margin-bottom: 2rem; }
-.word { display: grid; grid-template-columns: auto 1fr auto; gap: .9rem; align-items: start; padding: 1rem 1.1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+.word { display: grid; grid-template-columns: auto 1fr auto auto; gap: .9rem; align-items: start; padding: 1rem 1.1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
 .w-main b { font-size: 1.2rem; font-weight: 800; }
 .ipa { font-family: var(--ipa); color: var(--muted); font-size: .95rem; }
 .w-main .kk { display: block; font-weight: 600; margin-top: .1rem; }
@@ -571,3 +571,14 @@ html.road-min .back { align-self: center; }
 html.road-min .back::before { margin: 0; width: 1.1em; height: 1.1em; }
 @media (max-width: 900px) { .fold { display: none; } html.road-min { --road-w: 16.5rem; } html.road-min .lanes a span { position: static; width: auto; height: auto; clip: auto; } html.road-min .lanes a { padding: .5rem .2rem; } }
 @media (prefers-reduced-motion: reduce) { body { transition: none; } }
+
+/* Сөз суреті (../pics.js) */
+.w-pic { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink); cursor: pointer; opacity: .65; transition: opacity .2s, border-color .2s; }
+.w-pic:hover, .w-pic.on { opacity: 1; border-color: currentColor; }
+.w-pic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.word .st:empty { display: none; }
+.pics { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .4rem; }
+.pics.is-loading { min-height: 5.5rem; border-radius: 10px; background: color-mix(in srgb, var(--line) 40%, transparent); }
+.pics a { display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; }
+.pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pics-none { grid-column: 1 / -1; margin: 0; font-size: .875rem; opacity: .7; }

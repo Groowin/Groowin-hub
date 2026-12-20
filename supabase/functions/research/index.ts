@@ -2,7 +2,7 @@
 // 1) Жоспар: күшті модель (OpenRouter, әдепкі Nemotron Ultra) сұрақты 3-5 іздеу сұрауына бөледі.
 // 2) Іздеу: Gemini + Google Search (grounding) әр сұрау бойынша нақты дерек пен сілтеме әкеледі.
 // 3) Қорытынды: сол модель табылғанды салыстырып, қазақша есеп жазады, дереккөзге [1] сілтемемен.
-// Кілттер Secrets-те: OPENROUTER_API_KEY, GEMINI_API_KEY. Модельді RESEARCH_MODEL ауыстырады.
+// Кілттер Secrets-те: OPENROUTER_API_KEY, GEMINI_API_KEY. Модель: RESEARCH_MODEL, болмаса MAESTRO_MODEL.
 // Кіру Маэстромен бірдей: hub_access тізіміндегі Groowin аккаунты керек.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -16,7 +16,7 @@ const json = (o: unknown, status = 200) =>
 
 const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 15);
 const ORT = "https://openrouter.ai/api/v1/chat/completions";
-const MODEL = Deno.env.get("RESEARCH_MODEL") ?? "nvidia/llama-3.1-nemotron-ultra-253b-v1";
+const MODEL = Deno.env.get("RESEARCH_MODEL") ?? Deno.env.get("MAESTRO_MODEL") ?? "nvidia/nemotron-3-ultra-550b-a55b:free";
 const GEM_MODEL = Deno.env.get("RESEARCH_SEARCH_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const GEM = (m: string) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
 
@@ -86,10 +86,16 @@ async function gemini(prompt: string, search: boolean, maxTokens = 2048): Promis
   return { text, sources };
 }
 
-const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 3-5 нақты іздеу сұрауына бөл.
-Сұраулар әртүрлі қырын қамтысын (мысалы: тізім, пікірлер/рейтинг, баға, мекенжай, ресми сайт). Қазақстан туралы болса, орысша да сұрау қос.
-Instagram, Threads, 2ГИС керек болса, сұрауға "site:instagram.com", "site:threads.net", "2gis отзывы" сияқты қос.
-ТЕК JSON қайтар: {"queries":["...","..."]}`;
+const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 3-6 нақты іздеу сұрауына бөл.
+Сұраулар әртүрлі қырын қамтысын (тізім, пікірлер/рейтинг, баға, мекенжай, ресми сайт, жаңалық). Қазақстан туралы болса, орысша да сұрау қос.
+Тақырыпқа сай дереккөздерді таңда да, сұрауға қос:
+- орын, кафе, қызмет, дүкен: "2gis отзывы <қала>", "site:instagram.com", "site:threads.net";
+- тауар, баға: "kaspi.kz", "olx.kz", "krisha.kz" (үй);
+- пікір, тәжірибе: "site:reddit.com", "site:youtube.com", "site:tiktok.com";
+- факт, ғылым, оқу: "wikipedia", ресми сайттар (gov.kz, edu), ғылыми мақалалар;
+- жаңалық: "tengrinews", "zakon.kz", "kursiv.media".
+Сурет көрсету пайдалы болса (зат, құбылыс, жануар, орын, құрылғы, сызба), "image" өрісіне ағылшынша 2-4 сөздік сурет іздеу сұрауын жаз, болмаса "".
+ТЕК JSON қайтар: {"queries":["...","..."],"image":"..."}`;
 
 const WRITE = `Сен Маэстросың: Groowin хабының ақылды зерттеуші-агенті. Төменде қолданушының сұрағы мен интернеттен табылған деректер (нөмірленген дереккөздерімен) бар.
 Қазақша, нақты, құрылымды есеп жаз:
@@ -121,12 +127,15 @@ Deno.serve(async (req) => {
   const t0 = Date.now();
   // 1) Жоспар
   let queries: string[] = [];
+  let image = "";
   let model = "";
   try {
     const p = await think(PLAN, (before ? "Алдыңғы әңгіме:\n" + before + "\n\n" : "") + "Сұрақ: " + q, 600);
     model = p.model;
     const m = p.text.match(/\{[\s\S]*\}/);
-    queries = (m ? JSON.parse(m[0]).queries : []).filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 5);
+    const j = m ? JSON.parse(m[0]) : {};
+    queries = (Array.isArray(j.queries) ? j.queries : []).filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 6);
+    if (typeof j.image === "string") image = j.image.trim().slice(0, 80);
   } catch (e) { console.log("research plan err", (e as Error).message); }
   if (!queries.length) queries = [q];
 
@@ -147,5 +156,5 @@ Deno.serve(async (req) => {
   } catch (e) { console.log("research write err", (e as Error).message); }
   if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);
   console.log("research ok", model, queries.length, sources.length, Date.now() - t0, "ms");
-  return json({ reply, sources: sources.slice(0, 20), queries, model });
+  return json({ reply, sources: sources.slice(0, 20), queries, image, model });
 });

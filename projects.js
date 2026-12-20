@@ -20,7 +20,7 @@
 */
 window.GROOWIN_PROJECTS = [
   { id: 'platform', title: 'Groowin платформасы', desc: 'Мұғалімге: ЖИ көмекші, ҚМЖ, викторина және QR-қатысу', url: 'https://groowin.github.io/groowin-site/platform/', icon: 'board', stage: 'main', source: { repo: 'Groowin/groowin-site', path: 'platform' } },
-  { id: 'physics', title: 'Physics-virtual', desc: 'Физиканы виртуалды тәжірибелер арқылы үйрен', url: 'https://groowin.github.io/groowin-site/', icon: 'atom', stage: 'main', source: { repo: 'Groowin/groowin-site', path: 'Physics-virtual' } },
+  { id: 'physics', title: 'Physics-virtual', desc: 'Физиканы виртуалды тәжірибелер арқылы үйрен. Әзірге сынақта, алда ҰБТ-ға дайындық қосылады', url: 'https://groowin.github.io/groowin-site/', icon: 'atom', stage: 'beta', source: { repo: 'Groowin/groowin-site', path: 'Physics-virtual' } },
   { id: 'unem', title: 'Үнем', desc: 'Ақшаң қайда кететінін бақылап, үнемдеуге көмектеседі', url: 'https://groowin.github.io/aqsha-qayda/', icon: 'jar', stage: 'main', source: { repo: 'Groowin/groowin.github.io', path: 'aqsha-qayda' }, android: { package: 'kz.unem.app', apk: 'https://github.com/Groowin/unem-android/releases/download/latest/Unem.apk', release: 'Groowin/unem-android' } },
   { id: 'english', title: 'Groowin English', desc: 'Американдық ағылшын: 1000 сөз, 14 грамматика сабағы, Маэстромен жаттығу', url: 'https://groowin.github.io/Groowin-hub/english/', icon: 'speech', stage: 'main' },
 ];
