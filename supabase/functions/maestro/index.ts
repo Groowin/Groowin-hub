@@ -171,7 +171,7 @@ const AUTH_URL = "https://bllkkofusnxwuynuvvnn.supabase.co/auth/v1/user";
 const AUTH_KEY = "sb_publishable_Snu16I4gPs3EFSrYfjUl0g_6pdvuIRi";
 const okTok = new Map<string, number>();
 async function allowed(token: string): Promise<boolean> {
-  if (!token || token.length > 4000) return false;
+  if (!token || token.length > 32000) return false;
   if ((okTok.get(token) ?? 0) > Date.now()) return true;
   const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!r || !r.ok) return false;

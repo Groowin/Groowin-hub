@@ -21,7 +21,7 @@ const seen = new Map<string, { email: string; until: number }>();
 let why = "";
 async function who(token: string): Promise<string | null> {
   why = !token ? "no_token" : "";
-  if (!token || token.length > 4000) return null;
+  if (!token || token.length > 32000) { if (token) why = "too_long"; return null; }
   const c = seen.get(token);
   if (c && c.until > Date.now()) return c.email;
   const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) });
