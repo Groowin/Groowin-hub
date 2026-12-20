@@ -90,6 +90,8 @@ class MainActivity : Activity() {
 
         /** Маэстро ұсынған оқиғаны телефон күнтізбесіне тікелей жазу (рұқсатты Android сұрайды) */
         @JavascriptInterface fun addEvent(json: String) { runOnUiThread { CalendarAdd.request(this@MainActivity, web, json) } }
+        @JavascriptInterface fun pickFile() { runOnUiThread { FilePick.pick(this@MainActivity) } }
+        @JavascriptInterface fun insertEvent(json: String) { runOnUiThread { CalendarAdd.insertIntent(this@MainActivity, json) } }
         @JavascriptInterface fun openEvent(eid: Long, start: Long) { runOnUiThread { CalendarAdd.open(this@MainActivity, eid, start) } }
         /** Маэстро телефон күнтізбесін оқиды (рұқсат бұрын берілсе ғана) */
         @JavascriptInterface fun calEvents(fromDays: Int, toDays: Int): String = CalendarAdd.events(this@MainActivity, fromDays, toDays)
@@ -196,6 +198,12 @@ class MainActivity : Activity() {
         val ok = results.isNotEmpty() && results.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
         if (code == CalendarAdd.REQ) CalendarAdd.onPermission(this, web, ok)
         if (code == 7 && ::web.isInitialized) web.evaluateJavascript("window.__perm && window.__perm('notif', $ok)", null)
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(code: Int, res: Int, data: Intent?) {
+        super.onActivityResult(code, res, data)
+        if (code == FilePick.REQ && ::web.isInitialized) FilePick.onResult(this, web, res == RESULT_OK, data)
     }
 
     override fun onCreate(state: Bundle?) {

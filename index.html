@@ -148,7 +148,12 @@
 
     <section class="m-pane" id="m-chat">
       <ol class="m-log" id="m-log" aria-live="polite"></ol>
+      <div class="m-att" id="m-att" hidden></div>
       <form class="m-form" id="m-form">
+        <button class="m-clip" id="m-clip" type="button" aria-label="Құжат қосу (Drive, телефон)" title="Құжат қосу: Drive, PDF, Word">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.2-8.2a3.4 3.4 0 0 1 4.8 4.8l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.5-7.5"/></svg>
+        </button>
+        <input id="m-file" type="file" accept=".txt,.md,.csv,.json,.docx,.pdf,text/*,application/pdf" hidden>
         <textarea id="m-input" rows="1" placeholder="Маэстроға жаз…" aria-label="Хабарлама" maxlength="2000"></textarea>
         <button class="m-send" type="submit" aria-label="Жіберу">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>

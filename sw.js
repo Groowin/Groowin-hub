@@ -1,6 +1,6 @@
 // Хабтың өз файлдарын сақтайды: желі болмаса да ашылады.
 // Файл өзгерсе, VERSION-ды көтер.
-const VERSION = 'groowin-hub-v19';
+const VERSION = 'groowin-hub-v20';
 const SHELL = [
   './',
   'index.html',

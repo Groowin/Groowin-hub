@@ -164,6 +164,11 @@ object CalendarAdd {
 
     /** Оқиғаны телефонның күнтізбе қосымшасында ашу */
     fun open(a: Activity, eid: Long, start: Long) {
+        // Google-ға жетпеген оқиғаны Google Calendar «табылмады» дейді: онда сол күнді ашамыз
+        val st = try { syncState(a, eid) } catch (_: Exception) { "?" }
+        if (st != "synced" && st != "local" && start > 0) {
+            try { a.startActivity(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath(start.toString()).build())); return } catch (_: Exception) {}
+        }
         try {
             val i = Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eid))
             if (start > 0) i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
@@ -171,6 +176,33 @@ object CalendarAdd {
         } catch (_: Exception) {
             try { a.startActivity(Intent(Intent.ACTION_VIEW, CalendarContract.CONTENT_URI.buildUpon().appendPath("time").appendPath(start.toString()).build())) } catch (_: Exception) {}
         }
+    }
+
+    /** Сенімді жол: күнтізбе қосымшасының өз «Жаңа оқиға» терезесі толтырылып ашылады, қолданушы «Сақтау» басады.
+     *  Google Calendar өзі сақтағандықтан, міндетті түрде Google-ға жетеді. eid > 0 болса, біздің жазбаны алдымен өшіреміз (екі рет болмасын). */
+    fun insertIntent(a: Activity, json: String) {
+        val o = JSONObject(json)
+        val eid = o.optLong("eid", -1)
+        if (eid > 0 && has(a)) try {
+            a.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eid), null, null)
+            Alarms.cancel(a, "cal$eid")
+        } catch (_: Exception) {}
+        val date = o.optString("date")
+        val time = o.optString("time")
+        val i = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+            .putExtra(CalendarContract.Events.TITLE, o.optString("title").take(200))
+        if (o.optString("note").isNotEmpty()) i.putExtra(CalendarContract.Events.DESCRIPTION, o.optString("note").take(2000))
+        try {
+            if (Regex("^\\d{1,2}:\\d{2}$").matches(time)) {
+                val start = SimpleDateFormat("yyyy-MM-dd H:mm", Locale.US).parse("$date $time")!!.time
+                i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                i.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + o.optInt("minutes", 45).coerceIn(5, 600) * 60_000L)
+            } else if (date.isNotEmpty()) {
+                val start = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)!!.time
+                i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start).putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+            }
+        } catch (_: Exception) {}
+        try { a.startActivity(i) } catch (_: Exception) {}
     }
 
     /** Маэстро үшін: алдағы/өткен күндердегі оқиғалар (рұқсат болса ғана, сұрамайды) */
@@ -248,11 +280,11 @@ object CalendarAdd {
             }
             syncNow(cal)
             reply(web, id, true, cal.name, eid, start, alarm)
-            // 25 секундтан соң Google-ға жетті ме, тексереміз
-            web.postDelayed({
+            // 25 с және 90 с кейін Google-ға жетті ме, тексереміз
+            for (ms in longArrayOf(25_000, 90_000)) web.postDelayed({
                 val st = try { syncState(a, eid) } catch (e: Exception) { "?" }
                 web.evaluateJavascript("window.__calSync && window.__calSync(${JSONObject.quote(id)}, ${JSONObject.quote(st)})", null)
-            }, 25_000)
+            }, ms)
         } catch (e: Exception) {
             reply(web, id, false, "Күнтізбе қатесі: " + (e.message ?: "белгісіз"))
         }

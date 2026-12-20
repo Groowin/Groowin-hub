@@ -953,6 +953,24 @@ main { padding-bottom: 6rem; }
 .m-send:hover { transform: translateY(-2px); }
 .m-send:active { transform: scale(.88); }
 
+.m-form { padding-left: .45rem; }
+.m-clip {
+  width: 40px; height: 40px; flex: none; display: grid; place-items: center;
+  border: 0; border-radius: 12px; background: none; color: var(--graphite); cursor: pointer; transition: color .2s, background .2s;
+}
+.m-clip:hover { color: var(--ink); background: var(--bg); }
+.m-clip svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.m-att { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; font-size: .875rem; color: var(--graphite); }
+.m-att[hidden] { display: none; }
+.m-att .chip, .m-doc {
+  display: inline-flex; align-items: center; gap: .4rem; max-width: 100%;
+  padding: .35rem .7rem; border-radius: 10px; background: var(--bg); color: var(--ink); font-size: .8125rem;
+}
+.m-att .chip b, .m-doc b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-att .chip small, .m-doc small { color: var(--graphite); white-space: nowrap; }
+.m-att button { border: 0; background: none; color: var(--graphite); cursor: pointer; font-size: 1rem; line-height: 1; padding: .1rem .2rem; }
+.m-doc { margin-bottom: .35rem; }
+
 /* ---------- Жобаларым ---------- */
 #m-plan { position: relative; padding: 1.25rem clamp(1rem, 3vw, 2rem) 0; overflow: hidden; }
 #m-plan > * { width: 100%; max-width: 76rem; margin-inline: auto; }

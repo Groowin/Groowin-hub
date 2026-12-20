@@ -64,6 +64,32 @@
       store.set(PLAN_KEY, keep(this.raw().map((t) => (t.proj === id ? { ...t, gone: true, at: now } : t))));
       changed(); render();
     },
+    updateProject(id, ch) {
+      const list = this.rawProjects();
+      const p = list.find((x) => x.id === id && !x.gone);
+      if (!p) return null;
+      if (ch.title && String(ch.title).trim()) p.title = String(ch.title).trim().slice(0, 60);
+      if (COLORS.includes(ch.color)) p.color = ch.color;
+      if (ICONS.includes(ch.icon)) p.icon = ch.icon;
+      p.at = Date.now();
+      store.set(PROJ_KEY, keep(list));
+      changed(); render();
+      return p;
+    },
+    updateTask(id, ch) {
+      const list = this.raw();
+      const t = list.find((x) => x.id === id && !x.gone);
+      if (!t) return null;
+      if (ch.task && String(ch.task).trim()) t.task = String(ch.task).trim().slice(0, 140);
+      if (ch.due === null) t.due = '';
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(ch.due || '')) t.due = ch.due;
+      if (ch.proj !== undefined) t.proj = ch.proj && ch.proj !== INBOX ? ch.proj : '';
+      if (typeof ch.done === 'boolean' && ch.done !== t.done) { t.done = ch.done; t.doneAt = t.done ? Date.now() : 0; }
+      t.at = Date.now();
+      store.set(PLAN_KEY, list);
+      changed(); render();
+      return t;
+    },
     addTask(task, due, proj) {
       task = String(task || '').trim().slice(0, 140);
       if (!task) return null;
