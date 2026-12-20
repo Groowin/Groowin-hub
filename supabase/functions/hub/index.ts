@@ -16,14 +16,15 @@ const KEYS = /^groowin-(english|memory|maestro-archive)$/;
 const MAX = 400_000;
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-const seen = new Map<string, { email: string; until: number }>();
+const seen = new Map<string, { emails: string[]; until: number }>();
 
 let why = "";
-async function who(token: string): Promise<string | null> {
+// Аккаунттың негізгі поштасы + оған байланған Google т.б. поштасы (телефонмен тіркелген аккаунтқа Google қосылуы мүмкін)
+async function who(token: string): Promise<string[] | null> {
   why = !token ? "no_token" : "";
   if (!token || token.length > 32000) { if (token) why = "too_long"; return null; }
   const c = seen.get(token);
-  if (c && c.until > Date.now()) return c.email;
+  if (c && c.until > Date.now()) return c.emails;
   const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) });
   if (!r.ok) {
     const t = await r.text().catch(() => "");
@@ -32,11 +33,12 @@ async function who(token: string): Promise<string | null> {
     return null;
   }
   const u = await r.json();
-  const email = String(u?.email || "").toLowerCase();
-  if (!email) return null;
-  seen.set(token, { email, until: Date.now() + 5 * 60e3 });
+  const all = [u?.email, ...(Array.isArray(u?.identities) ? u.identities.filter((i: any) => i?.identity_data?.email_verified !== false).map((i: any) => i?.identity_data?.email ?? i?.email) : [])];
+  const emails = [...new Set(all.map((e) => String(e || "").trim().toLowerCase()).filter((e) => e.includes("@")))];
+  if (!emails.length) return null;
+  seen.set(token, { emails, until: Date.now() + 5 * 60e3 });
   if (seen.size > 500) seen.delete(seen.keys().next().value!);
-  return email;
+  return emails;
 }
 
 Deno.serve(async (req) => {
@@ -45,10 +47,12 @@ Deno.serve(async (req) => {
   let b: any;
   try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
 
-  const email = await who((req.headers.get("x-hub-token") || "").trim()).catch((e) => { why = "fetch:" + (e as Error).name; return null; });
-  if (!email) return json({ error: "Кіру керек", signin: true, why }, 401);
-  const { data: me } = await db.from("hub_access").select("email, role").eq("email", email).maybeSingle();
-  if (!me) return json({ allowed: false, email });
+  const emails = await who((req.headers.get("x-hub-token") || "").trim()).catch((e) => { why = "fetch:" + (e as Error).name; return null; });
+  if (!emails) return json({ error: "Кіру керек", signin: true, why }, 401);
+  const { data: rows } = await db.from("hub_access").select("email, role").in("email", emails);
+  const me = emails.map((e) => rows?.find((r) => r.email === e)).find(Boolean);
+  if (!me) return json({ allowed: false, email: emails.join(", ") });
+  const email = me.email;
   db.from("hub_access").update({ last_seen: new Date().toISOString() }).eq("email", email).then(() => {});
   const admin = me.role === "admin";
 

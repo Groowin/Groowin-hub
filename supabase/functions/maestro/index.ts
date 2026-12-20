@@ -175,10 +175,13 @@ async function allowed(token: string): Promise<boolean> {
   if ((okTok.get(token) ?? 0) > Date.now()) return true;
   const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!r || !r.ok) return false;
-  const email = String((await r.json())?.email || "").toLowerCase();
-  if (!email) return false;
-  const { data } = await admin.from("hub_access").select("email").eq("email", email).maybeSingle();
-  if (!data) return false;
+  const u = await r.json();
+  // Негізгі пошта + байланған аккаунттардың (Google т.б.) расталған поштасы
+  const all = [u?.email, ...(Array.isArray(u?.identities) ? u.identities.filter((i: any) => i?.identity_data?.email_verified !== false).map((i: any) => i?.identity_data?.email ?? i?.email) : [])];
+  const emails = [...new Set(all.map((e) => String(e || "").trim().toLowerCase()).filter((e) => e.includes("@")))];
+  if (!emails.length) return false;
+  const { data } = await admin.from("hub_access").select("email").in("email", emails).limit(1);
+  if (!data?.length) return false;
   okTok.set(token, Date.now() + 10 * 60e3);
   if (okTok.size > 500) okTok.delete(okTok.keys().next().value!);
   return true;

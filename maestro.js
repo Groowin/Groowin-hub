@@ -354,6 +354,7 @@
     lines.push(`Бүгін: ${now.toLocaleDateString('kk-KZ', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} (${iso(now)}), сағат ${now.toTimeString().slice(0, 5)}, тәулік бөлігі: ${daypart(now)}. ${wd === 0 || wd === 6 ? 'Демалыс күні.' : 'Оқу күні.'}`);
     const tom = new Date(now.getTime() + 864e5);
     lines.push(`Ертең: ${iso(tom)} (${tom.toLocaleDateString('kk-KZ', { weekday: 'long' })}).`);
+    lines.push('Groowin хабын және Маэстроны жасаған — Аскеров Алмас. Кім жасады деп сұраса, осыны айт.');
     lines.push(`Құрылғы: ${/GroowinApp/.test(navigator.userAgent) ? 'Groowin Android қосымшасы' : 'браузер'}. Тақырып: ${window.groowinTheme ? window.groowinTheme.current() : 'milk'}.`);
     const user = window.groowinUser && window.groowinUser();
     lines.push(user ? `Қолданушы аккаунтқа кірген: ${user}.` : 'Қолданушы аккаунтқа кірмеген (кірсе, жоспар мен тарих құрылғылар арасында синхрондалады).');
