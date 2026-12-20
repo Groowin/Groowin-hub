@@ -1,0 +1,151 @@
+// Терең зерттеу: Маэстроның «іздеп тауып бер» режимі (UNEM жобасы).
+// 1) Жоспар: күшті модель (OpenRouter, әдепкі Nemotron Ultra) сұрақты 3-5 іздеу сұрауына бөледі.
+// 2) Іздеу: Gemini + Google Search (grounding) әр сұрау бойынша нақты дерек пен сілтеме әкеледі.
+// 3) Қорытынды: сол модель табылғанды салыстырып, қазақша есеп жазады, дереккөзге [1] сілтемемен.
+// Кілттер Secrets-те: OPENROUTER_API_KEY, GEMINI_API_KEY. Модельді RESEARCH_MODEL ауыстырады.
+// Кіру Маэстромен бірдей: hub_access тізіміндегі Groowin аккаунты керек.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type, x-client-info, apikey, x-hub-token",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (o: unknown, status = 200) =>
+  new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 15);
+const ORT = "https://openrouter.ai/api/v1/chat/completions";
+const MODEL = Deno.env.get("RESEARCH_MODEL") ?? "nvidia/llama-3.1-nemotron-ultra-253b-v1";
+const GEM_MODEL = Deno.env.get("RESEARCH_SEARCH_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+const GEM = (m: string) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const AUTH_URL = "https://bllkkofusnxwuynuvvnn.supabase.co/auth/v1/user";
+const AUTH_KEY = "sb_publishable_Snu16I4gPs3EFSrYfjUl0g_6pdvuIRi";
+const okTok = new Map<string, number>();
+async function allowed(token: string): Promise<boolean> {
+  if (!token || token.length > 32000) return false;
+  if ((okTok.get(token) ?? 0) > Date.now()) return true;
+  const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!r || !r.ok) return false;
+  const u = await r.json();
+  // Негізгі пошта + байланған аккаунттардың (Google т.б.) расталған поштасы
+  const all = [u?.email, ...(Array.isArray(u?.identities) ? u.identities.filter((i: any) => i?.identity_data?.email_verified !== false).map((i: any) => i?.identity_data?.email ?? i?.email) : [])];
+  const emails = [...new Set(all.map((e) => String(e || "").trim().toLowerCase()).filter((e) => e.includes("@")))];
+  if (!emails.length) return false;
+  const { data } = await admin.from("hub_access").select("email").in("email", emails).limit(1);
+  if (!data?.length) return false;
+  okTok.set(token, Date.now() + 10 * 60e3);
+  if (okTok.size > 500) okTok.delete(okTok.keys().next().value!);
+  return true;
+}
+
+// Күшті модель: алдымен OpenRouter (Nemotron Ultra), болмаса Gemini (іздеусіз)
+async function think(system: string, user: string, maxTokens: number): Promise<{ text: string; model: string }> {
+  const key = Deno.env.get("OPENROUTER_API_KEY");
+  if (key) {
+    try {
+      const r = await fetch(ORT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
+        body: JSON.stringify({ model: MODEL, temperature: 0.4, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+        signal: AbortSignal.timeout(70000),
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+        if (text) return { text, model: MODEL };
+        console.log("research think empty", MODEL);
+      } else console.log("research think fail", MODEL, r.status, (await r.text().catch(() => "")).slice(0, 160));
+    } catch (e) { console.log("research think err", (e as Error).name); }
+  }
+  const out = await gemini(system + "\n\n" + user, false, maxTokens);
+  return { text: out.text, model: GEM_MODEL };
+}
+
+type Src = { title: string; url: string };
+async function gemini(prompt: string, search: boolean, maxTokens = 2048): Promise<{ text: string; sources: Src[] }> {
+  const key = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GEMINI_API_KEY_2");
+  if (!key) throw new Error("no gemini key");
+  const r = await fetch(GEM(GEM_MODEL) + "?key=" + encodeURIComponent(key), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      ...(search ? { tools: [{ google_search: {} }] } : {}),
+      generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens },
+    }),
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!r.ok) { console.log("research gemini fail", r.status, (await r.text().catch(() => "")).slice(0, 160)); throw new Error("gemini " + r.status); }
+  const d = await r.json();
+  const c = d.candidates?.[0];
+  const text = (c?.content?.parts || []).map((p: any) => p.text || "").join("").trim();
+  const sources = (c?.groundingMetadata?.groundingChunks || []).map((g: any) => ({ title: String(g.web?.title || ""), url: String(g.web?.uri || "") })).filter((s: Src) => /^https:\/\//.test(s.url));
+  return { text, sources };
+}
+
+const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 3-5 нақты іздеу сұрауына бөл.
+Сұраулар әртүрлі қырын қамтысын (мысалы: тізім, пікірлер/рейтинг, баға, мекенжай, ресми сайт). Қазақстан туралы болса, орысша да сұрау қос.
+Instagram, Threads, 2ГИС керек болса, сұрауға "site:instagram.com", "site:threads.net", "2gis отзывы" сияқты қос.
+ТЕК JSON қайтар: {"queries":["...","..."]}`;
+
+const WRITE = `Сен Маэстросың: Groowin хабының ақылды зерттеуші-агенті. Төменде қолданушының сұрағы мен интернеттен табылған деректер (нөмірленген дереккөздерімен) бар.
+Қазақша, нақты, құрылымды есеп жаз:
+- Басында бір-екі сөйлеммен негізгі жауап.
+- Сосын тізім: әр нәрсе бір жолда, **атауы** — нақты дерек (рейтинг, пікір саны, баға, мекенжай, не жақсы/не жаман), соңында дереккөз нөмірі [2].
+- Деректер бір-біріне қайшы болса, айт. Табылмағанын ойдан шығарма, «табылмады» де.
+- Сілтемелерді мәтінге жазба, тек [n] нөмірін қой: тізім төменде өзі шығады.
+- Соңында бір жолмен: келесі не істеуге болады.`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method !== "POST") return json({ error: "POST керек" }, 405);
+  const dev = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(dev)) return json({ error: "Құрылғы белгісі қате" }, 401);
+  if (!(await allowed((req.headers.get("x-hub-token") ?? "").trim()))) return json({ error: "Терең зерттеу тек Groowin-ге рұқсаты бар адамдарға ашық. Аккаунтқа кір.", signin: true }, 401);
+
+  let b: any;
+  try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
+  const q = String(b?.question || "").trim().slice(0, 1500);
+  if (q.length < 3) return json({ error: "Не іздейін? Сұрақты жаз." }, 400);
+  const before = Array.isArray(b?.history) ? b.history.slice(-4).map((m: any) => `${m.role === "user" ? "Қолданушы" : "Маэстро"}: ${String(m.content || "").slice(0, 600)}`).join("\n") : "";
+
+  try {
+    const { data, error } = await admin.rpc("maestro_hit", { p_k: "r:d:" + dev });
+    if (error) throw error;
+    if (Number(data ?? 0) > LIM_DAY) return json({ error: `Бүгінгі терең зерттеу лимиті бітті (${LIM_DAY}). Таңғы 05:00-де қайта толады.`, limit: true }, 429);
+  } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
+
+  const t0 = Date.now();
+  // 1) Жоспар
+  let queries: string[] = [];
+  let model = "";
+  try {
+    const p = await think(PLAN, (before ? "Алдыңғы әңгіме:\n" + before + "\n\n" : "") + "Сұрақ: " + q, 600);
+    model = p.model;
+    const m = p.text.match(/\{[\s\S]*\}/);
+    queries = (m ? JSON.parse(m[0]).queries : []).filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 5);
+  } catch (e) { console.log("research plan err", (e as Error).message); }
+  if (!queries.length) queries = [q];
+
+  // 2) Іздеу (параллель)
+  const found = await Promise.all(queries.map((x) =>
+    gemini(`Google-да ізде және нақты деректерді жаз (атаулар, сандар, рейтинг, пікірлер, баға, мекенжай, күні). Тек табылғанды жаз, ойдан қоспа.\nІздеу: ${x}`, true)
+      .catch(() => ({ text: "", sources: [] as Src[] }))));
+  const sources: Src[] = [];
+  const idx = (s: Src) => { let i = sources.findIndex((y) => y.url === s.url); if (i < 0) { sources.push(s); i = sources.length - 1; } return i + 1; };
+  const notes = found.map((f, i) => f.text ? `### Іздеу: ${queries[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}` : "").filter(Boolean);
+  if (!notes.length) return json({ error: "Интернеттен ештеңе табылмады не іздеу қызметі жауап бермеді. Сәлден соң қайта көр." }, 502);
+
+  // 3) Қорытынды
+  let reply = "";
+  try {
+    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 3000);
+    reply = w.text; model = w.model;
+  } catch (e) { console.log("research write err", (e as Error).message); }
+  if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);
+  console.log("research ok", model, queries.length, sources.length, Date.now() - t0, "ms");
+  return json({ reply, sources: sources.slice(0, 20), queries, model });
+});

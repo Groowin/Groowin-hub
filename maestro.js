@@ -7,6 +7,7 @@
 */
 (function () {
   const ENDPOINT = 'https://okgphzubuldtdzsfqkap.supabase.co/functions/v1/maestro';
+  const RESEARCH = 'https://okgphzubuldtdzsfqkap.supabase.co/functions/v1/research';
   const CHAT_KEY = 'groowin-maestro';
   const PLAN_KEY = 'groowin-plan';
   const DEV_KEY = 'groowin-device';
@@ -712,6 +713,21 @@
   }
   document.addEventListener('groowin:google', () => { if (dlg.open) renderChat(); setTimeout(resumeGoogle, 300); });
 
+  // Терең зерттеудің дереккөздері: нақты сілтемелер (сыртта ашылады)
+  const deep = {
+    on: false,
+    set(v) {
+      this.on = !!v;
+      const b = $('m-deep'); if (!b) return;
+      b.setAttribute('aria-pressed', String(this.on));
+      $('m-input').placeholder = this.on ? 'Интернеттен не іздейін?' : 'Маэстроға жаз…';
+    },
+  };
+  function srcList(list) {
+    if (!Array.isArray(list) || !list.length) return '';
+    const safe = list.filter((x) => x && /^https:\/\//.test(x.url));
+    return safe.length ? `<details class="m-src" open><summary>Дереккөздер (${safe.length})</summary><ol>${safe.map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title || x.url.replace(/^https:\/\/([^/]+).*/, '$1'))}</a></li>`).join('')}</ol></details>` : '';
+  }
   function bubble(m) {
     if (m.role === 'user') return `<li class="m-msg me"><div class="m-body">${m.doc ? `<span class="m-doc">📄 <b>${esc(m.doc.name)}</b><small>${docSize(m.doc.text)}</small></span>` : ''}<p>${esc(m.content)}</p></div></li>`;
     const known = knownUrls();
@@ -723,7 +739,7 @@
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}" data-at="${m.at || ''}">
       <span class="m-ava" aria-hidden="true">${ART('maestro')}</span>
-      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(m.content)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
+      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(m.content)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
     </li>`;
   }
   // Келесі сұраққа ұсыныс: тек соңғы жауаптың астында
@@ -1109,6 +1125,21 @@
     const guard = setTimeout(() => ctl.abort('timeout'), 150000);
     try {
       if (!navigator.onLine) throw new Error('offline');
+      if (deep.on) {
+        // Терең зерттеу: сервер өзі іздейді (Google) және қорытады (Nemotron Ultra)
+        const q = [...chat].reverse().find((x) => x.role === 'user');
+        thinkNote = 'Интернеттен іздеп, салыстырып жатыр';
+        const r = await fetch(RESEARCH, {
+          method: 'POST',
+          signal: ctl.signal,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device(), 'x-hub-token': (window.groowinGate && await window.groowinGate.token()) || '' },
+          body: JSON.stringify({ question: (q && q.content) || '', history: history4api().slice(-5, -1) }),
+        });
+        const d = await r.json().catch(() => ({}));
+        thinkNote = '';
+        if (!r.ok || !d.reply) throw new Error(d.error || 'Зерттеу болмады. Сәлден соң қайта көр.');
+        msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), deep: true, next: ['Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };
+      } else {
       const G = window.groowinGoogle;
       const lastQ = [...chat].reverse().find((x) => x.role === 'user');
       const [, w] = await Promise.all([
@@ -1151,6 +1182,7 @@
       if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
       msg = { role: 'assistant', content: d.reply, actions: acts, next, steps, at: Date.now() };
       msg.notes = applyActions(msg.actions);
+      }
     } catch (e) {
       const aborted = e && e.name === 'AbortError';
       msg = { role: 'assistant', error: true, at: Date.now(), content: aborted ? (ctl.signal.reason === 'timeout' ? 'Жауап тым ұзаққа созылды. Қайта жіберіп көр.' : 'Тоқтатылды.') : e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жібер.' : e.message };
@@ -1381,6 +1413,7 @@
   $('m-att').addEventListener('click', (e) => { if (e.target.closest('[data-attx]')) { att = null; renderAtt(); } });
 
   const input = $('m-input');
+  $('m-deep').addEventListener('click', () => { deep.set(!deep.on); $('m-input').focus(); });
   $('m-form').addEventListener('submit', (e) => { e.preventDefault(); const v = input.value; input.value = ''; grow(); say(v); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('m-form').requestSubmit(); }

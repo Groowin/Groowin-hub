@@ -960,6 +960,16 @@ main { padding-bottom: 6rem; }
 }
 .m-clip:hover { color: var(--ink); background: var(--bg); }
 .m-clip svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Терең зерттеу ауыстырғышы: қосулыда көк екпін */
+.m-deep { width: auto; padding: 0 .55rem; gap: .3rem; grid-auto-flow: column; font: inherit; font-size: .8125rem; font-weight: 600; }
+.m-deep-t { display: none; }
+.m-deep[aria-pressed="true"] { color: var(--accent-blue); background: var(--wash-blue); }
+.m-deep[aria-pressed="true"] .m-deep-t { display: inline; }
+.m-src { margin-top: .7rem; padding-top: .6rem; border-top: 1px solid var(--line); font-size: .875rem; }
+.m-src summary { cursor: pointer; color: var(--graphite); font-weight: 600; }
+.m-src ol { margin: .45rem 0 0; padding-left: 1.3rem; display: grid; gap: .3rem; }
+.m-src a { color: var(--accent-blue); text-decoration: none; overflow-wrap: anywhere; }
+.m-src a:hover { text-decoration: underline; }
 .m-att { display: flex; align-items: center; gap: .5rem; margin-bottom: .5rem; font-size: .875rem; color: var(--graphite); }
 .m-att[hidden] { display: none; }
 .m-att .chip, .m-doc {
