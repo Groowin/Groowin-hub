@@ -90,6 +90,9 @@ class MainActivity : Activity() {
 
         /** Маэстро ұсынған оқиғаны телефон күнтізбесіне тікелей жазу (рұқсатты Android сұрайды) */
         @JavascriptInterface fun addEvent(json: String) { runOnUiThread { CalendarAdd.request(this@MainActivity, web, json) } }
+        @JavascriptInterface fun openEvent(eid: Long, start: Long) { runOnUiThread { CalendarAdd.open(this@MainActivity, eid, start) } }
+        /** Маэстро телефон күнтізбесін оқиды (рұқсат бұрын берілсе ғана) */
+        @JavascriptInterface fun calEvents(fromDays: Int, toDays: Int): String = CalendarAdd.events(this@MainActivity, fromDays, toDays)
 
         /** Маэстро жасаған құжатты .doc файл етіп бөлісу (Word, Google Docs, Telegram т.б.) */
         @JavascriptInterface fun shareDoc(name: String, html: String) {
