@@ -97,6 +97,9 @@
     const g = GRAMMAR.find((x) => !(S.g[x.id] && S.g[x.id].done)) || GRAMMAR[0];
     const total = ALL.filter((w) => learned(w.id)).length;
     const nTopic = next ? TOPICS.indexOf(next) + 1 : 0;
+    const STAGE = 20;
+    const stage = Math.floor(((next ? TOPICS.indexOf(next) : TOPICS.length - 1)) / STAGE);
+    const legs = TOPICS.slice(stage * STAGE, stage * STAGE + STAGE);
     const tc = todayCount();
     const st = streak();
     $main.innerHTML = `
@@ -148,8 +151,8 @@
         </div>
         <section class="trip-map" aria-labelledby="map-h">
           <h2 id="map-h">Жол картасы</h2>
-          <p>${TOPICS.length} шығу жолы. Сары: толық жатталғаны, ақ: басталғаны, жақтаулысы: келесі.</p>
-          <ol class="map-road" style="--n:${TOPICS.length}">${TOPICS.map((t, i) => { const p = topicProgress(t); const cls = p.done === p.all ? 'done' : t === next ? 'here' : p.seen ? 'seen' : ''; return `
+          <p>${stage + 1}-кезең: ${stage * STAGE + 1}–${stage * STAGE + legs.length} шығу жолдары (барлығы ${TOPICS.length}). Сары: толық жатталғаны, ақ: басталғаны, жақтаулысы: келесі.</p>
+          <ol class="map-road" style="--n:${legs.length}">${legs.map((t, j) => { const i = stage * STAGE + j; const p = topicProgress(t); const cls = p.done === p.all ? 'done' : t === next ? 'here' : p.seen ? 'seen' : ''; return `
             <li class="${cls}"><a href="#/topic/${t.id}" title="${esc(t.en)}: ${p.done}/${p.all}"><span class="post">${i + 1}</span><span class="mname">${esc(t.en)}</span></a></li>`; }).join('')}</ol>
         </section>
       </section>`;

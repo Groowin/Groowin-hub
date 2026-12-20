@@ -313,7 +313,9 @@
   let enLoad = null;
   function loadEnglish() {
     if (window.EN_TOPICS && window.EN_GRAMMAR) return Promise.resolve();
-    if (!enLoad) enLoad = Promise.all(['english/words.js', 'english/grammar.js'].map((src) => new Promise((ok) => { const el = document.createElement('script'); el.src = src; el.onload = el.onerror = ok; document.head.appendChild(el); })));
+    const add = (src) => new Promise((ok) => { const el = document.createElement('script'); el.src = src; el.onload = el.onerror = ok; document.head.appendChild(el); });
+    // words2/3 EN_TOPICS-ке қосылады, сондықтан words.js-тен кейін ретімен жүктелуі керек
+    if (!enLoad) enLoad = Promise.all([add('english/words.js').then(() => add('english/words2.js')).then(() => add('english/words3.js')), add('english/grammar.js')]);
     return enLoad;
   }
   function englishCtx() {
