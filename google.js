@@ -2,7 +2,7 @@
   Google қосылымы: Calendar (оқиға қосу, алдағы оқиғаларды көру) және Drive (Маэстро жасаған құжатты сақтау).
   Кіру Supabase арқылы (account.js): Google рұқсат сұрайды, қайтқанда provider_token береді.
   Токен 1 сағат жұмыс істейді, сосын бір батырмамен қайта қосылады (Google рұқсатты есте сақтайды).
-  Рұқсаттар ең аз: drive.file (тек Groowin жасаған файлдар), calendar.events (оқиғалар).
+  Рұқсаттар ең аз: drive.file (тек Groowin жасаған файлдар), calendar.events (оқиғалар), gmail.readonly (тек оқу: хат санаттары).
   Рұқсат әр қызметке бөлек сұралады (Calendar не Drive).
 
   Тікелей қосылым Google тексеруін талап етеді. Оған дейін Google рұқсатсыз жолы бар:
@@ -11,7 +11,7 @@
 */
 (function () {
   const KEY = 'groowin-google';
-  const SC = { cal: 'https://www.googleapis.com/auth/calendar.events', drive: 'https://www.googleapis.com/auth/drive.file' };
+  const SC = { cal: 'https://www.googleapis.com/auth/calendar.events', drive: 'https://www.googleapis.com/auth/drive.file', mail: 'https://www.googleapis.com/auth/gmail.readonly' };
   const SCOPES = SC.drive + ' ' + SC.cal;
   const pad = (n) => String(n).padStart(2, '0');
   const mdHtml = (text) => String(text || '').slice(0, 60000)
@@ -42,7 +42,7 @@
       store.set(KEY, { token, kinds, exp: Date.now() + Math.min(Number(sec) || 3600, 3600) * 1000 - 120e3, at: Date.now() });
       document.dispatchEvent(new CustomEvent('groowin:google'));
     },
-    forget() { localStorage.removeItem(KEY); localStorage.removeItem('groowin-google-cal'); document.dispatchEvent(new CustomEvent('groowin:google')); },
+    forget() { localStorage.removeItem(KEY); localStorage.removeItem('groowin-google-cal'); localStorage.removeItem('groowin-google-mail'); document.dispatchEvent(new CustomEvent('groowin:google')); },
     // kind: 'cal' | 'drive' — тек керек рұқсат сұралады (бұрын берілгені сақталады)
     connect(kind) {
       if (SC[kind]) { const t = store.get(KEY, null); store.set('groowin-google-want', [...new Set([...((t && t.kinds) || []), kind])]); }
@@ -133,6 +133,42 @@
       const d = await this.api('https://www.googleapis.com/calendar/v3/calendars/primary/events', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ev) });
       localStorage.removeItem('groowin-google-cal');
       return { title, link: d.htmlLink };
+    },
+
+    /* Gmail (тек оқу): соңғы күндердегі хаттарды санаттап қорытындылаймыз. Хат мәтіні оқылмайды, тек тақырып, жіберуші, санат.
+       Google санаттары: Жарнама (Promotions), Әлеуметтік, Хабарламалар (Updates), Форумдар, Негізгі. */
+    async inbox(days = 7, fresh = false) {
+      const c = store.get('groowin-google-mail', null);
+      if (!fresh && c && c.days === days && Date.now() - c.at < 10 * 60e3) return c.sum;
+      const q = new URLSearchParams({ q: 'newer_than:' + Math.max(1, Math.min(30, days)) + 'd -in:chats', maxResults: '80' });
+      const list = await this.api('https://gmail.googleapis.com/gmail/v1/users/me/messages?' + q);
+      const ids = (list.messages || []).map((m) => m.id);
+      const out = [];
+      for (let i = 0; i < ids.length; i += 10) {
+        const part = await Promise.all(ids.slice(i, i + 10).map((id) => this.api(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=List-Unsubscribe`).catch(() => null)));
+        out.push(...part.filter(Boolean));
+      }
+      const CAT = { CATEGORY_PROMOTIONS: 'Жарнама', CATEGORY_SOCIAL: 'Әлеуметтік желі', CATEGORY_UPDATES: 'Хабарламалар (чек, тапсырыс, жүйе)', CATEGORY_FORUMS: 'Форумдар, тізімдер' };
+      const H = (m, n) => ((m.payload && m.payload.headers) || []).find((h) => h.name.toLowerCase() === n.toLowerCase());
+      const sender = (v) => { const s = String(v || '').replace(/"/g, ''); const m = s.match(/^(.*?)\s*<([^>]+)>/); return m ? (m[1].trim() || m[2]) : s; };
+      const byCat = {}, bySender = {};
+      const important = [];
+      let unread = 0;
+      out.forEach((m) => {
+        const L = m.labelIds || [];
+        const cat = Object.keys(CAT).find((k) => L.includes(k));
+        const name = cat ? CAT[cat] : 'Негізгі (жеке хаттар)';
+        byCat[name] = (byCat[name] || 0) + 1;
+        const from = sender(H(m, 'From') && H(m, 'From').value);
+        const s = bySender[from] || (bySender[from] = { n: 0, cat: name, unsub: false });
+        s.n++; if (H(m, 'List-Unsubscribe')) s.unsub = true;
+        if (L.includes('UNREAD')) unread++;
+        if (!cat && important.length < 12) important.push({ from, subject: String((H(m, 'Subject') || {}).value || '(тақырыпсыз)').slice(0, 120), unread: L.includes('UNREAD'), important: L.includes('IMPORTANT'), date: new Date(Number(m.internalDate)).toISOString().slice(0, 16).replace('T', ' ') });
+      });
+      const top = Object.entries(bySender).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([from, x]) => ({ from, count: x.n, category: x.cat, canUnsubscribe: x.unsub }));
+      const sum = { days, total: out.length, unread, byCategory: byCat, topSenders: top, personal: important };
+      store.set('groowin-google-mail', { at: Date.now(), days, sum });
+      return sum;
     },
 
     /* Мәтінді Google Docs құжаты ретінде сақтау. {title, text} */

@@ -129,6 +129,7 @@
   function setUser(u) {
     const was = user && user.id;
     user = u;
+    if ((u && u.id) !== was) document.dispatchEvent(new CustomEvent('groowin:user', { detail: u }));
     const btn = $('account-open');
     const av = btn.querySelector('.avatar');
     btn.classList.toggle('signed', !!u);
@@ -177,27 +178,33 @@
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   $('acc-switch').addEventListener('click', () => setMode(mode === 'in' ? 'up' : 'in'));
 
+  // Google арқылы кіру (профиль терезесі мен есік экраны ортақ)
+  async function google() {
+    await load();
+    const base = location.origin + location.pathname;
+    if (native) {
+      // Қосымшада: Google браузерде ашылады, кіргеннен кейін Groowin-ге қайтады
+      const { data, error } = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: base + '?app-auth=1', skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+      });
+      if (error) throw error;
+      native.openAuth(data.url);
+      return 'browser';
+    }
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: base, queryParams: { prompt: 'select_account' } },
+    });
+    if (error) throw error;
+    return 'redirect';
+  }
   $('acc-google').addEventListener('click', async () => {
     try {
-      await load();
       say('Google бетіне өтудеміз…');
-      const base = location.origin + location.pathname;
-      if (native) {
-        // Қосымшада: Google браузерде ашылады, кіргеннен кейін Groowin-ге қайтады
-        const { data, error } = await sb.auth.signInWithOAuth({
-          provider: 'google',
-          options: { redirectTo: base + '?app-auth=1', skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
-        });
-        if (error) say('Google арқылы кіру сәтсіз: ' + error.message, 'err');
-        else { native.openAuth(data.url); say('Браузерде Google аккаунтыңды таңда. Кейін Groowin өзі ашылады.'); }
-        return;
-      }
-      const { error } = await sb.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: base, queryParams: { prompt: 'select_account' } },
-      });
-      if (error) say('Google арқылы кіру сәтсіз: ' + error.message, 'err');
-    } catch (e) { say('Желі жоқ. Қайта көр.', 'err'); }
+      const how = await google();
+      if (how === 'browser') say('Браузерде Google аккаунтыңды таңда. Кейін Groowin өзі ашылады.');
+    } catch (e) { say('Google арқылы кіру сәтсіз: ' + (e.message || 'желі жоқ'), 'err'); }
   });
 
   $('acc-form').addEventListener('submit', async (e) => {
@@ -253,6 +260,8 @@
   // Маэстро платформа деректерін (кітапхана, ҚМЖ, жоспарлағыш) осы клиент арқылы оқиды: RLS тек өз деректерін береді
   window.groowinAccount = {
     connectGoogle,
+    google,
+    async signOut() { await load(); try { await push(); } catch (e) {} await sb.auth.signOut(); },
     user: () => user,
     async client() { await load(); return sb; },
   };
@@ -284,4 +293,55 @@
   if (hasSession || oauthReturn) {
     load().then(() => sb.auth.getSession()).then(({ data }) => setUser(data.session ? data.session.user : null)).catch(() => {});
   }
+})();
+
+/* ---------- Әкімші: кіру рұқсаттарын басқару (gate.js арқылы hub функциясы) ---------- */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const sec = $('adm-sec');
+  if (!sec || !window.groowinGate) return;
+  const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ago = (t) => {
+    if (!t) return 'әлі кірмеген';
+    const m = Math.round((Date.now() - new Date(t)) / 60000);
+    return m < 2 ? 'қазір желіде' : m < 60 ? m + ' мин бұрын' : m < 1440 ? Math.round(m / 60) + ' сағ бұрын' : Math.round(m / 1440) + ' күн бұрын';
+  };
+  const note = (t, kind) => { const m = $('acc-msg'); m.textContent = t; m.className = 'acc-msg' + (kind ? ' is-' + kind : ''); };
+
+  async function render() {
+    const show = window.groowinGate.role() === 'admin';
+    sec.hidden = !show;
+    if (!show) return;
+    const ul = $('adm-list');
+    try {
+      const d = await window.groowinGate.list();
+      const me = (JSON.parse(localStorage.getItem('groowin-gate') || '{}').email || '');
+      ul.innerHTML = (d.list || []).map((x) => `<li>
+        <span class="adm-who"><b>${esc(x.note || x.email.split('@')[0])}</b><small>${esc(x.email)}</small></span>
+        <span class="adm-meta">${x.role === 'admin' ? '<span class="adm-badge">Әкімші</span>' : ''}<small>${ago(x.last_seen)}</small></span>
+        ${x.email === me ? '' : `<button type="button" class="adm-x" data-adm-x="${esc(x.email)}" aria-label="${esc(x.email)} рұқсатын алу">Алу</button>`}
+      </li>`).join('');
+    } catch (e) { ul.innerHTML = `<li class="adm-err">Тізім ашылмады: ${esc(e.message)}</li>`; }
+  }
+
+  $('adm-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('adm-email').value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { note('Поштаны толық жаз, мысалы: aty@gmail.com', 'err'); $('adm-email').focus(); return; }
+    try {
+      await window.groowinGate.grant(email, $('adm-admin').checked ? 'admin' : 'user', $('adm-note').value.trim());
+      $('adm-email').value = ''; $('adm-note').value = ''; $('adm-admin').checked = false;
+      note(email + ' енді кіре алады.', 'ok');
+      render();
+    } catch (err) { note('Рұқсат берілмеді: ' + err.message, 'err'); }
+  });
+  $('adm-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-adm-x]');
+    if (!b) return;
+    const email = b.dataset.admX;
+    if (!confirm(email + ' хабқа енді кіре алмайды. Рұқсатын аласың ба?')) return;
+    try { await window.groowinGate.revoke(email); note(email + ' рұқсаты алынды.', 'ok'); render(); } catch (err) { note('Болмады: ' + err.message, 'err'); }
+  });
+  document.addEventListener('groowin:gate', render);
+  $('account-open').addEventListener('click', render);
 })();

@@ -1154,3 +1154,42 @@ time.late { color: var(--accent-coral) !important; font-weight: 600; }
 .m-down { position: absolute; right: max(1rem, calc((100% - 46rem) / 2)); bottom: 6rem; width: 40px !important; height: 40px; margin: 0 !important; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); color: var(--ink); display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / .12); z-index: 3; animation: m-fade .25s ease both; }
 .m-down[hidden] { display: none; }
 .m-down svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Есік: хаб жабық, тек рұқсат берілгендер (gate.js) ---------- */
+html.gate-lock body > *:not(#gate):not(script):not(svg) { display: none !important; }
+.gate { min-height: 100dvh; display: grid; place-items: center; padding: 2rem 1.25rem calc(2rem + env(safe-area-inset-bottom)); background: var(--bg); }
+.gate-card { width: min(100%, 27rem); display: grid; justify-items: center; gap: 1rem; text-align: center; animation: rise .5s ease both; }
+.gate-mark svg { width: 128px; height: 128px; }
+.gate-mark .g-wash { fill: var(--wash-ochre); }
+.gate-mark .g-line { fill: none; stroke: var(--ink); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
+.gate-mark .g-leaf { fill: var(--accent-green); }
+#gate-title { margin: -.4rem 0 0; font: 700 2.6rem/1 var(--display); letter-spacing: -0.03em; }
+.gate-text { margin: 0; max-width: 34ch; color: var(--graphite); font: 400 1.0625rem/1.5 var(--text); text-wrap: pretty; }
+.gate-text b { color: var(--ink); font-weight: 600; word-break: break-all; }
+.gate-row { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; align-items: center; }
+.gate-btn { display: inline-flex; align-items: center; gap: .7rem; min-height: 3.25rem; padding: .9rem 1.5rem; border: 0; border-radius: 999px; background: var(--ink); color: var(--on-ink); font: 600 1rem/1 var(--text); cursor: pointer; transition: transform .15s; touch-action: manipulation; }
+.gate-btn:active { transform: scale(.97); }
+.gate-btn:focus-visible, .gate-link:focus-visible { outline: 3px solid var(--accent-blue); outline-offset: 3px; }
+.gate-btn svg { width: 24px; height: 24px; padding: 2px; border-radius: 50%; background: #fff; }
+.gate-link { padding: .7rem; border: 0; background: none; color: var(--graphite); font: 500 .9375rem/1 var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gate-msg { min-height: 1.3em; margin: 0; color: var(--graphite); font-size: .875rem; }
+@media (prefers-reduced-motion: reduce) { .gate-card { animation: none; } }
+
+/* Әкімші: кіру рұқсаттары */
+.adm-sec { margin-top: 1.4rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.adm-sec h3 { margin: 0 0 .3rem; font: 600 1.0625rem/1.3 var(--display); }
+.adm-form { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .8rem 0; }
+.adm-form input[type="email"], .adm-form input[type="text"] { min-width: 0; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font: 400 .9375rem/1.2 var(--text); }
+.adm-form input:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 1px; }
+.adm-role { display: inline-flex; align-items: center; gap: .45rem; color: var(--graphite); font-size: .9rem; }
+.adm-form .btn { justify-self: end; }
+.adm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.adm-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .7rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.adm-who { display: grid; min-width: 0; }
+.adm-who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-who small, .adm-meta small { color: var(--graphite); font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-meta { display: grid; justify-items: end; gap: .15rem; }
+.adm-badge { padding: .15rem .5rem; border-radius: 999px; background: var(--wash-lilac); color: var(--accent-lilac); font-size: .75rem; font-weight: 600; }
+.adm-x { padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--accent-coral); font: 500 .8125rem/1 var(--text); cursor: pointer; }
+.adm-err { color: var(--accent-coral); }
+@media (max-width: 480px) { .adm-form { grid-template-columns: 1fr; } .adm-form .btn { justify-self: stretch; } }

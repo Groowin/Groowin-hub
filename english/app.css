@@ -120,7 +120,7 @@ main > * { max-width: 84rem; margin-inline: auto; }
 }
 
 /* Бүгінгі маршрут: үлкен бағыттаушы белгі */
-.today { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); grid-template-areas: 'hello hello' 'sign dash' 'how how' 'map map'; gap: 1.75rem 2.25rem; align-items: start; }
+.today { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); grid-template-areas: 'hello hello' 'sign dash' 'how how' 'extra extra' 'map map'; gap: 1.75rem 2.25rem; align-items: start; }
 .hello { grid-area: hello; }
 .sign.big { grid-area: sign; padding: 1.4rem 1.6rem; display: flex; flex-direction: column; }
 .route {
@@ -380,7 +380,7 @@ th small { display: block; font-weight: 500; font-size: .78rem; opacity: .85; }
   .lanes a:hover { transform: none; }
   .lanes a[aria-current="page"]::before { display: none; }
   main { overflow-x: clip; padding: 1.5rem 1rem 7rem; }
-  .today { grid-template-columns: 1fr; grid-template-areas: 'hello' 'sign' 'how' 'dash' 'map'; }
+  .today { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'hello' 'sign' 'how' 'dash' 'extra' 'map'; }
   .map-road { grid-template-columns: repeat(var(--n, 20), 64px); padding-bottom: .5rem; }
   .opts { grid-template-columns: 1fr; }
   .vform { grid-template-columns: 1fr; }
@@ -394,7 +394,7 @@ th small { display: block; font-weight: 500; font-size: .78rem; opacity: .85; }
 .welcome li::before { content: counter(st); display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-bottom: .7rem; border-radius: 50%; background: var(--yellow); color: #111; font-weight: 900; border: 2px solid #111; }
 .welcome b { display: block; font-size: 1.3rem; font-weight: 800; }
 .welcome span { display: block; color: var(--muted); margin-top: .25rem; }
-.today:has(.welcome) { grid-template-areas: 'hello hello' 'welcome welcome' 'sign dash' 'how how' 'map map'; }
+.today:has(.welcome) { grid-template-areas: 'hello hello' 'welcome welcome' 'sign dash' 'how how' 'extra extra' 'map map'; }
 .step { text-align: center; color: var(--muted); font-weight: 600; margin: 0 0 .9rem; }
 .trip-x { color: var(--muted); font-weight: 700; text-decoration: none; padding: .3rem .7rem; border: 1.5px solid var(--line); border-radius: 999px; font-size: .85rem; }
 .trip-x:hover { color: var(--ink); border-color: var(--ink); }
@@ -423,7 +423,7 @@ kbd { font: 700 .7rem/1 var(--font); padding: .2rem .35rem; border-radius: 4px; 
 .ask-dot { width: 1.6rem; height: 1.6rem; flex: none; border-radius: 50%; background: conic-gradient(from 200deg, #2F6BD8, #8C5BD6, #E0613B, #F2B33D, #2F6BD8); box-shadow: inset 0 0 0 3px var(--paper); }
 .ask.meter { margin: 0; border-style: dashed; border-color: var(--green); background: var(--paper); }
 .drill-nav .ask { margin: 0; }
-@media (max-width: 900px) { .toast { bottom: calc(6.5rem + env(safe-area-inset-bottom)); } .welcome { grid-template-columns: 1fr; } .today:has(.welcome) { grid-template-areas: 'hello' 'welcome' 'sign' 'how' 'dash' 'map'; } .tform { grid-template-columns: 1fr 1fr; } .tform input { grid-column: 1 / -1; } }
+@media (max-width: 900px) { .toast { bottom: calc(6.5rem + env(safe-area-inset-bottom)); } .welcome { grid-template-columns: 1fr; } .today:has(.welcome) { grid-template-areas: 'hello' 'welcome' 'sign' 'how' 'dash' 'extra' 'map'; } .tform { grid-template-columns: 1fr 1fr; } .tform input { grid-column: 1 / -1; } }
 
 /* ---------- Маэстро: әр бетте тұратын батырма (хабтағы Маэстромен бір бейне) ---------- */
 .mae { position: fixed; right: max(1.5rem, env(safe-area-inset-right)); bottom: max(1.5rem, env(safe-area-inset-bottom)); z-index: 25; display: flex; flex-direction: column; align-items: flex-end; gap: .75rem; }
@@ -457,3 +457,72 @@ main { padding-bottom: 7rem; }
   .mae-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   main { padding-bottom: 11rem; }
 }
+html.gate-lock body { visibility: hidden; }
+
+/* ---------- Тайғақ сөздер: сары ромб ескерту белгісі ---------- */
+.diamond { position: relative; display: grid; place-items: center; width: 4.4rem; height: 4.4rem; flex: none; }
+.diamond::before { content: ''; position: absolute; inset: 14%; transform: rotate(45deg); border-radius: 10%; background: var(--yellow); box-shadow: inset 0 0 0 3px var(--yellow), inset 0 0 0 5px #111; }
+.diamond svg { position: relative; width: 58%; height: 58%; fill: #111; }
+.diamond svg .trk { fill: none; stroke: #111; stroke-width: 2.6; stroke-linecap: round; }
+.diamond.mini { width: 2rem; height: 2rem; display: inline-grid; vertical-align: middle; margin-right: .5rem; }
+.diamond.calm { width: 6rem; height: 6rem; margin: 0 auto; }
+.slip { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; padding: 1rem 1.15rem; border-radius: 14px; text-decoration: none; color: var(--ink);
+  background: color-mix(in srgb, var(--yellow) 16%, var(--paper)); border: 2px solid var(--yellow); transition: transform .15s; }
+.slip:hover { transform: translateY(-2px); }
+.slip:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.slip-t b { display: block; font-size: 1.2rem; font-weight: 800; }
+.slip-t small { display: block; color: var(--muted); font-size: .9rem; margin-top: .15rem; line-height: 1.35; }
+.slip-go { padding: .55rem 1rem; border-radius: 10px; background: #111; color: var(--yellow); font-weight: 800; white-space: nowrap; }
+
+.boost .step { display: flex; align-items: center; }
+.boost-card { margin-bottom: 1.25rem; animation: rise .35s ease both; }
+.bsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; counter-reset: bs; }
+.bsteps li { position: relative; display: grid; gap: .4rem; padding: 1rem 1.15rem 1rem 3.6rem; border-radius: 12px; border: 2px solid var(--line); background: var(--paper); counter-increment: bs; }
+.bsteps li::before { content: counter(bs); position: absolute; left: 1rem; top: .95rem; width: 1.8rem; height: 1.8rem; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--muted); color: var(--muted); font-weight: 800; font-size: .95rem; }
+.bsteps li > b { font-size: 1.15rem; font-weight: 800; }
+.bsteps li > span { color: var(--muted); }
+.bsteps li.now { border-color: var(--green); box-shadow: 0 14px 30px -24px rgb(0 60 30 / .6); }
+.bsteps li.now::before { border-color: var(--green); background: var(--green); color: #fff; }
+.bsteps li.done::before { content: ''; border-color: var(--ok); background: var(--ok) url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m6 12 4 4 8-8" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / 70% no-repeat; }
+.bsteps li.next { opacity: .55; }
+.b-q { margin: .3rem 0 .2rem; display: grid; gap: .25rem; }
+.b-kk { font-size: 1.4rem; font-weight: 800; color: var(--green); }
+.b-cz { font-size: 1.05rem; }
+.b-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+.b-heard { margin: 0; min-height: 1.3em; font-weight: 600; }
+.b-mine { font-style: italic; color: var(--ink) !important; }
+.tform.own { grid-template-columns: 1fr auto; }
+
+/* ---------- Рөлдік ойын: қоңыр туристік белгілер ---------- */
+.extra { grid-area: extra; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 1.75rem 2.25rem; align-items: start; }
+.scenes h2, .remind h2 { font-size: 1.35rem; font-weight: 800; margin: 0; }
+.scenes > p { color: var(--muted); margin: .3rem 0 .9rem; }
+.scenes ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; }
+.scene { display: grid; gap: .15rem; justify-items: start; height: 100%; padding: .9rem 1rem 1rem; border-radius: 12px; text-decoration: none; color: #fff;
+  background: #6B4423; box-shadow: inset 0 0 0 3px #6B4423, inset 0 0 0 5px var(--white); transition: transform .15s; }
+.scene:hover { transform: translateY(-2px); }
+.scene:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.sc-ico { font-size: 1.6rem; line-height: 1; margin-bottom: .35rem; }
+.scene b { font-size: 1.1rem; font-weight: 800; }
+.scene small { opacity: .85; font-size: .85rem; }
+
+/* ---------- Күнделікті еске салу ---------- */
+.remind { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: 'sign text sw' 'sign time time'; align-items: center; gap: .6rem 1rem; padding: 1.1rem 1.2rem; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); }
+.rem-sign { grid-area: sign; display: flex; flex-direction: column; align-items: center; width: 4.2rem; padding: .35rem 0; border-radius: 6px; background: var(--white); color: #111; line-height: 1; box-shadow: inset 0 0 0 2px var(--white), inset 0 0 0 4px #111; }
+.rem-sign small { font-size: .55rem; font-weight: 800; letter-spacing: .06em; }
+.rem-sign b { font-size: 1.7rem; font-weight: 900; margin: .1rem 0; }
+.rem-t { grid-area: text; }
+.rem-t p { margin: .25rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.4; }
+.rem-time { grid-area: time; display: inline-flex; align-items: center; gap: .6rem; color: var(--muted); font-weight: 600; font-size: .9rem; }
+.rem-time input { font: inherit; font-weight: 700; color: var(--ink); padding: .4rem .6rem; border: 2px solid var(--line); border-radius: 8px; background: var(--bg); }
+.rem-time input:disabled { opacity: .5; }
+.rem-sw { grid-area: sw; position: relative; width: 3.2rem; height: 1.9rem; flex: none; border-radius: 999px; border: 0; background: var(--line); cursor: pointer; transition: background .2s; }
+.rem-sw i { position: absolute; top: .2rem; left: .2rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .2s; }
+.rem-sw[aria-checked="true"] { background: var(--green); }
+.rem-sw[aria-checked="true"] i { transform: translateX(1.3rem); }
+.rem-sw:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 1200px) { .scenes ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .extra { grid-template-columns: 1fr; } .slip { grid-template-columns: auto 1fr; } .slip-go { grid-column: 1 / -1; text-align: center; } .tform.own { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .boost-card { animation: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.extra > *, .dash > * { min-width: 0; }

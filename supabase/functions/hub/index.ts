@@ -1,0 +1,89 @@
+// Groowin хабының есігі: кімге кіруге рұқсат бар (hub_access) және прогресс синхроны (hub_state).
+// Кіру Groowin платформасының Supabase аккаунтымен (Google): токенді сол жобаның /auth/v1/user арқылы тексереміз.
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type, x-client-info, apikey, x-hub-token",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (o: unknown, status = 200) =>
+  new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const AUTH_URL = "https://bllkkofusnxwuynuvvnn.supabase.co/auth/v1/user";
+const AUTH_KEY = "sb_publishable_Snu16I4gPs3EFSrYfjUl0g_6pdvuIRi";
+const KEYS = /^groowin-(english|memory|maestro-archive)$/;
+const MAX = 400_000;
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const seen = new Map<string, { email: string; until: number }>();
+
+async function who(token: string): Promise<string | null> {
+  if (!token || token.length > 4000) return null;
+  const c = seen.get(token);
+  if (c && c.until > Date.now()) return c.email;
+  const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const u = await r.json();
+  const email = String(u?.email || "").toLowerCase();
+  if (!email) return null;
+  seen.set(token, { email, until: Date.now() + 5 * 60e3 });
+  if (seen.size > 500) seen.delete(seen.keys().next().value!);
+  return email;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (req.method !== "POST") return json({ error: "POST керек" }, 405);
+  let b: any;
+  try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
+
+  const email = await who((req.headers.get("x-hub-token") || "").trim()).catch(() => null);
+  if (!email) return json({ error: "Кіру керек", signin: true }, 401);
+  const { data: me } = await db.from("hub_access").select("email, role").eq("email", email).maybeSingle();
+  if (!me) return json({ allowed: false, email });
+  db.from("hub_access").update({ last_seen: new Date().toISOString() }).eq("email", email).then(() => {});
+  const admin = me.role === "admin";
+
+  switch (b?.op) {
+    case "me":
+      return json({ allowed: true, email, role: me.role });
+
+    case "list": {
+      if (!admin) return json({ error: "Тек әкімші" }, 403);
+      const { data } = await db.from("hub_access").select("email, role, note, added_at, last_seen").order("added_at");
+      return json({ list: data || [] });
+    }
+    case "grant": {
+      if (!admin) return json({ error: "Тек әкімші" }, 403);
+      const e = String(b.email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 200) return json({ error: "Пошта қате" }, 400);
+      const role = b.role === "admin" ? "admin" : "user";
+      const { error } = await db.from("hub_access").upsert({ email: e, role, note: String(b.note || "").slice(0, 80) || null, added_by: email });
+      return error ? json({ error: error.message }, 500) : json({ ok: true });
+    }
+    case "revoke": {
+      if (!admin) return json({ error: "Тек әкімші" }, 403);
+      const e = String(b.email || "").trim().toLowerCase();
+      if (e === email) return json({ error: "Өзіңді алып тастай алмайсың" }, 400);
+      const { error } = await db.from("hub_access").delete().eq("email", e);
+      return error ? json({ error: error.message }, 500) : json({ ok: true });
+    }
+    case "pull": {
+      const { data } = await db.from("hub_state").select("key, data, updated_at").eq("email", email);
+      return json({ items: data || [] });
+    }
+    case "push": {
+      const items = Array.isArray(b.items) ? b.items.slice(0, 10) : [];
+      const rows = [];
+      for (const it of items) {
+        if (!KEYS.test(String(it?.key)) || JSON.stringify(it.data ?? null).length > MAX) return json({ error: "Дерек қате" }, 400);
+        rows.push({ email, key: it.key, data: it.data, updated_at: new Date().toISOString() });
+      }
+      if (!rows.length) return json({ ok: true });
+      const { error } = await db.from("hub_state").upsert(rows);
+      return error ? json({ error: error.message }, 500) : json({ ok: true });
+    }
+  }
+  return json({ error: "Белгісіз әрекет" }, 400);
+});

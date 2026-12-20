@@ -32,7 +32,8 @@
   }
   let S = load();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-  function answered(n = 1) { const d = dayNum(); S.days[d] = (S.days[d] || 0) + n; save(); }
+  let remT;
+  function answered(n = 1) { const d = dayNum(); S.days[d] = (S.days[d] || 0) + n; save(); clearTimeout(remT); remT = setTimeout(() => scheduleRemind(), 1500); }
   const todayCount = () => S.days[dayNum()] || 0;
   function streak() {
     let d = dayNum(); let n = 0;
@@ -48,6 +49,8 @@
     const c = S.w[id] || { b: 0, due: 0 };
     c.b = ok ? Math.min(c.b + 1, GAP.length - 1) : 1;
     c.due = dayNum() + (ok ? GAP[c.b] : 0);
+    c.t = Date.now();
+    if (!ok) c.l = (c.l || 0) + 1; // ұмытқан саны: әлсіз сөздерді табу үшін
     S.w[id] = c;
     answered();
   }
@@ -130,6 +133,7 @@
           <li>Грамматика: бір ереже, мысалдар, 8 сұрақ</li>
         </ul>
         <div class="dash">
+          ${slipCard()}
           <div class="meter">${odometer(total)}<p>сөз жатталды <small>${ALL.length} сөздің ішінен. Бір сөзді бірнеше күн арамен үш рет дұрыс тапсаң, ол жатталды деп саналады.</small></p></div>
           <div class="meter goal">
             <svg viewBox="0 0 120 64" aria-hidden="true"><path d="M10 60a50 50 0 0 1 100 0" class="g-bg"/><path d="M10 60a50 50 0 0 1 100 0" class="g-fg" style="stroke-dasharray:${Math.min(tc / GOAL, 1) * 157} 157"/></svg>
@@ -137,6 +141,10 @@
           </div>
           ${maestroLink(d.length ? `Ағылшынша жаттығу: менің қайталайтын сөздерімнен ${Math.min(d.length, 5)} сұрақ қой, бір-бірлеп, жауабымды тексеріп отыр.` : 'Ағылшынша жаттығу: менің үйренген сөздерімнен қысқа диалог құрып, маған сұрақ қой.', 'Маэстромен сөйлесіп жаттығу', 'meter')}
           <div class="meter"><span class="days"><b>${st}</b></span><p>${st ? 'күн қатарынан оқып келесің' : 'Қатарынан оқыған күндер осында саналады'}<small>Бір күн өткізіп алсаң, санақ басынан басталады.</small></p></div>
+        </div>
+        <div class="extra">
+          ${scenesHtml()}
+          ${remindHtml()}
         </div>
         <section class="trip-map" aria-labelledby="map-h">
           <h2 id="map-h">Жол картасы</h2>
@@ -341,7 +349,7 @@
   function renderResult() {
     const s = sess;
     if (s.kind === 'learn') {
-      s.list.forEach((w) => { S.w[w.id] = { b: s.wrong.has(w.id) ? 0 : 1, due: dayNum() + (s.wrong.has(w.id) ? 0 : 1) }; });
+      s.list.forEach((w) => { const bad = s.wrong.has(w.id); S.w[w.id] = { b: bad ? 0 : 1, due: dayNum() + (bad ? 0 : 1), t: Date.now(), ...(bad ? { l: 1 } : {}) }; });
       save();
     }
     const pct = Math.round((s.ok / s.qs.length) * 100);
@@ -548,17 +556,218 @@
 
   /* ---------- Маршрутизатор ---------- */
   function go(h) { if (location.hash !== h) location.hash = h; else route(); }
+  /* ---------- Тайғақ сөздер: бірнеше рет ұмытылғанын басқа жолмен бекіту ---------- */
+  // l — неше рет ұмытылды (grade қатесінде өседі). Екі рет ұмытылса не жаңа сөз бірден ұмытылса — «тайғақ»
+  const weakList = () => ALL.filter((w) => { const c = S.w[w.id]; return c && ((c.l || 0) >= 2 && c.b < 4 || (c.l || 0) >= 1 && c.b <= 1); })
+    .sort((a, b) => (S.w[b.id].l || 0) - (S.w[a.id].l || 0) || S.w[a.id].b - S.w[b.id].b);
+  const SLIP_ICON = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 26h20l4 9H18Z"/><rect x="15" y="34" width="34" height="9" rx="3"/><circle cx="22" cy="44" r="3.5"/><circle cx="42" cy="44" r="3.5"/><path class="trk" d="M18 52c4-4 0-6 4-10M30 54c4-4 0-6 4-10M42 52c4-4 0-6 4-10"/></svg>';
+  function slipCard() {
+    const n = weakList().length;
+    if (!n) return '';
+    return `<a class="slip" href="#/boost">
+      <span class="diamond" aria-hidden="true">${SLIP_ICON}</span>
+      <span class="slip-t"><b>Тайғақ сөздер: ${n}</b><small>Бұл сөздер бірнеше рет ұмытылды. Оларды басқа жолмен бекітеміз: жадтан жаз, дауыстап айт, өз сөйлеміңді құр.</small></span>
+      <span class="slip-go">Бекіту</span>
+    </a>`;
+  }
+
+  let bst = null;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  function startBoost() {
+    const list = weakList().slice(0, 6);
+    if (!list.length) {
+      $main.innerHTML = `<section class="drill"><a class="crumb" href="#/">Бүгінгі маршрут</a><article class="plate result">
+        <span class="diamond calm" aria-hidden="true">${SLIP_ICON}</span><h2>Тайғақ сөз жоқ</h2>
+        <p>Қайталауда бір сөзді екі рет ұмытсаң, ол осында шығады. Сонда оны басқа жолмен бекітеміз.</p></article></section>`;
+      return;
+    }
+    bst = { list, i: 0, stage: 0, okRecall: false, fixed: 0 };
+    renderBoost();
+  }
+  function renderBoost() {
+    const w = bst.list[bst.i];
+    const c = S.w[w.id] || {};
+    const st = bst.stage;
+    const cz = cloze(w);
+    const mine = (S.mine || {})[w.id] || '';
+    const stepCls = (n) => (st > n ? 'done' : st === n ? 'now' : 'next');
+    const card = st === 0 ? '' : `<article class="plate boost-card">
+        <div class="plate-top">${sayBtn(w.en)}<button type="button" class="slow" data-slow="${esc(w.en)}">Баяу</button></div>
+        <h2>${esc(w.en)}</h2><p class="ipa">${esc(w.ipa)}</p><p class="kk">${esc(w.kk)}</p>
+        <p class="ex">${esc(w.ex)} ${sayBtn(w.ex, 'Сөйлемді тыңдау')}<br><small>${esc(w.exk)}</small></p>
+      </article>`;
+    $main.innerHTML = `
+      <section class="drill boost">
+        <div class="trip"><span>${bst.i + 1} / ${bst.list.length}</span><span class="trip-road"><i style="left:${((bst.i + st / 4) / bst.list.length) * 100}%"></i></span><a class="trip-x" href="#/">Тоқтату</a></div>
+        <p class="step"><span class="diamond mini" aria-hidden="true">${SLIP_ICON}</span>Тайғақ сөз: ${c.l || 1} рет ұмытылған. Үш қадаммен бекітеміз.</p>
+        ${card}
+        <ol class="bsteps">
+          <li class="${stepCls(0)}"><b>Жадтан жаз</b>
+            ${st === 0 ? `<span>Алдымен өзің есіңе түсір: ми сөзді іздеген сайын жол бекиді.</span>
+              <p class="b-q"><span class="b-kk">${esc(w.kk)}</span>${cz ? `<span class="b-cz">${esc(cz)}</span>` : ''}</p>
+              <form class="tform" id="bform"><input id="bin" name="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Ағылшынша жаз…" aria-label="Ағылшынша сөз"><button class="btn primary" type="submit">Тексеру</button><button class="btn" type="button" data-bshow>Білмеймін</button></form>`
+              : `<span>${bst.okRecall ? 'Есіңе түсірдің.' : 'Енді көрдің: келесі жолы есіңде болады.'}</span>`}</li>
+          <li class="${stepCls(1)}"><b>Тыңда да, дауыстап айт</b>
+            ${st === 1 ? `<span>Сөзді тыңда, сосын өзің айт. ${SR ? 'Микрофонды бас: дұрыс айтқаныңды тексереміз.' : 'Екі рет дауыстап қайтала.'}</span>
+              <div class="b-row">${SR ? '<button type="button" class="btn primary" data-bmic>Айту</button>' : ''}<button type="button" class="btn${SR ? '' : ' primary'}" data-bsaid>Айттым</button></div><p class="b-heard" id="bheard" aria-live="polite"></p>`
+              : st > 1 ? '<span>Айтылды.</span>' : '<span>Сөзді естіп, өзің айтасың.</span>'}</li>
+          <li class="${stepCls(2)}"><b>Өз сөйлемің</b>
+            ${st === 2 ? `<span>Өзің туралы бір қысқа сөйлем жаз. Өз өміріңмен байланысқан сөз ұзақ есте қалады.</span>
+              <form class="tform own" id="bown"><input id="bsent" name="sentence" autocomplete="off" spellcheck="true" value="${esc(mine)}" placeholder="Мысалы: I have ${esc(w.en.split(' ')[0])}…" aria-label="Өз сөйлемің"><button class="btn primary" type="submit">Сақтау</button></form>`
+              : st > 2 ? `<span class="b-mine">«${esc(mine)}»</span>` : '<span>Сөзбен өзің туралы сөйлем құрасың.</span>'}</li>
+        </ol>
+        <div class="drill-nav">
+          ${st >= 3 ? `${maestroLink(`Ағылшынша өз сөйлемімді тексерші: «${mine}». Сөз: ${w.en} (${w.kk}). Қатесі болса түзет, американша табиғи нұсқасын айт.`, 'Маэстро сөйлемімді тексерсін')}
+            <button type="button" class="btn primary" data-bnext>${bst.i + 1 < bst.list.length ? 'Келесі сөз' : 'Аяқтау'}</button>` : ''}
+          ${maestroLink(`«${w.en}» (${w.kk}) сөзін бірнеше рет ұмытып жүрмін. Есте сақтаудың оңай тәсілін ойлап берші: қазақша дыбыстас ұқсастық, күлкілі сурет, қысқа сөйлем.`, 'Маэстродан есте сақтау кілтін сұра')}
+        </div>
+      </section>`;
+    const f = document.getElementById(st === 0 ? 'bin' : st === 2 ? 'bsent' : '');
+    if (f) f.focus();
+    if (st === 1) speak(w.en);
+  }
+  function boostNext(stage) { bst.stage = stage; renderBoost(); }
+  function boostDone() {
+    const w = bst.list[bst.i];
+    grade(w.id, bst.okRecall);
+    if (bst.okRecall) { const c = S.w[w.id]; c.l = Math.max(0, (c.l || 0) - 1); bst.fixed++; }
+    save();
+    bst.i++; bst.stage = 0; bst.okRecall = false;
+    if (bst.i < bst.list.length) { renderBoost(); return; }
+    const n = bst.fixed; bst = null;
+    $main.innerHTML = `<section class="drill"><article class="plate result">
+      <span class="diamond calm" aria-hidden="true">${SLIP_ICON}</span><h2>Жол құрғады</h2>
+      <p>${n ? `${n} сөз бекітілді. Олар ертең қайталауда тағы шығады: сонда сенімдірек табасың.` : 'Сөздер қайталауға қосылды. Ертең тағы бір көрейік.'}</p>
+      <div class="actions" style="justify-content:center;margin-top:1.25rem"><a class="btn primary" href="#/">Маршрутқа оралу</a></div></article></section>`;
+  }
+  document.addEventListener('submit', (e) => {
+    if (!bst) return;
+    if (e.target.id === 'bform') {
+      e.preventDefault();
+      const w = bst.list[bst.i];
+      const a = norm(document.getElementById('bin').value), r = norm(w.en);
+      if (!a) return;
+      bst.okRecall = a === r || (r.length > 4 && dist(a, r) === 1);
+      toast(bst.okRecall ? 'Дұрыс! Енді дауыстап айтайық' : `Дұрысы: ${w.en}`);
+      boostNext(1);
+    } else if (e.target.id === 'bown') {
+      e.preventDefault();
+      const w = bst.list[bst.i];
+      const v = document.getElementById('bsent').value.trim();
+      const key = norm(w.en).split(' ').filter((x) => x.length > 2)[0] || norm(w.en);
+      if (v.split(/\s+/).length < 3) { toast('Кемінде 3 сөзден тұратын сөйлем жаз'); return; }
+      if (!norm(v).split(' ').some((x) => x.startsWith(key.slice(0, Math.max(3, key.length - 2))))) { toast(`Сөйлемде «${w.en}» сөзі болсын`); return; }
+      S.mine = S.mine || {}; S.mine[w.id] = v.slice(0, 200); save();
+      boostNext(3);
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (!bst) return;
+    const t = e.target;
+    const w = bst.list[bst.i];
+    if (t.closest('[data-bshow]')) { bst.okRecall = false; boostNext(1); return; }
+    if (t.closest('[data-bsaid]')) { boostNext(2); return; }
+    if (t.closest('[data-bnext]')) { boostDone(); return; }
+    if (t.closest('[data-bmic]') && SR) {
+      const out = document.getElementById('bheard');
+      const rec = new SR();
+      rec.lang = 'en-US'; rec.interimResults = false; rec.maxAlternatives = 3;
+      out.textContent = 'Тыңдап тұрмын…';
+      rec.onresult = (ev) => {
+        const alts = [...ev.results[0]].map((x) => x.transcript);
+        const hit = alts.some((x) => norm(x).includes(norm(w.en)) || dist(norm(x), norm(w.en)) <= 1);
+        out.textContent = `Естідім: «${alts[0]}». ` + (hit ? 'Дұрыс айттың!' : 'Тағы бір рет көр не «Айттым» бас.');
+        if (hit) setTimeout(() => { if (bst && bst.stage === 1) boostNext(2); }, 900);
+      };
+      rec.onerror = () => { out.textContent = 'Микрофон қосылмады. «Айттым» батырмасын бас.'; };
+      try { rec.start(); } catch (er) { out.textContent = 'Микрофон қосылмады.'; }
+    }
+  });
+
+  /* ---------- Маэстромен рөлдік ойын ---------- */
+  const SCENES = [
+    { t: 'cafe', title: 'Кафеде', sub: 'Тапсырыс беру', ico: '☕', role: 'кафедегі даяшысың, мен клиентпін' },
+    { t: 'interview', title: 'Сұхбатта', sub: 'Жұмысқа орналасу', ico: '🤝', role: 'жұмыс берушісің, мен сұхбатқа келген үміткермін' },
+    { t: 'travel', title: 'Әуежайда', sub: 'Тіркеу, қонақүй', ico: '✈️', role: 'әуежайдағы тіркеу қызметкерісің, мен жолаушымын' },
+    { t: 'health', title: 'Дәрігерде', sub: 'Не ауыратынын айту', ico: '🩺', role: 'дәрігерсің, мен науқаспын' },
+  ];
+  function scenesHtml() {
+    const mineWords = ALL.filter((w) => !isNew(w.id)).slice(-12).map((w) => w.en);
+    return `<section class="scenes" aria-labelledby="sc-h">
+      <h2 id="sc-h">Маэстромен рөлдік ойын</h2>
+      <p>Нағыз жағдайда сөйлесіп көр: Маэстро рөл ойнайды, сен жауап бересің, ол қатеңді жұмсақ түзетеді.</p>
+      <ul>${SCENES.map((x) => `<li><a class="scene" href="${askMaestro(`Ағылшынша рөлдік ойын ойнайық: сен ${x.role}. Американдық ағылшынмен қысқа сөйлемдермен сөйле, бір хабарламада бір сөйлем. ${mineWords.length ? 'Мүмкіндігінше менің сөздерімді қолдан: ' + mineWords.join(', ') + '. ' : ''}Әр жауабымнан кейін қатем болса, жақшада қазақша түзет. Бірінші өзің баста.`)}">
+        <span class="sc-ico" aria-hidden="true">${x.ico}</span><b>${esc(x.title)}</b><small>${esc(x.sub)}</small></a></li>`).join('')}</ul>
+    </section>`;
+  }
+
+  /* ---------- Күнделікті еске салу (Groowin қосымшасында хабарландыру) ---------- */
+  const REM = 'groowin-english-remind';
+  const remPref = () => { try { return { on: false, time: '20:00', ...JSON.parse(localStorage.getItem(REM)) }; } catch (e) { return { on: false, time: '20:00' }; } };
+  const appAlarm = () => !!(window.GroowinApp && window.GroowinApp.setAlarm);
+  const REM_TEXT = ['5 минут ағылшын: бүгінгі сөздерің күтіп тұр', 'Бір қысқа қайталау, сосын демал', 'Сөз ұмытылмас үшін бүгін 5 минут жетеді', 'Жолды жалғастыр: бүгінгі шығу жолы ашық'];
+  function scheduleRemind() {
+    if (!appAlarm()) return;
+    const A = window.GroowinApp;
+    for (let i = 0; i < 7; i++) { try { A.cancelAlarm('en-' + i); } catch (e) {} }
+    const p = remPref();
+    if (!p.on) return;
+    const [h, m] = p.time.split(':').map(Number);
+    const nDue = due().length;
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0);
+      if (d.getTime() <= Date.now() || (i === 0 && todayCount() > 0)) continue; // бүгін оқып қойса, мазаламаймыз
+      const text = i === 0 && nDue ? `${nDue} сөздің қайталау кезегі келді. 5 минут жетеді.` : REM_TEXT[(d.getDate()) % REM_TEXT.length];
+      try { A.setAlarm(JSON.stringify({ id: 'en-' + i, title: 'Groowin English', text, at: d.getTime() })); } catch (e) {}
+    }
+  }
+  function remindHtml() {
+    const p = remPref();
+    const app = appAlarm();
+    const note = !p.on ? 'Өшірулі. Қоссаң, күнде бір рет еске саламыз. Мазаласа, осы жерден өшіресің.'
+      : app ? `Күнде ${p.time}-де телефонға хабарландыру келеді. Сол күні оқып қойсаң, келмейді.`
+      : `Хабарландыру Groowin қосымшасында келеді. Сайтта: ${p.time}-ден кейін ашсаң және бүгін оқымасаң, осында еске саламыз.`;
+    return `<section class="remind" aria-labelledby="rem-h">
+      <span class="rem-sign" aria-hidden="true"><small>DAILY</small><b>5</b><small>MIN</small></span>
+      <div class="rem-t"><h2 id="rem-h">Күнделікті еске салу</h2><p>${esc(note)}</p></div>
+      <label class="rem-time"><span>Уақыты</span><input type="time" id="rem-time" name="remind-time" value="${esc(p.time)}" ${p.on ? '' : 'disabled'}></label>
+      <button type="button" class="rem-sw" role="switch" id="rem-sw" aria-checked="${p.on}" aria-label="Күнделікті еске салу"><i></i></button>
+    </section>`;
+  }
+  function setRemind(patch) {
+    const p = { ...remPref(), ...patch };
+    try { localStorage.setItem(REM, JSON.stringify(p)); } catch (e) {}
+    if (patch.on && appAlarm() && window.GroowinApp.askNotify) { try { window.GroowinApp.askNotify(); } catch (e) {} }
+    scheduleRemind();
+    const box = document.querySelector('.remind');
+    if (box) box.outerHTML = remindHtml();
+    toast(p.on ? `Әр күні ${p.time}-де еске саламыз` : 'Еске салу өшірілді');
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('#rem-sw')) setRemind({ on: !remPref().on }); });
+  document.addEventListener('change', (e) => { if (e.target.id === 'rem-time' && /^\d{2}:\d{2}$/.test(e.target.value)) setRemind({ time: e.target.value }); });
+  // Сайтта: уақыты өтсе және бүгін оқымаса, бір рет ескертеміз
+  function webNudge() {
+    const p = remPref();
+    if (!p.on || appAlarm() || todayCount() > 0) return;
+    const [h, m] = p.time.split(':').map(Number);
+    const n = new Date();
+    if (n.getHours() * 60 + n.getMinutes() < h * 60 + m || sessionStorage.getItem('en-nudge')) return;
+    sessionStorage.setItem('en-nudge', '1');
+    setTimeout(() => toast('Бүгін әлі оқымадың: 5 минут жетеді'), 1200);
+  }
+
   function route() {
     const [, a = '', b = ''] = (location.hash || '#/').split('/');
-    const nav = a === '' ? 'today' : /^(words|topic|learn|quiz|review)$/.test(a) ? 'words' : /^(grammar|lesson)$/.test(a) ? 'grammar' : a === 'verbs' ? 'verbs' : 'today';
+    const nav = a === '' ? 'today' : /^(words|topic|learn|quiz|review)$/.test(a) ? 'words' : a === 'boost' ? 'today' : /^(grammar|lesson)$/.test(a) ? 'grammar' : a === 'verbs' ? 'verbs' : 'today';
     document.querySelectorAll('[data-nav]').forEach((x) => x.setAttribute('aria-current', x.dataset.nav === nav ? 'page' : 'false'));
     if ('speechSynthesis' in window) speechSynthesis.cancel();
-    sess = null;
+    sess = null; bst = null;
     if (a === 'words') viewWords();
     else if (a === 'topic') viewTopic(b);
     else if (a === 'learn') startLearn(b);
     else if (a === 'quiz') startQuiz(b);
     else if (a === 'review') startReview();
+    else if (a === 'boost') startBoost();
     else if (a === 'grammar') viewGrammar();
     else if (a === 'lesson') viewLesson(b);
     else if (a === 'verbs' && b === 'quiz') startVerbQuiz();
@@ -575,7 +784,7 @@
     if (t.closest('[data-again]')) { e.preventDefault(); route(); return; }
     if (!sess) return;
     if (t.closest('[data-known]')) { // білетін сөзді өткізіп жібереміз: бірден «жатталған» қорабына
-      const w = sess.list[sess.i]; S.w[w.id] = { b: 3, due: dayNum() + GAP[3] }; save();
+      const w = sess.list[sess.i]; S.w[w.id] = { b: 3, due: dayNum() + GAP[3], t: Date.now() }; save();
       sess.list.splice(sess.i, 1); toast(`«${w.en}» білетін сөздерге қосылды`);
       if (!sess.list.length) { go('#/topic/' + sess.topic); return; }
       if (sess.i >= sess.list.length) { sess.phase = 'quiz'; sess.qs = makeLearnQs(sess.list, wordsOf(sess.topic)); }
@@ -670,5 +879,9 @@
   window.addEventListener('hashchange', () => maeToggle(false));
   window.addEventListener('hashchange', route);
   window.addEventListener('storage', (e) => { if (e.key === KEY) S = load(); });
+  // Басқа құрылғыдан синхрон келді: жаңа деректі оқып, бет сабақ ортасында болмаса қайта саламыз
+  document.addEventListener('groowin:synced', (e) => { if (!e.detail || !e.detail.keys.includes(KEY)) return; S = load(); if (!sess && !bst) route(); });
   route();
+  scheduleRemind();
+  webNudge();
 })();

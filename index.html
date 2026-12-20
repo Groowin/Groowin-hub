@@ -13,6 +13,7 @@
   <link rel="preload" href="fonts/onest-cyr.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script src="theme.js"></script>
+  <script src="gate.js"></script>
 </head>
 <body>
   <!-- Сия сызығы сәл дірілдеп тұруы үшін -->
@@ -215,6 +216,18 @@
       <p class="sheet-note" id="acc-sync">Синхрондалды.</p>
       <button class="btn" id="acc-out" type="button">Шығу</button>
     </div>
+
+    <section class="adm-sec" id="adm-sec" aria-labelledby="adm-title" hidden>
+      <h3 id="adm-title">Кіру рұқсаттары</h3>
+      <p class="sheet-note">Хаб жабық: тек осы тізімдегі Google поштасымен кіреді. Адамның прогресі өз аккаунтында сақталады.</p>
+      <form class="adm-form" id="adm-form" novalidate>
+        <input id="adm-email" type="email" name="email" autocomplete="off" spellcheck="false" placeholder="aty@gmail.com" aria-label="Google поштасы" required>
+        <input id="adm-note" type="text" name="note" autocomplete="off" placeholder="Кім (міндетті емес)…" aria-label="Кім екені" maxlength="80">
+        <label class="adm-role"><input id="adm-admin" type="checkbox"> Әкімші</label>
+        <button class="btn btn-ink" type="submit">Рұқсат беру</button>
+      </form>
+      <ul class="adm-list" id="adm-list"></ul>
+    </section>
 
     <section class="conn-sec" id="conn-sec" aria-labelledby="conn-title">
       <h3 id="conn-title">Қосылымдар</h3>

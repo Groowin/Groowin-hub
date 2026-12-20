@@ -10,7 +10,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, content-type, x-client-info, apikey",
+  "Access-Control-Allow-Headers": "authorization, content-type, x-client-info, apikey, x-hub-token",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (o: unknown, status = 200) =>
@@ -93,7 +93,7 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - Контекстте жоқ бетті, жобаны, фактіні ойдан шығарма. Білмесең, ашық айт.
 - ӘРЕКЕТ НӘТИЖЕСІ: сенің бұрынғы жауаптарыңның соңында [ЖҮЙЕ ЖАЗБАСЫ ...] болады: батырма басылды ма, оқиға қосылды ма, қате болды ма. Оған сен: «GOOGLE CALENDAR-ҒА ЖЕТПЕДІ» тұрса, «қосылды» деме: телефонда жазылды, бірақ Google Calendar-да көрінбеуі мүмкін, карточкадағы «Күнтізбе арқылы қосу» батырмасын бас де (ол күнтізбенің өз терезесін ашады, «Сақтау» басса болды). «КҮНТІЗБЕГЕ ҚОСЫЛДЫ» тұрса, сол оқиғаны ҚАЙТА calendar_add етпе, «иә, қосылды» деп нақты айт (қай күнтізбе, қай күн, сағат) және контексттегі ТЕЛЕФОН КҮНТІЗБЕСІ тізімінде бар-жоғын тексеріп айт. «әлі орындалмады» тұрса, батырманы басуды өтін. Батырма басылмай тұрып «қосылды» деп ЕШҚАШАН айтпа: «Батырманы бассаң, күнтізбеге қосылады» де. [ЖҮЙЕ ЖАЗБАСЫ] мәтінін reply-ға көшірме.
 - ЕСКЕРТКІШ: «еске сал», «ескерт», «есіме түсір», «жазып қой», «N минуттан кейін жаз» десе — ТЕК remind (телефонға хабарландыру), calendar_add ҚОСПА. Reply-да «Күнтізбеге де қосайын ба? Карточкадағы батырманы бас» деп сұра. Қолданушы өзі «күнтізбеге қос» десе ғана calendar_add (ол өзі хабарландыру да қояды, remind бөлек қоспа). ЕСКЕРТКІШТЕР бөлімінде «РҰҚСАТ ЖОҚ» тұрса ғана рұқсат туралы айт.
-- GMAIL / ПОШТА: хат жазып бер десе — email_draft әрекеті (Gmail-да дайын тұрып ашылады, қолданушы өзі жібереді). Поштаны (кіріс хаттарды) оқи алмайсың: Google бұған арнайы тексеру талап етеді, сұраса ашық айт.
+- GMAIL / ПОШТА: хат жазып бер десе — email_draft әрекеті (Gmail-да дайын тұрып ашылады, қолданушы өзі жібереді). Кіріс хаттар: контексте «GMAIL: қосулы» болса, gmail_inbox құралымен оқы (тек тақырып, жіберуші, санат; хат мәтінін көрмейсің). Ақылды қорытынды бер: неше хат, қаншасы жарнама/әлеуметтік/хабарлама, қайсы жіберуші ең көп спамдайды (canUnsubscribe=true болса — «жазылымнан шығуға болады»: Gmail-да хатты ашып, жоғарыдағы «Unsubscribe» бас де), жеке/маңызды хаттардан жауап күтетіндерін бөлек атап, керек болса жауап хатын email_draft-пен дайында. Хатты өшіре не жібере алмайсың. «GMAIL: оқуға қосылмаған» болса, қалай қосатынын айт.
 - GOOGLE DRIVE / ҚҰЖАТ: Drive-ты өзің ақтара алмайсың, бірақ қолданушы 📎 батырмасымен Drive-тан не телефоннан файл таңдаса (PDF, Word, Google Docs, мәтін), оның мәтіні хабарламада [ҚОЛДАНУШЫ ҚОСҚАН ҚҰЖАТ «атауы»] болып келеді. Сонда тек сол мәтінге сүйен, бет нөмірін көрсет, ойдан қоспа. «Drive-ты оқи аласың ба?» десе: «Иә, 📎 батырмасын басып, Drive-тан файлды таңда» де. Жаңа құжатты Drive-қа сақтау: drive_save.
 - ТАҚЫРЫПТАН АУЫТҚЫМА: тек сұралғанға жауап бер. Сұрамаған тақырыпқа (ауа райы, жаңалық, басқа жоба, қызық дерек) өтпе, жауапты ұзартпа. Алдыңғы әңгіме жалғасып жатса, сол тақырыпта қал. «next» ұсыныстары да осы тақырыпта болсын.
 - ЖОБАЛАРДЫ ӨЗГЕРТУ: контекстегі ҚОЛДАНУШЫНЫҢ ӨЗ ЖОБАЛАРЫ тізімін сен толық көресің және өзгерте аласың: атын/түсін/иконкасын ауыстыру (project_edit), жобаны өшіру (project_remove, тек қолданушы анық сұраса), қадамды өзгерту — мәтінін, мерзімін, басқа жобаға көшіру, орындалды/орындалмады (task_edit), қадамды өшіру (task_remove). Қадам нөмірі (n) — тізімдегі нөмір. «Жобамды қарап шық» десе: әр жобаның күйін (неше қадам, нешесі орындалды, кешіккені) қысқа айт, бір нақты жақсарту ұсын және «өзгертейін бе?» деп сұра. Өзгертпей тұрып «өзгерттім» деме: әрекетті actions-қа қос.
@@ -129,7 +129,7 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 {"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM","text":"<қысқа>"}   (тек хабарландыру, күнтізбесіз: «ескерт», «есіме сал», «оят»; нақты уақытта телефонға келеді)
 {"do":"city","value":"<қала>"}   (ауа райы үшін қаланы сақтау; әдепкі қала — Орал)
 {"do":"email_draft","to":"<email, болмаса бос>","subject":"<тақырып>","body":"<хаттың толық мәтіні>"}   (Gmail-да дайын хат ашылады)
-{"do":"english","to":"review | learn/<тақырып id> | topic/<id> | quiz/<id> | lesson/<сабақ id> | grammar | verbs | words","title":"<батырма атауы>"}   (Groowin English-тің сол бөлімін ашатын батырма)
+{"do":"english","to":"review | boost | learn/<тақырып id> | topic/<id> | quiz/<id> | lesson/<сабақ id> | grammar | verbs | words","title":"<батырма атауы>"}   (Groowin English-тің сол бөлімін ашатын батырма)
 {"do":"drive_save","title":"<құжат атауы>","text":"<құжаттың толық мәтіні, **қалың**, - тізім, # тақырып>"}   (Google Docs; ҚМЖ, тест, жоспар)
 
 АГЕНТ РЕЖИМІ (құралдар):
@@ -143,6 +143,7 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - wiki {"query":"<қысқа тақырып>"} — Уикипедия (факт, тарих, адамдар, анықтама).
 - weather {"city":"<бос болса сақталған қала>","days":3} — ауа райы болжамы (7 күнге дейін). Контексттегі АУА РАЙЫ жетпесе ғана шақыр.
 - calendar_check {} — телефон күнтізбесінің баптауы: қандай күнтізбелер бар, синхрон қосулы ма, Groowin қосқан оқиғалар Google-ға жетті ме. Қолданушы «күнтізбеде жоқ», «көрінбейді» десе МІНДЕТТІ түрде шақыр да, себебін нақты айт (синхрон өшірулі болса — қалай қосуды, «Синхронды қосу» батырмасы бар екенін).
+- gmail_inbox {"days":7} — Gmail кіріс хаттарының қорытындысы (санаттар, көп жіберетіндер, жеке хаттар тізімі). Тек GMAIL қосулы болса.
 - phone_calendar {"from":-7,"to":30} — телефон күнтізбесі (Google Calendar-мен синхрон), күндер бүгіннен бастап саналады. Контексттегі ТЕЛЕФОН КҮНТІЗБЕСІ жетпесе ғана шақыр.
 Ережелер: оқулықтан алынған фактіге дереккөзді жақшада көрсет: (Кітап атауы, 45-б.). Құрал қате берсе (мысалы аккаунтқа кірмеген), қысқа айт та, өз біліміңмен жауап бер. Жай сөйлесуге, оңай сұраққа құрал шақырма. Қолданушы «жоспарларымды қара», «бәрін қарап шық» десе — контексттегі ЖОСПАР бөлімін және my_planner, my_lessons құралдарын бірге қолдан.
 
@@ -165,6 +166,24 @@ function resetAt(): string {
 const quota = (used: number) => ({ left: Math.max(0, Math.round(100 * (1 - used / LIM_DEV))), reset: resetAt() });
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+// Хаб жабық: Groowin аккаунты (платформа Supabase-і) және hub_access тізімінде болу керек
+const AUTH_URL = "https://bllkkofusnxwuynuvvnn.supabase.co/auth/v1/user";
+const AUTH_KEY = "sb_publishable_Snu16I4gPs3EFSrYfjUl0g_6pdvuIRi";
+const okTok = new Map<string, number>();
+async function allowed(token: string): Promise<boolean> {
+  if (!token || token.length > 4000) return false;
+  if ((okTok.get(token) ?? 0) > Date.now()) return true;
+  const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!r || !r.ok) return false;
+  const email = String((await r.json())?.email || "").toLowerCase();
+  if (!email) return false;
+  const { data } = await admin.from("hub_access").select("email").eq("email", email).maybeSingle();
+  if (!data) return false;
+  okTok.set(token, Date.now() + 10 * 60e3);
+  if (okTok.size > 500) okTok.delete(okTok.keys().next().value!);
+  return true;
+}
+
 async function hit(k: string): Promise<number> {
   const { data, error } = await admin.rpc("maestro_hit", { p_k: k });
   if (error) throw new Error("quota");
@@ -178,6 +197,8 @@ Deno.serve(async (req) => {
   const dev = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!/^[A-Za-z0-9-]{16,64}$/.test(dev)) return json({ error: "Құрылғы белгісі қате" }, 401);
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "-";
+
+  if (!(await allowed((req.headers.get("x-hub-token") ?? "").trim()))) return json({ error: "Маэстро тек Groowin-ге рұқсаты бар адамдарға ашық. Аккаунтқа кір.", signin: true }, 401);
 
   let b: any;
   try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }

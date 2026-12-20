@@ -15,6 +15,7 @@
     (function () { try { var t = localStorage.getItem('groowin-theme'); var d = t ? t === 'black' : matchMedia('(prefers-color-scheme: dark)').matches; document.documentElement.dataset.mode = d ? 'night' : 'day'; if (d) document.querySelector('meta[name=theme-color]').content = '#15171A'; } catch (e) {} })();
   </script>
   <link rel="stylesheet" href="app.css">
+  <script src="../gate.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Негізгі бөлімге өту</a>
