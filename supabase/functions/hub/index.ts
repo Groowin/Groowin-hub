@@ -18,12 +18,19 @@ const MAX = 400_000;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const seen = new Map<string, { email: string; until: number }>();
 
+let why = "";
 async function who(token: string): Promise<string | null> {
+  why = !token ? "no_token" : "";
   if (!token || token.length > 4000) return null;
   const c = seen.get(token);
   if (c && c.until > Date.now()) return c.email;
   const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) });
-  if (!r.ok) return null;
+  if (!r.ok) {
+    const t = await r.text().catch(() => "");
+    why = r.status + ":" + ((t.match(/"error_code":"([^"]+)"/) || [])[1] || t.slice(0, 60));
+    console.log("hub auth fail", why, "len", token.length);
+    return null;
+  }
   const u = await r.json();
   const email = String(u?.email || "").toLowerCase();
   if (!email) return null;
@@ -38,8 +45,8 @@ Deno.serve(async (req) => {
   let b: any;
   try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
 
-  const email = await who((req.headers.get("x-hub-token") || "").trim()).catch(() => null);
-  if (!email) return json({ error: "Кіру керек", signin: true }, 401);
+  const email = await who((req.headers.get("x-hub-token") || "").trim()).catch((e) => { why = "fetch:" + (e as Error).name; return null; });
+  if (!email) return json({ error: "Кіру керек", signin: true, why }, 401);
   const { data: me } = await db.from("hub_access").select("email, role").eq("email", email).maybeSingle();
   if (!me) return json({ allowed: false, email });
   db.from("hub_access").update({ last_seen: new Date().toISOString() }).eq("email", email).then(() => {});

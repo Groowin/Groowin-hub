@@ -25,14 +25,18 @@
 
   /* ---------- Токен ---------- */
   let refreshing = null;
-  async function token() {
+  let lastWhy = '';
+  async function token(force) {
     // Хабта account.js-тің клиенті токенді өзі жаңартады
-    if (inHub && window.groowinAccount && rd(TOKEN_KEY, null)) {
+    if (force && inHub && window.groowinAccount) {
+      try { const sb = await window.groowinAccount.client(); const { data } = await sb.auth.refreshSession(); if (data && data.session) return data.session.access_token; } catch (e) { /* төменде */ }
+    }
+    if (!force && inHub && window.groowinAccount && rd(TOKEN_KEY, null)) {
       try { const sb = await window.groowinAccount.client(); const { data } = await sb.auth.getSession(); return data.session ? data.session.access_token : null; } catch (e) { /* төменде */ }
     }
     const s = rd(TOKEN_KEY, null);
     if (!s || !s.access_token) return null;
-    if ((s.expires_at || 0) * 1000 > Date.now() + 60e3) return s.access_token;
+    if (!force && (s.expires_at || 0) * 1000 > Date.now() + 60e3) return s.access_token;
     if (!s.refresh_token) return null;
     refreshing = refreshing || fetch(AUTH + '/auth/v1/token?grant_type=refresh_token', {
       method: 'POST', headers: { apikey: AKEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }),
@@ -44,12 +48,14 @@
     return refreshing;
   }
 
-  async function call(op, body) {
-    const t = await token();
+  async function call(op, body, retry) {
+    const t = await token(retry);
     if (!t) return { signin: true };
     const r = await fetch(HUB, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-token': t }, body: JSON.stringify({ op, ...(body || {}) }) });
     const d = await r.json().catch(() => ({}));
-    if (r.status === 401) return { signin: true };
+    // Ескі не жарамсыз токен: бір рет жаңартып, қайта сұраймыз
+    if (r.status === 401 && !retry) return call(op, body, true);
+    if (r.status === 401) { lastWhy = d.why || ''; return { signin: true }; }
     if (!r.ok) throw new Error(d.error || 'Қате ' + r.status);
     return d;
   }
@@ -101,7 +107,7 @@
       if (!g) { g = document.createElement('section'); g.id = 'gate'; g.className = 'gate'; g.setAttribute('aria-labelledby', 'gate-title'); document.body.prepend(g); }
       const body = {
         check: '<p class="gate-text">Рұқсатыңды тексеріп жатырмыз…</p>',
-        signin: `<p class="gate-text">Бұл — жабық кеңістік. Кіру үшін Google аккаунтыңды таңда: рұқсатты әкімші береді.</p>
+        signin: `<p class="gate-text">Бұл — жабық кеңістік. Кіру үшін Google аккаунтыңды таңда: рұқсатты әкімші береді.</p>${lastWhy ? `<p class="gate-text"><small>Алдыңғы кіру сәтсіз болды (${esc(lastWhy)}). Қайта кіріп көр.</small></p>` : ''}
           <button type="button" class="gate-btn" data-gate-google>${GOOGLE}<span>Google арқылы кіру</span></button>`,
         denied: `<p class="gate-text"><b>${esc(email)}</b> үшін әлі рұқсат жоқ. Осы поштаны әкімшіге жібер: ол қосқан соң «Қайта тексеру» бас.</p>
           <div class="gate-row"><button type="button" class="gate-btn" data-gate-retry><span>Қайта тексеру</span></button><button type="button" class="gate-link" data-gate-out>Басқа аккаунтпен кіру</button></div>`,
