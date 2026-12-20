@@ -302,6 +302,42 @@
 - Аккаунт: телефонмен кіру, құпия сөз, резервтік көшірме, қолдау қызметі. Мұғалім және оқушы рөлі бар.
 Платформаның ішкі деректерін (сыныптар, оқушылар) сен көрмейсің: тек мүмкіндіктерін білесің. Сол мүмкіндік керек болса, {"do":"open","id":"platform"} ұсын.`;
 
+  /* ---------- Ағылшын: Groowin English прогресі (сол сайттың localStorage-ы ортақ) ---------- */
+  let enLoad = null;
+  function loadEnglish() {
+    if (window.EN_TOPICS && window.EN_GRAMMAR) return Promise.resolve();
+    if (!enLoad) enLoad = Promise.all(['english/words.js', 'english/grammar.js'].map((src) => new Promise((ok) => { const el = document.createElement('script'); el.src = src; el.onload = el.onerror = ok; document.head.appendChild(el); })));
+    return enLoad;
+  }
+  function englishCtx() {
+    const T = window.EN_TOPICS, G = window.EN_GRAMMAR;
+    if (!T || !G) return '';
+    const st = store.get('groowin-english', null) || {};
+    const W = st.w || {}, gs = st.g || {}, days = st.days || {};
+    const now = new Date();
+    const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 864e5);
+    const word = (id) => { const [t, i] = id.split(':'); const tp = T.find((x) => x.id === t); const w = tp && tp.words[+i]; return w ? `${w[0]} — ${w[2]}` : ''; };
+    const ids = Object.keys(W);
+    const total = T.reduce((n, t) => n + t.words.length, 0);
+    const due = ids.filter((id) => W[id].due <= day);
+    const weak = ids.filter((id) => W[id].b <= 1);
+    const next = T.find((t) => t.words.some((_, i) => !W[t.id + ':' + i]));
+    const gDone = G.filter((x) => gs[x.id] && gs[x.id].done);
+    const gNext = G.find((x) => !(gs[x.id] && gs[x.id].done));
+    let streak = 0; let d = days[day] ? day : day - 1; while (days[d]) { streak++; d--; }
+    const L = ['\nАҒЫЛШЫН (Groowin English, американдық ағылшын; қолданушының прогресі):'];
+    L.push(ids.length ? `Сөздер: ${total} сөздің ${ids.length}-ын көрген, ${ids.filter((id) => W[id].b >= 3).length} жатталған. Бүгін ${days[day] || 0} жауап (мақсат 20). Қатарынан ${streak} күн.` : `Әлі бастамаған (${total} сөз, ${T.length} тақырып, ${G.length} грамматика сабағы бар).`);
+    if (due.length) L.push(`Бүгін қайталау кезегі (${due.length}): ` + due.slice(0, 15).map(word).filter(Boolean).join('; '));
+    if (weak.length) L.push('Әлсіз сөздер (жақында қате кеткен): ' + weak.slice(-12).map(word).filter(Boolean).join('; '));
+    if (ids.length) L.push('Соңғы үйренгендері: ' + ids.slice(-15).map(word).filter(Boolean).join('; '));
+    if (next) L.push(`Келесі тақырып: ${next.en} (${next.title}), id ${next.id}.`);
+    L.push(`Грамматика: ${gDone.length}/${G.length} сабақ өтілді${gDone.length ? ' (' + gDone.map((x) => x.en).join(', ') + ')' : ''}. Келесі: ${gNext ? `${gNext.title} (${gNext.en}), id ${gNext.id}` : 'бәрі өтілді'}.`);
+    L.push('Тақырып id: ' + T.map((t) => t.id).join(', ') + '. Сабақ id: ' + G.map((x) => x.id).join(', ') + '.');
+    return L.join('\n');
+  }
+  const EN_TO = /^(|review|words|grammar|verbs|verbs\/quiz|(topic|learn|quiz|lesson)\/[a-z-]+)$/;
+  const enLabel = (to) => (to === 'review' ? 'Қайталауды бастау' : /^learn\//.test(to) ? 'Жаңа сөздерді жаттау' : /^quiz\//.test(to) || to === 'verbs/quiz' ? 'Тест' : /^lesson\//.test(to) ? 'Сабақты ашу' : 'Ашу');
+
   function context() {
     const now = new Date();
     const lines = [];
@@ -339,6 +375,9 @@
     lines.push('\n' + PLATFORM);
     if (conn.on('unem')) lines.push('ҮНЕМ (қолданушының шығындары, тек қорытынды):\n' + unemSummary());
     if (wikiCtx) lines.push('\nУИКИПЕДИЯ (іздеу нәтижесі; сұраққа шынымен қатысты болса ғана сүйен, «Уикипедия бойынша» деп айт, қатысы жоқ болса елеме):\n' + wikiCtx);
+
+    const en = englishCtx();
+    if (en) lines.push(en);
 
     const mem = memory.read();
     lines.push('\nЕСІМДЕ (қолданушы туралы бұрын білгенің):' + (mem.length ? '' : ' әзірге ештеңе'));
@@ -536,6 +575,11 @@
       const p = byId(a.id);
       if (!p || !(p.url || p.action) || p.id === 'maestro') return '';
       return `<button type="button" class="m-act" data-act='${esc(JSON.stringify({ do: 'open', id: p.id }))}'><span class="m-act-art">${ART(p.id)}</span><span>${esc(p.title)}<small>Ашу</small></span></button>`;
+    }
+    if (a.do === 'english') {
+      const to = String(a.to || '').replace(/^#?\/?/, '');
+      if (!EN_TO.test(to)) return '';
+      return `<button type="button" class="m-act" data-act='${esc(JSON.stringify({ do: 'english', to }))}'><span class="m-act-art">${ART('english')}</span><span>${esc(a.title || 'Groowin English')}<small>${enLabel(to)}</small></span></button>`;
     }
     if (a.do === 'page' || a.do === 'lesson') {
       const it = known.get(decode(String(a.url || '')));
@@ -1054,6 +1098,7 @@
         G && G.has('cal') ? Promise.race([G.upcoming().catch(() => {}), new Promise((r) => setTimeout(r, 2500))]) : null,
         wikiFor(lastQ && lastQ.content),
         conn.on('weather') ? Promise.race([wx.load().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]) : null,
+        Promise.race([loadEnglish(), new Promise((r) => setTimeout(r, 2500))]),
       ]);
       wikiCtx = w || '';
       // Агент циклі: Маэстро құрал шақырса, нәтижесін беріп қайта сұраймыз (ең көбі 3 айналым)
@@ -1226,6 +1271,7 @@
       if (p.action) location.hash = p.action; else go.open(go.projectItem(p));
       return;
     }
+    if (a.do === 'english') { if (EN_TO.test(a.to)) { closeMaestro(true); location.href = 'english/#/' + a.to; } return; }
     const it = knownUrls().get(a.url);
     if (!it) return;
     const item = { url: it.url, title: it.title, project: it.project, hint: it.hint || '' };
@@ -1397,11 +1443,16 @@
   dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeMaestro(); } });
   dlg.addEventListener('close', () => document.documentElement.classList.remove('m-open'));
 
+  // #maestro, #plan, #maestro=<сұрақ> (мысалы Groowin English-тен «Маэстродан сұрау»)
   function hashOpen() {
-    if (location.hash !== '#maestro' && location.hash !== '#plan') return;
-    const t = location.hash === '#plan' ? 'plan' : 'chat';
+    const h = location.hash;
+    let q = '';
+    if (h.startsWith('#maestro=')) { try { q = decodeURIComponent(h.slice(9)).trim().slice(0, 1200); } catch (e) {} }
+    if (h !== '#maestro' && h !== '#plan' && !q) return;
+    const t = h === '#plan' ? 'plan' : 'chat';
     history.replaceState(null, '', location.pathname + location.search);
     openMaestro(t);
+    if (q) setTimeout(() => say(q), 350);
   }
   window.addEventListener('hashchange', hashOpen);
   hashOpen();

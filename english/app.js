@@ -74,6 +74,10 @@
   let toastT;
   function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2200); }
 
+  // Маэстро хабта тұрады: сұрақты хабқа жібереміз, ол Маэстроны ашып, бірден сұрайды
+  const askMaestro = (q) => '../#maestro=' + encodeURIComponent(q);
+  const maestroLink = (q, text, cls = '') => `<a class="ask ${cls}" href="${askMaestro(q)}"><span class="ask-dot" aria-hidden="true"></span>${esc(text)}</a>`;
+
   /* ---------- Көрініс бөліктері ---------- */
   const levelSign = (l) => `<span class="limit" aria-label="Деңгей ${esc(l)}"><small>LEVEL</small><b>${esc(l)}</b></span>`;
   function odometer(n) {
@@ -98,6 +102,11 @@
           <h1>Бүгінгі маршрут</h1>
           <p>Жасыл белгідегі үш жолды жоғарыдан төмен қарай өт. Күніне 15 минут жетеді.</p>
         </header>
+        ${Object.keys(S.w).length ? '' : `<ol class="welcome" aria-label="Қалай жаттаймыз">
+          <li><b>Таны</b><span>Тақырыптан 5 жаңа сөз: тыңдайсың, мысал сөйлемін оқисың, дауыстап қайталайсың.</span></li>
+          <li><b>Тексер</b><span>Алдымен дұрысын таңдайсың, сосын сөйлемге қоясың, соңында өзің жазасың.</span></li>
+          <li><b>Қайтала</b><span>Сөз ертең, 2 күннен, 4 күннен, кейін 8 күннен соң қайта шығады. Осылай ұзақ есте қалады.</span></li>
+        </ol>`}
         <div class="sign big" role="list">
           <a role="listitem" class="route" href="#/review" ${d.length ? '' : 'aria-disabled="true"'}>
             <span class="arrow up" aria-hidden="true"></span>
@@ -121,17 +130,18 @@
           <li>Грамматика: бір ереже, мысалдар, 8 сұрақ</li>
         </ul>
         <div class="dash">
-          <div class="meter">${odometer(total)}<p>сөз жатталды <small>255 сөздің ішінен. Бір сөзді бірнеше күн арамен үш рет дұрыс тапсаң, ол жатталды деп саналады.</small></p></div>
+          <div class="meter">${odometer(total)}<p>сөз жатталды <small>${ALL.length} сөздің ішінен. Бір сөзді бірнеше күн арамен үш рет дұрыс тапсаң, ол жатталды деп саналады.</small></p></div>
           <div class="meter goal">
             <svg viewBox="0 0 120 64" aria-hidden="true"><path d="M10 60a50 50 0 0 1 100 0" class="g-bg"/><path d="M10 60a50 50 0 0 1 100 0" class="g-fg" style="stroke-dasharray:${Math.min(tc / GOAL, 1) * 157} 157"/></svg>
             <p>Бүгінгі мақсат: <b>${tc}</b> / ${GOAL} жауап<small>${tc >= GOAL ? 'Мақсат орындалды.' : 'Тест пен қайталаудағы әр жауап есептеледі.'}</small></p>
           </div>
+          ${maestroLink(d.length ? `Ағылшынша жаттығу: менің қайталайтын сөздерімнен ${Math.min(d.length, 5)} сұрақ қой, бір-бірлеп, жауабымды тексеріп отыр.` : 'Ағылшынша жаттығу: менің үйренген сөздерімнен қысқа диалог құрып, маған сұрақ қой.', 'Маэстромен сөйлесіп жаттығу', 'meter')}
           <div class="meter"><span class="days"><b>${st}</b></span><p>${st ? 'күн қатарынан оқып келесің' : 'Қатарынан оқыған күндер осында саналады'}<small>Бір күн өткізіп алсаң, санақ басынан басталады.</small></p></div>
         </div>
         <section class="trip-map" aria-labelledby="map-h">
           <h2 id="map-h">Жол картасы</h2>
-          <p>17 шығу жолы. Сары: үйренілгені, ақ: басталғаны.</p>
-          <ol class="map-road">${TOPICS.map((t, i) => { const p = topicProgress(t); const cls = p.done === p.all ? 'done' : t === next ? 'here' : p.seen ? 'seen' : ''; return `
+          <p>${TOPICS.length} шығу жолы. Сары: толық жатталғаны, ақ: басталғаны, жақтаулысы: келесі.</p>
+          <ol class="map-road" style="--n:${TOPICS.length}">${TOPICS.map((t, i) => { const p = topicProgress(t); const cls = p.done === p.all ? 'done' : t === next ? 'here' : p.seen ? 'seen' : ''; return `
             <li class="${cls}"><a href="#/topic/${t.id}" title="${esc(t.en)}: ${p.done}/${p.all}"><span class="post">${i + 1}</span><span class="mname">${esc(t.en)}</span></a></li>`; }).join('')}</ol>
         </section>
       </section>`;
@@ -143,7 +153,7 @@
       <section>
         <header class="page-head">
           <h1>Сөздер</h1>
-          <p>17 шығу жолы, ${ALL.length} американдық сөз бен тіркес. Ретімен жүрсең, күнделікті өмірден жұмыс пен саяхатқа жетесің.</p>
+          <p>${TOPICS.length} шығу жолы, ${ALL.length} американдық сөз бен тіркес. Ретімен жүрсең, күнделікті өмірден жұмыс пен саяхатқа жетесің.</p>
           <label class="search"><span class="sr">Сөз іздеу</span><input id="q" name="q" type="search" placeholder="Мысалы: breakfast не таңғы ас…" value="${esc(q)}" autocomplete="off"></label>
         </header>
         <div id="results"></div>
@@ -221,8 +231,12 @@
             <p class="kk">${esc(w.kk)}</p>
             ${w.uk ? `<p class="uk">Британша: ${esc(w.uk)}</p>` : ''}
             <p class="ex"><span lang="en">${esc(w.ex)}</span> ${sayBtn(w.ex, 'Мысалды тыңдау')}<br><small>${esc(w.exk)}</small></p>
+            <p class="hint">Тыңда да, сөзді дауыстап екі рет қайтала. Мысал сөйлемді де айтып көр.</p>
           </article>
-          <div class="drill-nav"><button type="button" class="btn primary" data-next>${s.i < s.list.length - 1 ? 'Келесі сөз' : 'Енді тексерейік'}</button></div>
+          <div class="drill-nav">
+            <button type="button" class="btn" data-known>Бұл сөзді білемін</button>
+            <button type="button" class="btn primary" data-next>${s.i < s.list.length - 1 ? 'Келесі сөз' : 'Енді тексерейік'} <kbd>Enter</kbd></button>
+          </div>
         </section>`;
       speak(w.en);
       return;
@@ -230,46 +244,98 @@
     if (s.phase === 'quiz') return renderQ();
     renderResult();
   }
-  // Сұрақ түрлері: ағылшын → қазақша, қазақша → ағылшын, тыңдап табу
-  function makeQs(list, pool, per = 2) {
-    const qs = [];
-    list.forEach((w) => {
-      const kinds = shuffle(['en-kk', 'kk-en', 'ear']).slice(0, per);
-      kinds.forEach((k) => {
-        const others = shuffle(pool.filter((x) => x.id !== w.id)).slice(0, 3);
-        const opts = shuffle([w, ...others]);
-        qs.push({ k, w, opts });
-      });
-    });
-    return shuffle(qs);
+  // Сұрақ түрлері. Оңайдан қиынға: таны (en-kk, ear) → есіңе түсір (kk-en, cloze) → өзің жаз (type)
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function cloze(w) {
+    const m = w.ex.match(new RegExp('\\b' + reEsc(w.en.replace(/[?.!]$/, '')) + '\\b', 'i'));
+    return m ? w.ex.slice(0, m.index) + '_____' + w.ex.slice(m.index + m[0].length) : '';
   }
+  const optsFor = (w, pool) => shuffle([w, ...shuffle(pool.filter((x) => x.id !== w.id && x.en !== w.en && x.kk !== w.kk)).slice(0, 3)]);
+  function makeLearnQs(list, pool) {
+    const a = shuffle(list).map((w) => ({ k: Math.random() < 0.5 ? 'en-kk' : 'ear', w, opts: optsFor(w, pool) }));
+    const b = shuffle(list).map((w) => ({ k: cloze(w) ? 'cloze' : 'kk-en', w, opts: optsFor(w, pool) }));
+    const c = shuffle(list).map((w) => ({ k: 'type', w }));
+    return [...a, ...b, ...c];
+  }
+  function makeQs(list, pool) {
+    return shuffle(list.map((w) => {
+      const kinds = ['en-kk', 'kk-en', 'ear', 'type'];
+      if (cloze(w)) kinds.push('cloze');
+      return { k: kinds[Math.floor(Math.random() * kinds.length)], w, opts: optsFor(w, pool) };
+    }));
+  }
+  const HINT = {
+    'en-kk': 'Қазақша аудармасын таңда',
+    'kk-en': 'Ағылшынша қалай болады? Таңда',
+    ear: 'Тыңда да, естіген сөзді таңда',
+    cloze: 'Сөйлемдегі бос орынға қай сөз келеді?',
+    type: 'Ағылшынша өзің жаз. Есіңе түспесе, дыбысын тыңда',
+  };
   function renderQ() {
     const s = sess;
     const q = s.qs[s.qi];
-    const prompt = q.k === 'en-kk' ? `<h2 lang="en">${esc(q.w.en)}</h2><p class="hint">Қазақша аудармасын таңда</p>`
-      : q.k === 'kk-en' ? `<h2>${esc(q.w.kk)}</h2><p class="hint">Ағылшынша қалай болады?</p>`
-      : `<div class="ear">${sayBtn(q.w.en, 'Қайта тыңдау')}</div><p class="hint">Тыңда да, естіген сөзді таңда</p>`;
+    const prompt = q.k === 'en-kk' ? `<h2 lang="en">${esc(q.w.en)}</h2>`
+      : q.k === 'kk-en' || q.k === 'type' ? `<h2>${esc(q.w.kk)}</h2>`
+      : q.k === 'cloze' ? `<p class="cloze" lang="en">${esc(cloze(q.w))}</p><p class="cloze-kk">${esc(q.w.exk)}</p>`
+      : `<div class="ear">${sayBtn(q.w.en, 'Қайта тыңдау')}</div>`;
+    const body = q.k === 'type'
+      ? `<form class="tform" id="tform" autocomplete="off">
+          <label class="sr" for="ta">Ағылшынша жаз</label>
+          <input id="ta" name="a" lang="en" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Мұнда жаз…">
+          <button type="button" class="say-sm" data-say="${esc(q.w.en)}">Тыңдау</button>
+          <button class="btn primary">Тексеру</button>
+        </form>
+        <div class="drill-nav" id="after"><button type="button" class="btn" data-tskip>Білмеймін, көрсет</button></div>`
+      : `<div class="opts">${q.opts.map((o, n) => `<button type="button" class="opt" data-pick="${o.id}" ${q.k === 'en-kk' ? '' : 'lang="en"'}><kbd>${n + 1}</kbd>${esc(q.k === 'en-kk' ? o.kk : o.en)}</button>`).join('')}</div>
+        <div class="drill-nav" id="after"></div>`;
     $main.innerHTML = `
       <section class="drill">
         ${progressBar(s.qi, s.qs.length, s.kind === 'learn' ? 'Тексеру' : 'Тест')}
+        <p class="step">${HINT[q.k]}${q.retry ? ' (қате кеткен сөз, тағы бір рет)' : ''}</p>
         <article class="plate q">${prompt}</article>
-        <div class="opts">${q.opts.map((o) => `<button type="button" class="opt" data-pick="${o.id}" ${q.k === 'en-kk' ? '' : 'lang="en"'}>${esc(q.k === 'en-kk' ? o.kk : o.en)}</button>`).join('')}</div>
-        <div class="drill-nav" id="after"></div>
+        ${body}
       </section>`;
-    if (q.k !== 'kk-en') speak(q.w.en);
+    if (q.k === 'en-kk' || q.k === 'ear') speak(q.w.en);
+    if (q.k === 'type') document.getElementById('ta').focus();
+  }
+  const norm = (x) => String(x).toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ').trim();
+  function dist(a, b) { // Левенштейн: бір әріп қатесін кешіреміз
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+  function checkTyped(val) {
+    const q = sess.qs[sess.qi];
+    const a = norm(val), r = norm(q.w.en);
+    if (!a) return;
+    const ok = a === r || (r.length > 4 && dist(a, r) === 1);
+    const inp = document.getElementById('ta');
+    inp.readOnly = true; inp.classList.add(ok ? 'right' : 'wrong');
+    answer(ok, a !== r && ok ? 'Сәл қате, бірақ есептедік. Дұрысы:' : '');
   }
   function pick(id, btn) {
+    const q = sess.qs[sess.qi];
+    if (q.answered) return;
+    const ok = id === q.w.id;
+    document.querySelectorAll('.opt').forEach((b) => { b.disabled = true; if (b.dataset.pick === q.w.id) b.classList.add('right'); });
+    if (!ok) btn.classList.add('wrong');
+    answer(ok);
+  }
+  function answer(ok, note) {
     const s = sess;
     const q = s.qs[s.qi];
     if (q.answered) return;
     q.answered = true;
-    const ok = id === q.w.id;
-    document.querySelectorAll('.opt').forEach((b) => { b.disabled = true; if (b.dataset.pick === q.w.id) b.classList.add('right'); });
-    if (!ok) { btn.classList.add('wrong'); s.wrong.add(q.w.id); } else s.ok++;
-    if (s.kind === 'quiz') answered(); // тест: тек күндік есепке
-    if (s.kind === 'learn') answered();
-    document.getElementById('after').innerHTML = `<p class="verdict ${ok ? 'ok' : 'no'}">${ok ? 'Дұрыс' : 'Дұрысы:'} <b lang="en">${esc(q.w.en)}</b> — ${esc(q.w.kk)}</p><button type="button" class="btn primary" data-qnext>${s.qi < s.qs.length - 1 ? 'Келесі' : 'Нәтиже'}</button>`;
-    if (q.k === 'kk-en') speak(q.w.en);
+    if (ok) s.ok++;
+    else {
+      s.wrong.add(q.w.id);
+      // Жаттау кезінде қате сөз соңында тағы бір рет шығады
+      if (s.kind === 'learn' && !q.retry) s.qs.push({ k: q.k === 'type' ? 'type' : 'kk-en', w: q.w, opts: shuffle(q.opts || optsFor(q.w, wordsOf(s.topic))), retry: true });
+    }
+    answered();
+    document.getElementById('after').innerHTML = `<p class="verdict ${ok ? 'ok' : 'no'}">${note || (ok ? 'Дұрыс:' : 'Дұрысы:')} <b lang="en">${esc(q.w.en)}</b> ${sayBtn(q.w.en)} <span>${esc(q.w.kk)}</span>${!ok && s.kind === 'learn' && !q.retry ? '<small>Бұл сөз соңында тағы шығады.</small>' : ''}</p><button type="button" class="btn primary" data-qnext>${s.qi < s.qs.length - 1 ? 'Келесі' : 'Нәтиже'} <kbd>Enter</kbd></button>`;
+    if (q.k !== 'en-kk' && q.k !== 'ear') speak(q.w.en);
     document.querySelector('[data-qnext]').focus();
   }
   function renderResult() {
@@ -287,6 +353,7 @@
           <p>${s.ok} / ${s.qs.length} дұрыс.${s.kind === 'learn' ? (s.wrong.size ? ` Қате кеткен ${s.wrong.size} сөз бүгін қайталауға қосылды.` : ' Бұл сөздер ертең қайталауға шығады.') : ''}</p>
         </article>
         <div class="drill-nav">
+          ${s.wrong.size ? maestroLink(`Ағылшын сөздерінде қателестім: ${[...s.wrong].map((id) => byId.get(id)).map((w) => `${w.en} (${w.kk})`).join(', ')}. Әрқайсысын есте сақтаудың оңай тәсілін айт (қазақша ұқсастық, сурет, сөйлем), сосын мені тексер.`, 'Қателерді Маэстромен талдау') : ''}
           ${s.kind === 'learn' && wordsOf(s.topic).some((w) => isNew(w.id)) ? `<a class="btn primary" href="#/learn/${s.topic}" data-again>Тағы ${NEW_PER_SESSION} жаңа сөз</a>` : ''}
           ${due().length ? `<a class="btn ${s.kind === 'learn' && wordsOf(s.topic).some((w) => isNew(w.id)) ? '' : 'primary'}" href="#/review">Қайталау (${due().length})</a>` : ''}
           <a class="btn" href="#/topic/${s.topic}">Тақырыпқа қайту</a>
@@ -298,10 +365,11 @@
     const pool = wordsOf(id);
     if (!pool.length) return go('#/words');
     const list = shuffle(pool).slice(0, 10);
-    sess = { kind: 'quiz', topic: id, list, qs: makeQs(list, pool, 1), qi: 0, ok: 0, wrong: new Set(), phase: 'quiz' };
+    sess = { kind: 'quiz', topic: id, list, qs: makeQs(list, pool), qi: 0, ok: 0, wrong: new Set(), phase: 'quiz' };
     renderQ();
   }
-  const progressBar = (i, n, label) => `<div class="trip" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}"><span>${esc(label)}</span><span class="trip-road"><i style="left:${(i / n) * 100}%"></i></span><span>${i + 1}/${n}</span></div>`;
+  const exitTo = () => (sess && sess.topic ? '#/topic/' + sess.topic : sess && sess.kind === 'verbs' ? '#/verbs' : '#/');
+  const progressBar = (i, n, label) => `<div class="trip" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${i}"><a class="trip-x" href="${exitTo()}" aria-label="Тоқтату және шығу">Тоқтату</a><span>${esc(label)}</span><span class="trip-road"><i style="left:${(i / n) * 100}%"></i></span><span>${i + 1}/${n}</span></div>`;
 
   /* ---------- Қайталау: карточка ---------- */
   function startReview() {
@@ -320,26 +388,32 @@
       sess = null; return;
     }
     const w = s.list[s.i];
+    // Екі бағыт: жақсы білетін сөзде қазақшадан ағылшыншаға (қиынырақ, бірақ пайдалырақ)
+    if (s.dir == null) s.dir = (S.w[w.id] && S.w[w.id].b >= 2 && Math.random() < 0.5) ? 'kk' : 'en';
+    const front = s.dir === 'kk'
+      ? `<h2>${esc(w.kk)}</h2>${s.shown ? `<p class="answer" lang="en">${esc(w.en)} ${sayBtn(w.en)}</p><p class="ipa">${esc(w.ipa)}</p>` : '<p class="hint">Ағылшынша қалай болады? Іштей айт, сосын аш</p>'}`
+      : `<div class="plate-top">${sayBtn(w.en)}</div><h2 lang="en">${esc(w.en)}</h2>${s.shown ? `<p class="ipa">${esc(w.ipa)}</p><p class="kk">${esc(w.kk)}</p>` : '<p class="hint">Мағынасын есіңе түсір, сосын аш</p>'}`;
     $main.innerHTML = `
       <section class="drill">
         ${progressBar(s.i, s.list.length, 'Қайталау')}
+        <p class="step">${esc(w.topic.en)}: ${s.dir === 'kk' ? 'қазақшадан ағылшыншаға' : 'ағылшыншадан қазақшаға'}</p>
         <article class="plate ${s.shown ? 'open' : ''}">
-          <div class="plate-top">${sayBtn(w.en)}<span class="from">${esc(w.topic.en)}</span></div>
-          <h2 lang="en">${esc(w.en)}</h2>
-          ${s.shown ? `<p class="ipa">${esc(w.ipa)}</p><p class="kk">${esc(w.kk)}</p><p class="ex"><span lang="en">${esc(w.ex)}</span> ${sayBtn(w.ex, 'Мысалды тыңдау')}<br><small>${esc(w.exk)}</small></p>` : '<p class="hint">Мағынасын есіңе түсір, сосын аш</p>'}
+          ${front}
+          ${s.shown ? `<p class="ex"><span lang="en">${esc(w.ex)}</span> ${sayBtn(w.ex, 'Мысалды тыңдау')}<br><small>${esc(w.exk)}</small></p>` : ''}
         </article>
         <div class="drill-nav">${s.shown
-          ? '<button type="button" class="btn no" data-grade="0">Білмедім</button><button type="button" class="btn primary" data-grade="1">Білдім</button>'
-          : '<button type="button" class="btn primary" data-show>Аудармасын көру</button>'}</div>
+          ? '<button type="button" class="btn no" data-grade="0">Білмедім <kbd>1</kbd></button><button type="button" class="btn primary" data-grade="1">Білдім <kbd>2</kbd></button>'
+          : '<button type="button" class="btn primary" data-show>Жауабын көру <kbd>Space</kbd></button>'}</div>
+        ${s.shown ? '<p class="step">Шын білсең ғана «Білдім» бас: сөз кейінірек, сирек шығады. «Білмедім» десең, ертең қайта шығады.</p>' : ''}
       </section>`;
-    if (!s.shown) speak(w.en);
-    const b = document.querySelector(s.shown ? '[data-grade="1"]' : '[data-show]'); if (b) b.focus();
+    if (!s.shown && s.dir === 'en') speak(w.en);
+    if (s.shown && s.dir === 'kk') speak(w.en);
   }
   function gradeCard(ok) {
     const s = sess; const w = s.list[s.i];
     if (!s.again.has(w.id)) { grade(w.id, ok); if (ok) s.ok++; }
     if (!ok && !s.again.has(w.id)) { s.again.add(w.id); s.list.push(w); } // бір рет соңына қайта қосамыз
-    s.i++; s.shown = false; save(); renderCard();
+    s.i++; s.shown = false; s.dir = null; save(); renderCard();
   }
 
   /* ---------- Грамматика ---------- */
@@ -373,6 +447,7 @@
         <a class="crumb" href="#/grammar">Барлық ереже</a>
         <header class="lesson-head">${levelSign(g.level)}<div><h1>${esc(g.title)}</h1><p class="sub" lang="en">${esc(g.en)}</p></div></header>
         <p class="intro">${esc(g.intro)}</p>
+        ${maestroLink(`Ағылшын грамматикасы: «${g.title}» (${g.en}). Маған қарапайым қазақша түсіндір, күнделікті өмірден 3 мысал бер, соңында түсінгенімді 2 сұрақпен тексер.`, 'Түсініксіз болса, Маэстро басқаша түсіндіреді')}
         ${g.blocks.map(blk).join('')}
         <section class="check" aria-labelledby="chk">
           <h2 id="chk">Өзіңді тексер</h2>
@@ -499,7 +574,15 @@
     const sl = t.closest('[data-slow]'); if (sl) { speak(sl.dataset.slow, true); return; }
     if (t.closest('[data-again]')) { e.preventDefault(); route(); return; }
     if (!sess) return;
-    if (t.closest('[data-next]')) { sess.i++; if (sess.i >= sess.list.length) { sess.phase = 'quiz'; sess.qs = makeQs(sess.list, wordsOf(sess.topic)); } renderLearn(); return; }
+    if (t.closest('[data-known]')) { // білетін сөзді өткізіп жібереміз: бірден «жатталған» қорабына
+      const w = sess.list[sess.i]; S.w[w.id] = { b: 3, due: dayNum() + GAP[3] }; save();
+      sess.list.splice(sess.i, 1); toast(`«${w.en}» білетін сөздерге қосылды`);
+      if (!sess.list.length) { go('#/topic/' + sess.topic); return; }
+      if (sess.i >= sess.list.length) { sess.phase = 'quiz'; sess.qs = makeLearnQs(sess.list, wordsOf(sess.topic)); }
+      renderLearn(); return;
+    }
+    if (t.closest('[data-tskip]')) { const inp = document.getElementById('ta'); inp.readOnly = true; inp.value = ''; answer(false); return; }
+    if (t.closest('[data-next]')) { sess.i++; if (sess.i >= sess.list.length) { sess.phase = 'quiz'; sess.qs = makeLearnQs(sess.list, wordsOf(sess.topic)); } renderLearn(); return; }
     const p = t.closest('[data-pick]'); if (p) { pick(p.dataset.pick, p); return; }
     if (t.closest('[data-qnext]')) { sess.qi++; if (sess.qi >= sess.qs.length) { sess.phase = 'done'; renderResult(); } else renderQ(); return; }
     if (t.closest('[data-show]')) { sess.shown = true; renderCard(); return; }
@@ -508,12 +591,20 @@
     if (t.closest('[data-retry]')) { viewLesson(sess.g.id); document.getElementById('chk').scrollIntoView({ behavior: 'smooth' }); return; }
     if (t.closest('[data-vnext]')) { sess.i++; sess.checked = false; renderVerb(); }
   });
-  document.addEventListener('submit', (e) => { if (e.target.id === 'vform') { e.preventDefault(); checkVerb(e.target); } });
+  document.addEventListener('submit', (e) => {
+    if (e.target.id === 'vform') { e.preventDefault(); checkVerb(e.target); }
+    if (e.target.id === 'tform') { e.preventDefault(); if (sess && !sess.qs[sess.qi].answered) checkTyped(e.target.a.value); }
+  });
   // Пернетақта: 1-4 жауап таңдау, бос орын — аудармасын көру
   document.addEventListener('keydown', (e) => {
     if (!sess || /input|textarea/i.test(document.activeElement.tagName) || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Enter' && !/^(button|a)$/i.test(document.activeElement.tagName)) { const n = document.querySelector('[data-qnext],[data-next],[data-vnext]'); if (n) { e.preventDefault(); n.click(); return; } }
+    if (sess.kind === 'review') {
+      if (e.key === ' ' && !sess.shown) { e.preventDefault(); sess.shown = true; renderCard(); }
+      else if (sess.shown && (e.key === '1' || e.key === '2')) gradeCard(e.key === '2');
+      return;
+    }
     if (/^[1-4]$/.test(e.key)) { const b = document.querySelectorAll('.opts .opt')[Number(e.key) - 1]; if (b && !b.disabled) b.click(); }
-    else if (sess.kind === 'review' && e.key === ' ' && !sess.shown) { e.preventDefault(); sess.shown = true; renderCard(); }
   });
   window.addEventListener('hashchange', route);
   window.addEventListener('storage', (e) => { if (e.key === KEY) S = load(); });
