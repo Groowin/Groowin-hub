@@ -429,15 +429,27 @@
 
   /* ---------- Грамматика ---------- */
   function viewGrammar() {
-    $main.innerHTML = `
-      <section>
-        <header class="page-head"><h1>Грамматика</h1><p>Жол ережелері: әр сабақта қазақша түсіндірме, американдық мысалдар және 8 сұрақтық тест. 6 дұрыс жауап — сабақ өтілді.</p></header>
-        <ul class="rules">${GRAMMAR.map((g) => { const r = S.g[g.id]; return `
-          <li><a class="rule ${r && r.done ? 'passed' : ''}" href="#/lesson/${g.id}">
-            ${levelSign(g.level)}
+    // Деңгей бойынша топтар: ретімен оқылады, әр топтың прогресі көрінеді
+    const LV = { A1: 'Негіз', A2: 'Күнделікті сөйлеу', B1: 'Еркін сөйлеу' };
+    const done = (g) => !!(S.g[g.id] && S.g[g.id].done);
+    const next = GRAMMAR.find((g) => !done(g));
+    const total = GRAMMAR.filter(done).length;
+    const row = (g) => { const r = S.g[g.id]; return `
+          <li><a class="rule ${r && r.done ? 'passed' : ''} ${g === next ? 'is-next' : ''}" href="#/lesson/${g.id}">
+            <span class="r-n" aria-hidden="true">${GRAMMAR.indexOf(g) + 1}</span>
             <span class="r-main"><b>${esc(g.title)}</b><small lang="en">${esc(g.en)}</small></span>
-            <span class="r-st">${r ? (r.done ? `Өтілді: ${r.best}/8` : `Ең жақсы: ${r.best}/8`) : 'Басталмаған'}</span>
-          </a></li>`; }).join('')}</ul>
+            <span class="r-st">${r ? (r.done ? `<i class="r-ok" aria-hidden="true"></i><span class="sr">Өтілді, </span>${r.best}/8` : `${r.best}/8`) : g === next ? 'Келесі' : ''}</span>
+          </a></li>`; };
+    $main.innerHTML = `
+      <section class="grammar">
+        <header class="page-head"><h1>Грамматика</h1><p>Ретімен өт: әр сабақ — түсіндірме, мысалдар, 8 сұрақ. 6 дұрыс жауап болса, өтілді.</p></header>
+        <p class="g-total"><b>${total}</b> / ${GRAMMAR.length} өтілді</p>
+        ${next ? `<a class="g-next" href="#/lesson/${next.id}">${levelSign(next.level)}<span><small>Жалғастыру</small><b>${esc(next.title)}</b></span></a>` : ''}
+        ${Object.keys(LV).filter((l) => GRAMMAR.some((g) => g.level === l)).map((l) => { const list = GRAMMAR.filter((g) => g.level === l); return `
+        <section class="g-level" aria-labelledby="lv-${l}">
+          <h2 id="lv-${l}">${levelSign(l)}<span>${LV[l]}</span><small>${list.filter(done).length}/${list.length}</small></h2>
+          <ol class="rules">${list.map(row).join('')}</ol>
+        </section>`; }).join('')}
       </section>`;
   }
   function viewLesson(id) {

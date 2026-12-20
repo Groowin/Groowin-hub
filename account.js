@@ -29,7 +29,6 @@
   }
   let sb = null;
   let user = null;
-  let mode = 'in'; // 'in' — кіру, 'up' — тіркелу
   let pushTimer = null;
 
   /* ---------- Кітапхананы жүктеу ---------- */
@@ -117,13 +116,18 @@
 
   /* ---------- Күй ---------- */
 
+  // Көрсетілетін пошта: аккаунтқа байланған Google поштасы (fizmat.app сияқты ішкі поштаның орнына)
+  function gmail(u) {
+    const g = (u.identities || []).find((i) => i.provider === 'google');
+    return (g && g.identity_data && g.identity_data.email) || u.email || '';
+  }
   function initials(u) {
-    const name = (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || u.email || '?';
+    const name = (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || gmail(u) || '?';
     return name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
   }
 
   // Маэстро контекстіне: кім кірген
-  window.groowinUser = () => (user ? ((user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || user.email.split('@')[0]) : null);
+  window.groowinUser = () => (user ? ((user.user_metadata && (user.user_metadata.full_name || user.user_metadata.name)) || gmail(user).split('@')[0]) : null);
 
   let merged = false;
   function setUser(u) {
@@ -138,11 +142,11 @@
     $('account-in').hidden = !u;
     if (!u) { merged = false; btn.setAttribute('aria-label', 'Аккаунт: кіру'); return; }
 
-    const name = (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || u.email.split('@')[0];
+    const name = (u.user_metadata && (u.user_metadata.full_name || u.user_metadata.name)) || gmail(u).split('@')[0];
     av.textContent = initials(u);
     $('acc-avatar').textContent = initials(u);
     $('acc-name').textContent = name;
-    $('acc-mail').textContent = u.email || '';
+    $('acc-mail').textContent = gmail(u);
     btn.setAttribute('aria-label', 'Аккаунт: ' + name);
 
     if (!merged || was !== u.id) {
@@ -160,14 +164,6 @@
     m.className = 'acc-msg' + (kind ? ' is-' + kind : '');
   }
 
-  function setMode(m) {
-    mode = m;
-    $('acc-submit').textContent = m === 'in' ? 'Кіру' : 'Тіркелу';
-    $('acc-switch-text').textContent = m === 'in' ? 'Аккаунтың жоқ па?' : 'Аккаунтың бар ма?';
-    $('acc-switch').textContent = m === 'in' ? 'Тіркелу' : 'Кіру';
-    $('acc-pass').autocomplete = m === 'in' ? 'current-password' : 'new-password';
-    say('');
-  }
 
   $('account-open').addEventListener('click', async () => {
     say('');
@@ -176,7 +172,6 @@
   });
   $('account-close').addEventListener('click', () => dlg.close());
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-  $('acc-switch').addEventListener('click', () => setMode(mode === 'in' ? 'up' : 'in'));
 
   // Google арқылы кіру (профиль терезесі мен есік экраны ортақ)
   async function google() {
@@ -207,32 +202,6 @@
     } catch (e) { say('Google арқылы кіру сәтсіз: ' + (e.message || 'желі жоқ'), 'err'); }
   });
 
-  $('acc-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email = $('acc-email').value.trim();
-    const password = $('acc-pass').value;
-    if (!/^\S+@\S+\.\S+$/.test(email)) { say('Поштаны толық жаз, мысалы: aty@mail.kz', 'err'); return; }
-    if (password.length < 6) { say('Құпиясөз кемінде 6 таңба болсын.', 'err'); return; }
-    const submit = $('acc-submit');
-    submit.disabled = true;
-    try {
-      await load();
-      if (mode === 'in') {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) say(/invalid/i.test(error.message) ? 'Пошта не құпиясөз қате.' : 'Кіру сәтсіз: ' + error.message, 'err');
-        else { say('Кірдің.', 'ok'); setTimeout(() => dlg.close(), 700); }
-      } else {
-        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
-        if (error) say('Тіркелу сәтсіз: ' + error.message, 'err');
-        else if (!data.session) say('Поштаңа хат жібердік. Ондағы сілтемені бассаң, тіркелу аяқталады.', 'ok');
-        else { say('Тіркелдің.', 'ok'); setTimeout(() => dlg.close(), 700); }
-      }
-    } catch (err) {
-      say('Желі жоқ. Қайта көр.', 'err');
-    } finally {
-      submit.disabled = false;
-    }
-  });
 
   $('acc-out').addEventListener('click', async () => {
     await push();

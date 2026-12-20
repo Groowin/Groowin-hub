@@ -87,9 +87,9 @@
     if (state !== 'ok') paint('check');
     try {
       const d = await call('me');
-      if (d.signin) lock('signin');
+      if (d.signin) { if (lastWhy) console.warn('gate', lastWhy); lock('signin'); }
       else if (d.allowed) onOk(d);
-      else lock('denied', d.email);
+      else { if (lastWhy) console.warn('gate', lastWhy); try { await window.groowinAccount.signOut(); } catch (e) {} lock('denied', d.email); }
     } catch (e) {
       // Желі жоқ: бұрын рұқсат болса ашық қалады, болмаса қайталау батырмасы
       if (state !== 'ok') paint('offline');
@@ -105,13 +105,12 @@
     const put = () => {
       let g = document.getElementById('gate');
       if (!g) { g = document.createElement('section'); g.id = 'gate'; g.className = 'gate'; g.setAttribute('aria-labelledby', 'gate-title'); document.body.prepend(g); }
+      const google = `<button type="button" class="gate-btn" data-gate-google>${GOOGLE}<span>Google арқылы кіру</span></button>`;
       const body = {
-        check: '<p class="gate-text">Рұқсатыңды тексеріп жатырмыз…</p>',
-        signin: `<p class="gate-text">Бұл — жабық кеңістік. Кіру үшін Google аккаунтыңды таңда: рұқсатты әкімші береді.</p>${lastWhy ? `<p class="gate-text"><small>Алдыңғы кіру сәтсіз болды (${esc(lastWhy)}). Қайта кіріп көр.</small></p>` : ''}
-          <button type="button" class="gate-btn" data-gate-google>${GOOGLE}<span>Google арқылы кіру</span></button>`,
-        denied: `<p class="gate-text"><b>${esc(email)}</b> үшін әлі рұқсат жоқ. Осы поштаны әкімшіге жібер: ол қосқан соң «Қайта тексеру» бас.</p>
-          <div class="gate-row"><button type="button" class="gate-btn" data-gate-retry><span>Қайта тексеру</span></button><button type="button" class="gate-link" data-gate-out>Басқа аккаунтпен кіру</button></div>`,
-        offline: `<p class="gate-text">Интернет жоқ сияқты. Рұқсатты тексеру үшін желі керек.</p>
+        check: '<p class="gate-text">Тексеріп жатырмыз…</p>',
+        signin: google,
+        denied: `<p class="gate-deny" role="alert">Рұқсат жоқ</p>${google}`,
+        offline: `<p class="gate-text">Интернет жоқ</p>
           <button type="button" class="gate-btn" data-gate-retry><span>Қайта тексеру</span></button>`,
       }[kind] || '';
       g.innerHTML = `<div class="gate-card"><span class="gate-mark">${MARK}</span><h1 id="gate-title">groowin</h1>${body}<p class="gate-msg" role="status"></p></div>`;
@@ -132,7 +131,7 @@
     } catch (err) { if (msg) msg.textContent = 'Болмады: ' + err.message; }
   });
   // Кірген/шыққан соң (account.js хабарлайды)
-  document.addEventListener('groowin:user', (e) => { if (e.detail) check(); else lock('signin'); });
+  document.addEventListener('groowin:user', (e) => { if (e.detail) check(); else if (state !== 'denied') lock('signin'); });
 
   /* ---------- Синхрон ---------- */
   const meta = () => rd(META, {});

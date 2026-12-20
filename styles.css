@@ -1157,7 +1157,7 @@ time.late { color: var(--accent-coral) !important; font-weight: 600; }
 
 /* ---------- Есік: хаб жабық, тек рұқсат берілгендер (gate.js) ---------- */
 html.gate-lock body > *:not(#gate):not(script):not(svg) { display: none !important; }
-.gate { min-height: 100dvh; display: grid; place-items: center; padding: 2rem 1.25rem calc(2rem + env(safe-area-inset-bottom)); background: var(--bg); }
+.gate { position: fixed; inset: 0; z-index: 1000; overflow-y: auto; min-height: 100dvh; display: grid; place-items: center; padding: 2rem 1.25rem calc(2rem + env(safe-area-inset-bottom)); background: var(--bg); }
 .gate-card { width: min(100%, 27rem); display: grid; justify-items: center; gap: 1rem; text-align: center; animation: rise .5s ease both; }
 .gate-mark svg { width: 128px; height: 128px; }
 .gate-mark .g-wash { fill: var(--wash-ochre); }
@@ -1172,6 +1172,7 @@ html.gate-lock body > *:not(#gate):not(script):not(svg) { display: none !importa
 .gate-btn:focus-visible, .gate-link:focus-visible { outline: 3px solid var(--accent-blue); outline-offset: 3px; }
 .gate-btn svg { width: 24px; height: 24px; padding: 2px; border-radius: 50%; background: #fff; }
 .gate-link { padding: .7rem; border: 0; background: none; color: var(--graphite); font: 500 .9375rem/1 var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gate-deny { margin: 0; padding: .55rem 1.1rem; border-radius: 999px; background: color-mix(in srgb, #D0583A 14%, transparent); color: #C2412A; font: 600 1rem/1.3 var(--text); }
 .gate-msg { min-height: 1.3em; margin: 0; color: var(--graphite); font-size: .875rem; }
 @media (prefers-reduced-motion: reduce) { .gate-card { animation: none; } }
 

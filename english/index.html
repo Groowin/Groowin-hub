@@ -14,6 +14,7 @@
     // Хабтағы тақырыппен бірге: «Қара» таңдалса, түнгі жол
     (function () { try { var t = localStorage.getItem('groowin-theme'); var d = t ? t === 'black' : matchMedia('(prefers-color-scheme: dark)').matches; document.documentElement.dataset.mode = d ? 'night' : 'day'; if (d) document.querySelector('meta[name=theme-color]').content = '#15171A'; } catch (e) {} })();
   </script>
+  <script>try { if (localStorage.getItem('en-road') === 'min') document.documentElement.classList.add('road-min'); } catch (e) {}</script>
   <link rel="stylesheet" href="app.css">
   <script src="../gate.js"></script>
 </head>
@@ -30,13 +31,14 @@
       </svg>
       <span class="brand-name" translate="no">Groowin <b>English</b></span>
     </a>
-    <nav class="lanes">
-      <a href="#/" data-nav="today"><i aria-hidden="true"></i><span>Бүгін</span></a>
-      <a href="#/words" data-nav="words"><i aria-hidden="true"></i><span>Сөздер</span></a>
-      <a href="#/grammar" data-nav="grammar"><i aria-hidden="true"></i><span>Грамматика</span></a>
-      <a href="#/verbs" data-nav="verbs"><i aria-hidden="true"></i><span>Бұрыс етістіктер</span></a>
+    <button class="fold" type="button" aria-expanded="true" aria-controls="lanes" title="Панельді жию"><i aria-hidden="true"></i><span class="sr">Панельді жию</span></button>
+    <nav class="lanes" id="lanes">
+      <a href="#/" data-nav="today" title="Бүгін"><i aria-hidden="true"></i><span>Бүгін</span></a>
+      <a href="#/words" data-nav="words" title="Сөздер"><i aria-hidden="true"></i><span>Сөздер</span></a>
+      <a href="#/grammar" data-nav="grammar" title="Грамматика"><i aria-hidden="true"></i><span>Грамматика</span></a>
+      <a href="#/verbs" data-nav="verbs" title="Бұрыс етістіктер"><i aria-hidden="true"></i><span>Бұрыс етістіктер</span></a>
     </nav>
-    <a class="back" href="../">Groowin хабына қайту</a>
+    <a class="back" href="../" title="Groowin хабына қайту"><span>Groowin хабына қайту</span></a>
   </aside>
   <main id="main" tabindex="-1"></main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -45,5 +47,14 @@
   <script src="words3.js"></script>
   <script src="grammar.js"></script>
   <script src="app.js"></script>
+  <script>
+    // Сол жақ панель: жию / ашу (компьютерде), таңдау есте қалады
+    (function () {
+      const b = document.querySelector('.fold'), r = document.documentElement;
+      const sync = () => { const m = r.classList.contains('road-min'); b.setAttribute('aria-expanded', String(!m)); b.title = m ? 'Панельді ашу' : 'Панельді жию'; b.lastElementChild.textContent = b.title; };
+      b.addEventListener('click', () => { r.classList.toggle('road-min'); try { localStorage.setItem('en-road', r.classList.contains('road-min') ? 'min' : 'full'); } catch (e) {} sync(); });
+      sync();
+    })();
+  </script>
 </body>
 </html>

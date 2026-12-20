@@ -526,3 +526,48 @@ html.gate-lock body { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .boost-card { animation: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .extra > *, .dash > * { min-width: 0; }
+
+/* ---------- Грамматика: деңгей бойынша топтар ---------- */
+.g-total { margin: -.75rem 0 1.25rem; color: var(--muted); font-weight: 600; }
+.g-total b { color: var(--ink); font-size: 1.2rem; }
+.g-next { display: flex; align-items: center; gap: 1rem; max-width: 34rem; margin-bottom: 2.25rem; padding: 1rem 1.25rem; border-radius: 12px; text-decoration: none; background: var(--green); color: #fff; box-shadow: inset 0 0 0 2px var(--green), inset 0 0 0 4px rgb(255 255 255 / .85); transition: transform .2s; }
+.g-next:hover { transform: translateX(4px); }
+.g-next small { display: block; opacity: .85; font-weight: 600; }
+.g-next b { font-size: 1.25rem; font-weight: 800; }
+.g-level { max-width: 54rem; margin-bottom: 2rem; }
+.g-level h2 { display: flex; align-items: center; gap: .75rem; margin-bottom: .85rem; font-size: 1.3rem; }
+.g-level h2 .limit { transform: scale(.85); transform-origin: left center; margin-right: -.4rem; }
+.g-level h2 small { margin-left: auto; color: var(--muted); font-size: .95rem; font-weight: 700; }
+.g-level .rules { max-width: 54rem; grid-template-columns: 1fr; gap: .5rem; }
+.r-n { width: 2rem; flex: none; color: var(--muted); font-weight: 800; font-variant-numeric: tabular-nums; }
+.rule.is-next { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+.rule.is-next .r-st { color: var(--green); }
+.r-ok { display: inline-block; width: 1em; height: 1em; margin-right: .3em; vertical-align: -.15em; background: currentColor;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / contain no-repeat;
+          mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10" fill="none" stroke="black" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / contain no-repeat; }
+
+/* ---------- Сол жақ панель: белгішелер және жию ---------- */
+.lanes a[data-nav="today"] i { -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); }
+.lanes a[data-nav="words"] i { -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M8 4h11v14H8zM5 7v13h11" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M8 4h11v14H8zM5 7v13h11" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); }
+.lanes a[data-nav="grammar"] i { -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); }
+.lanes a[data-nav="verbs"] i { -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'); }
+body { transition: grid-template-columns .25s ease; }
+.fold { position: relative; z-index: 1; align-self: flex-end; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: -1.25rem 0 -1rem; padding: 0; border: 0; border-radius: 8px; background: rgb(255 255 255 / .08); color: #E9EAE4; cursor: pointer; }
+.fold:hover { background: rgb(255 255 255 / .16); }
+.fold i { width: 18px; height: 18px; background: currentColor; transition: transform .25s;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / contain no-repeat; mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>') center / contain no-repeat; }
+html.road-min { --road-w: 5.25rem; }
+html.road-min .road { padding: 1.5rem .6rem 1.25rem 1.9rem; gap: 1.5rem; }
+html.road-min .road { background: linear-gradient(var(--yellow), var(--yellow)) .7rem 0 / 3px 100% no-repeat, var(--asphalt); }
+html.road-min .road::before { left: calc(.7rem + 9px); }
+html.road-min .brand-name, html.road-min .lanes a span, html.road-min .back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html.road-min .shield { width: 40px; height: 43px; }
+html.road-min .fold { align-self: center; margin: -.75rem 0 -.5rem; }
+html.road-min .fold i { transform: rotate(180deg); }
+html.road-min .lanes a { justify-content: center; padding: .7rem 0; }
+html.road-min .lanes a:hover { transform: none; }
+html.road-min .lanes a[aria-current="page"]::before { left: -1.15rem; width: 10px; height: 10px; margin-top: -5px; }
+html.road-min .back { align-self: center; }
+html.road-min .back::before { margin: 0; width: 1.1em; height: 1.1em; }
+@media (max-width: 900px) { .fold { display: none; } html.road-min { --road-w: 16.5rem; } html.road-min .lanes a span { position: static; width: auto; height: auto; clip: auto; } html.road-min .lanes a { padding: .5rem .2rem; } }
+@media (prefers-reduced-motion: reduce) { body { transition: none; } }
