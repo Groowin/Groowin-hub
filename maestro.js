@@ -139,7 +139,8 @@
   const WX_KEY = 'groowin-weather';
   const WMO = (c) => c === 0 ? 'ашық ☀️' : c <= 2 ? 'аздап бұлтты 🌤' : c === 3 ? 'бұлтты ☁️' : c <= 48 ? 'тұман 🌫' : c <= 57 ? 'сіркіреме 🌦' : c <= 67 ? 'жаңбыр 🌧' : c <= 77 ? 'қар ❄️' : c <= 82 ? 'нөсер жаңбыр 🌧' : c <= 86 ? 'қар жауады 🌨' : 'найзағай ⛈';
   const wx = {
-    read: () => store.get(WX_KEY, {}),
+    // Әдепкі қала: Орал (профильден не Маэстроға айтып ауыстыруға болады)
+    read: () => { const w = store.get(WX_KEY, {}); return w.lat ? w : { city: 'Орал', lat: 51.2333, lon: 51.3667, country: 'Қазақстан', ...w }; },
     async geo(city) {
       const u = 'https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: city, count: '1', language: 'ru', format: 'json' });
       const r = await fetch(u, { signal: AbortSignal.timeout(5000) }).then((x) => x.json());
@@ -556,17 +557,26 @@
     gone: ['⚠ Оқиға күнтізбеден жойылған', ''],
   };
   const hm = (ms) => { const d = new Date(Number(ms)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  function mailCard(a, i, m) {
+    const what = `✉️ ${esc(a.subject || 'Хат')}<small>${esc(a.to || 'алушы көрсетілмеген')}</small>`;
+    return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail"><button type="button" class="m-g-go" data-mail="${m.at}:${i}">Gmail-да ашу</button><button type="button" class="m-g-open" data-gcopy="${m.at}:${i}">Көшіру</button></span></div>`;
+  }
   function remindCard(a) {
     const what = `⏰ ${esc(a.title || a.text || 'Ескерткіш')}<small>${esc(String(a.at || '').replace('T', ' ').slice(0, 16))}</small>`;
     let tail;
-    if (a.state === 'done') tail = `<span class="m-g-ok">✓ Хабарландыру қойылды</span>${a.notif === false ? '<button type="button" class="m-g-go" data-notif>Хабарландыруға рұқсат беру</button>' : ''}<button type="button" class="m-g-open" data-alarm-off="${esc(a.aid)}">Болдырмау</button>`;
+    const app = window.GroowinApp && window.GroowinApp.addEvent;
+    const calTail = a.cal === 'done' ? `<span class="m-g-ok">✓ Күнтізбеге де қосылды${a.calWhere ? ' · ' + esc(a.calWhere) : ''}</span>`
+      : a.cal === 'busy' ? '<span class="m-g-ok">Күнтізбеге жазып жатыр…</span>'
+      : app ? `<button type="button" class="m-g-go" data-remcal="${esc(a.key || '')}">📅 Күнтізбеге де қосу</button>${a.cal === 'err' ? `<span class="m-g-err">${esc(a.calWhere || 'Қосылмады')}</span>` : ''}` : '';
+    if (a.state === 'done') tail = `<span class="m-g-ok">✓ Хабарландыру қойылды</span>${a.notif === false ? '<button type="button" class="m-g-go" data-notif>Хабарландыруға рұқсат беру</button>' : ''}<button type="button" class="m-g-open" data-alarm-off="${esc(a.aid)}">Болдырмау</button>${calTail}`;
     else if (a.state === 'off') tail = '<span class="m-g-ok">Болдырылмады</span>';
     else if (a.state === 'plan') tail = '<span class="m-g-ok">Жоспарға қосылды (хабарландыру тек Groowin қосымшасында)</span>';
     else tail = `<span class="m-g-err">${esc(a.err || 'Қате')}</span>`;
     return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail">${tail}</span></div>`;
   }
   function gCard(a, i, m) {
-    if (a && a.do === 'remind') return remindCard(a);
+    if (a && a.do === 'remind') { a.key = m.at + ':' + i; return remindCard(a); }
+    if (a && a.do === 'email_draft') return mailCard(a, i, m);
     if (!a || (a.do !== 'calendar_add' && a.do !== 'drive_save')) return '';
     const cal = a.do === 'calendar_add';
     const what = cal ? `📅 ${esc(a.title || 'Оқиға')}<small>${esc([a.date && plan.fmtDue ? a.date : '', a.time || ''].filter(Boolean).join(' · '))}</small>` : `📄 ${esc(a.title || 'Құжат')}<small>${window.groowinGoogle && window.groowinGoogle.has('drive') ? 'Google Docs' : 'Құжат (Word, Google Docs ашады)'}</small>`;
@@ -605,6 +615,9 @@
     saveChat(); renderChat();
   }
   // Android күнтізбесінен жауап: window.__cal(id, ok, мәтін)
+  // Android рұқсат терезесінің нәтижесі
+  const permDenied = {};
+  window.__perm = (kind, ok) => { permDenied[kind] = !ok; renderConn(); };
   window.__calSync = (id, st) => {
     const [at, i] = String(id).split(':');
     const m = chat.find((x) => String(x.at) === at);
@@ -617,6 +630,7 @@
     const m = chat.find((x) => String(x.at) === at);
     const a = m && m.actions && m.actions[Number(i)];
     if (!a) return;
+    if (a.do === 'remind') { a.cal = ok ? 'done' : 'err'; a.calWhere = text; if (eid > 0) { a.eid = eid; a.start = start; } saveChat(); renderChat(); return; }
     if (ok) { a.state = 'done'; a.where = text; if (eid > 0) { a.eid = eid; a.start = start; } if (alarm > 0) a.alarm = alarm; a.sync = 'wait'; } else { a.state = 'err'; a.err = text; }
     saveChat(); renderChat();
   };
@@ -732,6 +746,7 @@
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#fff" stroke="#4285F4" stroke-width="1.8"/><path d="M3 10h18" stroke="#4285F4" stroke-width="1.8"/><path d="M8 3v4M16 3v4" stroke="#4285F4" stroke-width="1.8" stroke-linecap="round"/><text x="12" y="18.5" text-anchor="middle" font-size="7" font-weight="700" fill="#EA4335" font-family="Arial">31</text></svg>',
     drive: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7l6.5 11-3.5 6h-13L2 14z" fill="none"/><path d="M8.5 3h7L22 14h-7z" fill="#FBBC05"/><path d="M8.5 3L2 14l3.5 6 6.5-11z" fill="#34A853"/><path d="M5.5 20h13l3.5-6H9z" fill="#4285F4"/></svg>',
     board: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 21l4-4 4 4M7 9h6M7 12h9" stroke="#C98A1B" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+    gmail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="#fff" stroke="#D0583A" stroke-width="1.8"/><path d="M3.8 6.5 12 13l8.2-6.5" fill="none" stroke="#EA4335" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" fill="#F7D9CF" stroke="#D0583A" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 20a2 2 0 0 0 4 0" fill="none" stroke="#D0583A" stroke-width="1.8" stroke-linecap="round"/></svg>',
     weather: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 20z" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     soon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E2D6F3" stroke="#7A5BC7" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="#7A5BC7" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -747,15 +762,20 @@
     const app = !!(window.GroowinApp && window.GroowinApp.addEvent);
     const acc = window.groowinAccount && window.groowinAccount.user && window.groowinAccount.user();
     const al = alarms.can() ? alarms.list() : null;
+    const calOk = app && window.GroowinApp.calPerm ? window.GroowinApp.calPerm() : app;
     const wxs = wx.read();
     const row = (ic, title, sub, tail) => `<li class="conn-row"><span class="conn-ic">${CONN_ICON[ic]}</span><span class="conn-txt"><b>${title}</b><small>${sub}</small></span>${tail}</li>`;
     box.innerHTML = [
       row('unem', 'Үнем', n ? `Шығындар қорытындысы · ${n} жазба` : 'Бұл құрылғыда әзірге жазба жоқ', sw('unem')),
       row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
       row('board', 'Groowin платформасы', acc ? 'Кітапхана (оқулықтар, беттерімен), ҚМЖ, жоспарлағыш, материалдар' : 'Жоғарыда аккаунтқа кірсең, Маэстро кітапхана мен ҚМЖ-ларыңды көреді', acc ? on : '<span class="conn-off">кіру керек</span>'),
-      row('cal', 'Күнтізбе', app ? 'Оқиға телефон күнтізбесіне бірден жазылады (Google-мен синхрон)' : 'Оқиға Google Calendar-да дайын тұрып ашылады', app && window.GroowinApp.calDebug ? '<button type="button" class="conn-btn" data-caldiag>Тексеру</button>' : on) + '<li id="cal-diag" class="conn-diag" hidden></li>',
-      row('bell', 'Ескерткіштер', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
+      row('cal', 'Күнтізбе', !app ? 'Оқиға Google Calendar-да дайын тұрып ашылады'
+        : calOk ? 'Маэстро телефон күнтізбесін көреді және оған жазады (Google-мен синхрон) · <button type="button" class="conn-link" data-caldiag>Тексеру</button>'
+        : permDenied.calendar ? 'Рұқсат берілмеді. Баптаудан «Күнтізбе» рұқсатын қос' : 'Қоссаң, телефон бір рет рұқсат сұрайды',
+        !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>') + '<li id="cal-diag" class="conn-diag" hidden></li>',
+      row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
+      row('gmail', 'Gmail', 'Маэстро хатты дайындайды, сен Gmail-да тексеріп жібересің', on),
       row('drive', 'Құжаттар (Docs, Word)', 'ҚМЖ, тест: файл етіп сақтау не бөлісу', on),
     ].join('');
   }
@@ -792,6 +812,8 @@
       return;
     }
     if (e.target.closest('[data-caldiag]')) { calDiag(); return; }
+    if (e.target.closest('[data-calperm]')) { window.GroowinApp.askCalendar(); return; }
+    if (e.target.closest('[data-appset]')) { window.GroowinApp.appSettings(); return; }
     const g = e.target.closest('[data-conn-g]');
     if (g) {
       const G = window.groowinGoogle;
@@ -951,9 +973,11 @@
 
   // Жіберілетін тарих: соңғы 16 хабарлама, ұзын жауаптар қысқартылады (модельге контекст көп қалады)
   function actNote(m) {
-    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind'));
+    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft'));
     if (!acts.length) return '';
     return '\n[ЖҮЙЕ ЖАЗБАСЫ, қолданушы көрмейді: ' + acts.map((a) => {
+      if (a.do === 'email_draft') return `хат жобасы «${a.subject || ''}» — Gmail-да ашатын батырма көрсетілді`;
+      if (a.do === 'remind' && a.cal === 'done') return `ескерткіш «${a.title || a.text}» ${a.at} — ХАБАРЛАНДЫРУ ҚОЙЫЛДЫ және КҮНТІЗБЕГЕ ДЕ ҚОСЫЛДЫ`;
       if (a.do === 'remind') return `ескерткіш «${a.title || a.text}» ${a.at} — ` + (a.state === 'done' ? 'ХАБАРЛАНДЫРУ ҚОЙЫЛДЫ' + (a.notif === false ? ' (бірақ хабарландыруға рұқсат жоқ)' : '') : a.state === 'off' ? 'болдырылмады' : a.state === 'plan' ? 'жоспарға қосылды' : 'ҚАТЕ: ' + (a.err || ''));
       const what = a.do === 'calendar_add' ? `оқиға «${a.title}» ${a.date || ''} ${a.time || ''}` : `құжат «${a.title}»`;
       const st = a.state === 'done' ? (a.do === 'calendar_add' ? 'КҮНТІЗБЕГЕ ҚОСЫЛДЫ' + (a.where ? ' (' + a.where + ')' : '') + (a.alarm ? `, Groowin ${hm(a.alarm)}-де ескертеді` : '') + (a.sync && SYNC_TXT[a.sync] ? '; синхрон: ' + SYNC_TXT[a.sync][0] : '') : 'САҚТАЛДЫ')
@@ -1026,7 +1050,10 @@
       thinkNote = '';
       const next = Array.isArray(d.next) ? d.next : [];
       if (d.cut) next.unshift('Жалғастыр');
-      msg = { role: 'assistant', content: d.reply, actions: (d.actions || []).filter((a) => !(a && a.do === 'tool')), next, steps, at: Date.now() };
+      let acts = (d.actions || []).filter((a) => !(a && a.do === 'tool'));
+      // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
+      if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
+      msg = { role: 'assistant', content: d.reply, actions: acts, next, steps, at: Date.now() };
       msg.notes = applyActions(msg.actions);
     } catch (e) {
       const aborted = e && e.name === 'AbortError';
@@ -1089,12 +1116,34 @@
         if (window.GroowinApp && window.GroowinApp.openExternal) window.GroowinApp.openExternal(u); else window.open(u, '_blank', 'noopener');
       } else if (gx.dataset.gdoc) G.docFile({ title: a.title, text: a.text || m.content });
       else {
-        const t = (a.title ? a.title + '\n\n' : '') + (a.text || m.content);
+        const t = a.do === 'email_draft' ? (a.subject ? a.subject + '\n\n' : '') + (a.body || '') : (a.title ? a.title + '\n\n' : '') + (a.text || m.content);
         (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { gx.textContent = 'Көшірілді ✓'; }).catch(() => { gx.textContent = 'Көшіру мүмкін болмады'; });
       }
       return;
     }
     if (e.target.closest('[data-syncset]')) { window.GroowinApp.openSyncSettings(); return; }
+    const rc = e.target.closest('[data-remcal]');
+    if (rc) {
+      const [at, i] = rc.dataset.remcal.split(':');
+      const m = chat.find((x) => String(x.at) === at);
+      const a = m && m.actions && m.actions[Number(i)];
+      if (!a) return;
+      const t = String(a.at).replace('T', ' ');
+      a.cal = 'busy'; renderChat();
+      // Хабарландыру бұрыннан бар: күнтізбе екінші рет ескертпейді (remind: -1)
+      window.GroowinApp.addEvent(JSON.stringify({ id: at + ':' + i, title: a.title || a.text, date: t.slice(0, 10), time: t.slice(11, 16), minutes: 30, remind: -1, note: a.text || '' }));
+      return;
+    }
+    const ml = e.target.closest('[data-mail]');
+    if (ml) {
+      const [at, i] = ml.dataset.mail.split(':');
+      const m = chat.find((x) => String(x.at) === at);
+      const a = m && m.actions && m.actions[Number(i)];
+      if (!a) return;
+      if (window.GroowinApp && window.GroowinApp.email) window.GroowinApp.email(JSON.stringify({ to: a.to || '', subject: a.subject || '', body: a.body || '' }));
+      else location.href = 'mailto:' + encodeURIComponent(a.to || '') + '?' + new URLSearchParams({ subject: a.subject || '', body: a.body || '' }).toString().replace(/\+/g, '%20');
+      return;
+    }
     if (e.target.closest('[data-notif]')) { window.GroowinApp.askNotify(); return; }
     const ao = e.target.closest('[data-alarm-off]');
     if (ao) {

@@ -32,7 +32,17 @@ object CalendarAdd {
         else { pending = json; a.requestPermissions(need, REQ) }
     }
 
+    /** Профильдегі «Қосу»: тек рұқсат сұрау (оқиғасыз) */
+    fun askOnly(a: Activity, web: WebView) {
+        if (has(a)) { perm(web, true); return }
+        pending = null
+        a.requestPermissions(arrayOf("android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"), REQ)
+    }
+    fun has(a: Context) = granted(a) && a.checkSelfPermission("android.permission.WRITE_CALENDAR") == PackageManager.PERMISSION_GRANTED
+    private fun perm(web: WebView, ok: Boolean) { web.post { web.evaluateJavascript("window.__perm && window.__perm('calendar', $ok)", null) } }
+
     fun onPermission(a: Activity, web: WebView, granted: Boolean) {
+        perm(web, granted)
         val json = pending ?: return
         pending = null
         if (granted) insert(a, web, json)

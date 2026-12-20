@@ -93,6 +93,25 @@ class MainActivity : Activity() {
         @JavascriptInterface fun openEvent(eid: Long, start: Long) { runOnUiThread { CalendarAdd.open(this@MainActivity, eid, start) } }
         /** Маэстро телефон күнтізбесін оқиды (рұқсат бұрын берілсе ғана) */
         @JavascriptInterface fun calEvents(fromDays: Int, toDays: Int): String = CalendarAdd.events(this@MainActivity, fromDays, toDays)
+        @JavascriptInterface fun askCalendar() { runOnUiThread { CalendarAdd.askOnly(this@MainActivity, web) } }
+        @JavascriptInterface fun appSettings() { runOnUiThread { try { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Exception) {} } }
+        @JavascriptInterface fun calPerm(): Boolean = CalendarAdd.has(this@MainActivity)
+        /** Gmail: хат жобасын ашу (Gmail болмаса — кез келген пошта қосымшасы) */
+        @JavascriptInterface fun email(json: String) {
+            runOnUiThread {
+                try {
+                    val o = org.json.JSONObject(json)
+                    val to = o.optString("to").split(Regex("[,; ]+")).filter { it.contains("@") }.toTypedArray()
+                    val i = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+                        .putExtra(Intent.EXTRA_EMAIL, to)
+                        .putExtra(Intent.EXTRA_SUBJECT, o.optString("subject").take(300))
+                        .putExtra(Intent.EXTRA_TEXT, o.optString("body").take(20000))
+                    val gm = Intent(i).setPackage("com.google.android.gm")
+                    if (gm.resolveActivity(packageManager) != null) startActivity(gm)
+                    else startActivity(Intent.createChooser(i, "Хат жіберу"))
+                } catch (_: Exception) {}
+            }
+        }
         @JavascriptInterface fun calDebug(): String = try { CalendarAdd.debug(this@MainActivity) } catch (e: Exception) { "{\"error\":${org.json.JSONObject.quote(e.message ?: "?")}}" }
         /** Телефонның синхрон баптауын ашу (Google аккаунты → синхрон) */
         @JavascriptInterface fun openSyncSettings() { runOnUiThread { try { startActivity(Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)) } catch (_: Exception) {} } }
@@ -174,7 +193,9 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        if (code == CalendarAdd.REQ) CalendarAdd.onPermission(this, web, results.isNotEmpty() && results.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED })
+        val ok = results.isNotEmpty() && results.all { it == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (code == CalendarAdd.REQ) CalendarAdd.onPermission(this, web, ok)
+        if (code == 7 && ::web.isInitialized) web.evaluateJavascript("window.__perm && window.__perm('notif', $ok)", null)
     }
 
     override fun onCreate(state: Bundle?) {
