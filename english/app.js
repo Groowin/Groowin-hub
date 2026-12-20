@@ -606,6 +606,68 @@
     }
     if (/^[1-4]$/.test(e.key)) { const b = document.querySelectorAll('.opts .opt')[Number(e.key) - 1]; if (b && !b.disabled) b.click(); }
   });
+  /* ---------- Маэстро батырмасы: әр бетте, сол беттің сөзі не сабағы бойынша дайын сұрақтар ---------- */
+  const mBox = document.createElement('div');
+  mBox.className = 'mae';
+  mBox.innerHTML = `
+    <div class="mae-pop" id="mae-pop" role="dialog" aria-labelledby="mae-h" hidden>
+      <header><h2 id="mae-h">Маэстродан сұра</h2><p>Groowin-нің ЖИ-көмекшісі. Сенің прогресіңді көреді, қазақша түсіндіреді, ағылшынша сөйлесіп жаттықтырады.</p></header>
+      <div class="mae-list" id="mae-list"></div>
+      <form class="mae-form" id="mae-form"><label class="sr" for="mae-q">Өз сұрағың</label><input id="mae-q" name="q" autocomplete="off" placeholder="Өз сұрағыңды жаз…"><button class="btn primary">Сұрау</button></form>
+    </div>
+    <button type="button" class="mae-fab" id="mae-fab" aria-expanded="false" aria-controls="mae-pop">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L15 9"/><path class="spark" d="M17.5 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/><path class="spark s2" d="M9 4l.5 1.2 1.2.5-1.2.5L9 7.4l-.5-1.2-1.2-.5 1.2-.5z"/></svg>
+      <span>Маэстродан сұра</span>
+    </button>`;
+  document.body.appendChild(mBox);
+  function maeSuggest() {
+    const [, a = '', b = ''] = (location.hash || '#/').split('/');
+    let w = null;
+    if (sess && sess.kind === 'learn' && sess.phase === 'intro') w = sess.list[sess.i];
+    else if (sess && sess.qs && sess.qs[sess.qi] && sess.qs[sess.qi].answered) w = sess.qs[sess.qi].w;
+    else if (sess && sess.kind === 'review' && sess.shown) w = sess.list[sess.i];
+    if (w) return [
+      [`«${w.en}» сөзін қалай оңай есте сақтаймын? Қазақша ұқсастық, сурет не әзіл ойлап тап.`, `«${w.en}» сөзін қалай есте сақтаймын?`],
+      [`«${w.en}» (${w.kk}) сөзімен күнделікті өмірден 3 американдық сөйлем құрастыр, қазақша аудармасымен.`, `«${w.en}» сөзімен 3 мысал`],
+      [`«${w.en}» сөзін қалай дұрыс айтады? Қазақ тіліндегі дыбыстармен салыстырып түсіндір.`, 'Айтылуын түсіндір'],
+    ];
+    const g = a === 'lesson' && GRAMMAR.find((x) => x.id === b);
+    if (g) return [
+      [`Ағылшын грамматикасы: «${g.title}» (${g.en}). Қарапайым қазақша түсіндір, күнделікті өмірден 3 мысал бер.`, 'Бұл ережені басқаша түсіндір'],
+      [`«${g.en}» ережесі бойынша маған 5 сұрақ қой, бір-бірлеп, жауабымды тексеріп отыр.`, 'Осы ереже бойынша мені тексер'],
+      [`«${g.en}» ережесінде қазақ тілді адамдар жиі жіберетін қателер қандай?`, 'Жиі кездесетін қателер'],
+    ];
+    const t = (a === 'topic' || a === 'learn' || a === 'quiz') && TOPICS.find((x) => x.id === b);
+    if (t) return [
+      [`«${t.en}» тақырыбы бойынша ағылшынша қысқа диалог құр (американша), сосын менімен рөл ойнап сөйлес.`, `«${t.en}» бойынша диалог`],
+      [`«${t.en}» тақырыбының сөздерін есте сақтаудың тәсілін айт.`, 'Бұл сөздерді қалай жаттаймын?'],
+    ];
+    if (a === 'verbs') return [
+      ['Бұрыс етістіктерді оңай жаттаудың тәсілі қандай? Топтарға бөліп көрсет.', 'Бұрыс етістіктерді қалай жаттаймын?'],
+      ['Маған 5 бұрыс етістік бойынша сұрақ қой, бір-бірлеп.', 'Мені 5 етістікпен тексер'],
+    ];
+    return [
+      ['Ағылшыннан бүгін не істейін? Менің прогресіме қарап, нақты айт.', 'Бүгін не істейін?'],
+      ['Ағылшынша жаттығу: менің үйренген сөздерімнен сұрақ қой, бір-бірлеп, жауабымды тексеріп отыр.', 'Менің сөздерім бойынша жаттықтыр'],
+      ['Менімен ағылшынша 5 минут сөйлесейік: қарапайым сұрақ қой, қатем болса жұмсақ түзет.', 'Ағылшынша сөйлесейік'],
+    ];
+  }
+  function maeToggle(open) {
+    const pop = document.getElementById('mae-pop'), fab = document.getElementById('mae-fab');
+    if (open == null) open = pop.hidden;
+    if (open) document.getElementById('mae-list').innerHTML = maeSuggest().map(([q, t]) => `<a class="mae-s" href="${askMaestro(q)}">${esc(t)}</a>`).join('');
+    pop.hidden = !open; fab.setAttribute('aria-expanded', String(open));
+  }
+  document.getElementById('mae-fab').addEventListener('click', () => maeToggle());
+  document.getElementById('mae-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = e.target.q.value.trim();
+    if (q) location.href = askMaestro('Ағылшын бойынша: ' + q);
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.mae')) { const pop = document.getElementById('mae-pop'); if (!pop.hidden) maeToggle(false); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') maeToggle(false); });
+
+  window.addEventListener('hashchange', () => maeToggle(false));
   window.addEventListener('hashchange', route);
   window.addEventListener('storage', (e) => { if (e.key === KEY) S = load(); });
   route();
