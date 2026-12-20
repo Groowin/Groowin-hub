@@ -93,6 +93,29 @@ class MainActivity : Activity() {
         @JavascriptInterface fun openEvent(eid: Long, start: Long) { runOnUiThread { CalendarAdd.open(this@MainActivity, eid, start) } }
         /** Маэстро телефон күнтізбесін оқиды (рұқсат бұрын берілсе ғана) */
         @JavascriptInterface fun calEvents(fromDays: Int, toDays: Int): String = CalendarAdd.events(this@MainActivity, fromDays, toDays)
+        @JavascriptInterface fun calDebug(): String = try { CalendarAdd.debug(this@MainActivity) } catch (e: Exception) { "{\"error\":${org.json.JSONObject.quote(e.message ?: "?")}}" }
+        /** Телефонның синхрон баптауын ашу (Google аккаунты → синхрон) */
+        @JavascriptInterface fun openSyncSettings() { runOnUiThread { try { startActivity(Intent(android.provider.Settings.ACTION_SYNC_SETTINGS)) } catch (_: Exception) {} } }
+
+        /** Маэстро ескерткіші: нақты уақытта хабарландыру */
+        @JavascriptInterface fun setAlarm(json: String): String = Alarms.set(this@MainActivity, json)
+        @JavascriptInterface fun cancelAlarm(id: String) { Alarms.cancel(this@MainActivity, id) }
+        @JavascriptInterface fun alarms(): String = Alarms.list(this@MainActivity)
+        /** Хабарландыруға рұқсат: сұрау, болмаса баптауды ашу */
+        @JavascriptInterface fun askNotify() {
+            runOnUiThread {
+                val sp = getSharedPreferences("groowin", MODE_PRIVATE)
+                // Бірінші рет — Android терезесі; одан кейін (бас тартқан болса) — баптау беті
+                if (android.os.Build.VERSION.SDK_INT >= 33 && !sp.getBoolean("notif_asked", false) &&
+                    checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    sp.edit().putBoolean("notif_asked", true).apply()
+                    requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 7)
+                }
+                else try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+                } catch (_: Exception) {}
+            }
+        }
 
         /** Маэстро жасаған құжатты .doc файл етіп бөлісу (Word, Google Docs, Telegram т.б.) */
         @JavascriptInterface fun shareDoc(name: String, html: String) {
@@ -186,6 +209,7 @@ class MainActivity : Activity() {
             ApkInstaller.cleanup(this)
             Updates.schedule(this)
             Reminders.schedule(this)
+            Alarms.scheduleAll(this)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)

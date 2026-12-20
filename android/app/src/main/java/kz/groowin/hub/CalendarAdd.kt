@@ -39,9 +39,80 @@ object CalendarAdd {
         else reply(web, JSONObject(json).optString("id"), false, "Күнтізбеге рұқсат берілмеді")
     }
 
-    private fun reply(web: WebView, id: String, ok: Boolean, text: String, eid: Long = -1, start: Long = 0) {
+    private fun reply(web: WebView, id: String, ok: Boolean, text: String, eid: Long = -1, start: Long = 0, alarm: Long = 0) {
         val q = JSONObject.quote(text)
-        web.post { web.evaluateJavascript("window.__cal && window.__cal(${JSONObject.quote(id)}, $ok, $q, $eid, $start)", null) }
+        web.post { web.evaluateJavascript("window.__cal && window.__cal(${JSONObject.quote(id)}, $ok, $q, $eid, $start, $alarm)", null) }
+    }
+
+    /** Google-ға жетті ме: _SYNC_ID пайда болса — серверде бар */
+    private fun syncState(a: Context, eid: Long): String {
+        var calId = -1L
+        var syncId: String? = null
+        var exists = false
+        a.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eid),
+            arrayOf(CalendarContract.Events.CALENDAR_ID, CalendarContract.Events._SYNC_ID, CalendarContract.Events.DELETED), null, null, null)?.use { c ->
+            if (c.moveToFirst()) { exists = c.getInt(2) == 0; calId = c.getLong(0); syncId = c.getString(1) }
+        }
+        if (!exists) return "gone"
+        if (!syncId.isNullOrEmpty()) return "synced"
+        val cal = calById(a, calId) ?: return "local"
+        if (cal.type != "com.google") return "local"
+        if (!ContentResolver.getMasterSyncAutomatically()) return "master_off"
+        val acc = Account(cal.account, cal.type)
+        if (!ContentResolver.getSyncAutomatically(acc, CalendarContract.AUTHORITY)) return "cal_sync_off"
+        return "pending"
+    }
+
+    private fun calById(a: Context, id: Long): Cal? {
+        a.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, id),
+            arrayOf(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.ACCOUNT_TYPE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) return Cal(id, c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2) ?: "")
+        }
+        return null
+    }
+
+    /** Диагностика: телефонда қандай күнтізбелер бар, Groowin қосқан оқиғалар қай күйде */
+    fun debug(a: Context): String {
+        val o = JSONObject()
+        o.put("read", a.checkSelfPermission("android.permission.READ_CALENDAR") == PackageManager.PERMISSION_GRANTED)
+        o.put("write", a.checkSelfPermission("android.permission.WRITE_CALENDAR") == PackageManager.PERMISSION_GRANTED)
+        o.put("masterSync", ContentResolver.getMasterSyncAutomatically())
+        if (!granted(a)) return o.toString()
+        val cals = JSONArray()
+        try {
+            a.contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(
+                CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.ACCOUNT_NAME,
+                CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.Calendars.VISIBLE, CalendarContract.Calendars.SYNC_EVENTS,
+                CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.IS_PRIMARY,
+            ), null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    val type = c.getString(3) ?: ""
+                    val acc = c.getString(2) ?: ""
+                    val x = JSONObject().put("id", c.getLong(0)).put("name", c.getString(1) ?: "").put("account", acc).put("type", type)
+                        .put("visible", c.getInt(4) == 1).put("syncEvents", c.getInt(5) == 1).put("access", c.getInt(6)).put("primary", c.getInt(7) == 1)
+                    if (type.isNotEmpty() && acc.isNotEmpty() && type != CalendarContract.ACCOUNT_TYPE_LOCAL)
+                        try { x.put("autoSync", ContentResolver.getSyncAutomatically(Account(acc, type), CalendarContract.AUTHORITY)) } catch (_: Exception) {}
+                    cals.put(x)
+                }
+            }
+        } catch (e: Exception) { o.put("error", e.message) }
+        o.put("calendars", cals)
+        o.put("chosen", calendar(a)?.id ?: -1)
+        val evs = JSONArray()
+        val f = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val ids = a.getSharedPreferences("groowin", Context.MODE_PRIVATE).getString("cal_ids", "") ?: ""
+        ids.split(",").filter { it.isNotBlank() }.takeLast(5).forEach { s ->
+            val eid = s.toLongOrNull() ?: return@forEach
+            val e = JSONObject().put("id", eid)
+            a.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eid),
+                arrayOf(CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART, CalendarContract.Events.CALENDAR_ID), null, null, null)?.use { c ->
+                if (c.moveToFirst()) e.put("title", c.getString(0) ?: "").put("start", f.format(c.getLong(1))).put("calendar", c.getLong(2))
+            }
+            e.put("state", try { syncState(a, eid) } catch (x: Exception) { "?" })
+            evs.put(e)
+        }
+        o.put("events", evs)
+        return o.toString()
     }
 
     private class Cal(val id: Long, val name: String, val account: String, val type: String)
@@ -152,16 +223,26 @@ object CalendarAdd {
             val there = a.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eid),
                 arrayOf(CalendarContract.Events._ID), null, null, null)?.use { it.count > 0 } ?: false
             if (!there) return reply(web, id, false, "Күнтізбеге жазылмады (телефон қабылдамады)")
-            val remind = o.optInt("remind", -1)
-            if (remind >= 0) {
-                val r = ContentValues()
-                r.put(CalendarContract.Reminders.EVENT_ID, eid)
-                r.put(CalendarContract.Reminders.MINUTES, remind.coerceAtMost(10080))
-                r.put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-                a.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, r)
+            val sp = a.getSharedPreferences("groowin", Context.MODE_PRIVATE)
+            sp.edit().putString("cal_ids", ((sp.getString("cal_ids", "") ?: "").split(",").filter { it.isNotBlank() }.takeLast(9) + eid.toString()).joinToString(",")).apply()
+            // Хабарландыруды Groowin өзі шығарады (күнтізбе қосымшасына тәуелсіз, екі рет келмейді)
+            var alarm = 0L
+            val remind = o.optInt("remind", 15)
+            if (remind >= 0 && v.getAsInteger(CalendarContract.Events.ALL_DAY) != 1) {
+                val at = start - remind.coerceAtMost(10080) * 60_000L
+                if (at > System.currentTimeMillis()) {
+                    val r = JSONObject(Alarms.set(a, JSONObject().put("id", "cal$eid").put("title", o.optString("title"))
+                        .put("text", (if (remind > 0) "$remind минуттан кейін басталады · " else "Қазір басталады · ") + SimpleDateFormat("HH:mm", Locale.US).format(start)).put("at", at).toString()))
+                    if (r.optBoolean("ok")) alarm = at
+                }
             }
             syncNow(cal)
-            reply(web, id, true, cal.name, eid, start)
+            reply(web, id, true, cal.name, eid, start, alarm)
+            // 25 секундтан соң Google-ға жетті ме, тексереміз
+            web.postDelayed({
+                val st = try { syncState(a, eid) } catch (e: Exception) { "?" }
+                web.evaluateJavascript("window.__calSync && window.__calSync(${JSONObject.quote(id)}, ${JSONObject.quote(st)})", null)
+            }, 25_000)
         } catch (e: Exception) {
             reply(web, id, false, "Күнтізбе қатесі: " + (e.message ?: "белгісіз"))
         }

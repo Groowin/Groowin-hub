@@ -1122,6 +1122,12 @@ time.late { color: var(--accent-coral) !important; font-weight: 600; }
 .conn-sw[aria-checked="true"] i { transform: translateX(18px); }
 .m-conn-btn svg[stroke] { color: var(--accent-lilac); }
 .conn-off { font-size: .75rem; color: var(--graphite); }
+.conn-btn { font: inherit; font-size: .78rem; padding: .35rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; }
+.conn-link { font: inherit; font-size: inherit; padding: 0; border: 0; background: none; color: #2F6BD8; text-decoration: underline; cursor: pointer; }
+.conn-diag { list-style: none; padding: .6rem .8rem; border: 1px dashed var(--line); border-radius: 14px; font-size: .8rem; line-height: 1.45; }
+.conn-diag[hidden] { display: none; }
+.conn-diag p { margin: .15rem 0; }
+.conn-diag small { color: var(--graphite); }
 .m-steps { margin: 0 0 .5rem; font-size: .8125rem; color: var(--graphite); }
 .m-steps summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); }
 .m-steps summary::before { content: '⚙'; }

@@ -79,7 +79,7 @@
   /* Қосылымдар: бір доменде (groowin.github.io) тұрған басқа жобалардың деректері.
      Тек қолданушы өзі қосқанда оқылады, ЖИ-ге жеке жазбалар емес, тек қорытынды жіберіледі. */
   const conn = {
-    read: () => ({ unem: true, wiki: true, ...store.get('groowin-conn', {}) }),
+    read: () => ({ unem: true, wiki: true, weather: true, ...store.get('groowin-conn', {}) }),
     on: (k) => !!conn.read()[k],
     toggle(k) { const c = conn.read(); c[k] = !c[k]; store.set('groowin-conn', c); },
   };
@@ -135,6 +135,60 @@
       return await Promise.race([run, new Promise((res) => setTimeout(() => res(''), 3000))]);
     } catch (e) { return ''; }
   }
+  /* ---------- Ауа райы (Open-Meteo, кілтсіз) ---------- */
+  const WX_KEY = 'groowin-weather';
+  const WMO = (c) => c === 0 ? 'ашық ☀️' : c <= 2 ? 'аздап бұлтты 🌤' : c === 3 ? 'бұлтты ☁️' : c <= 48 ? 'тұман 🌫' : c <= 57 ? 'сіркіреме 🌦' : c <= 67 ? 'жаңбыр 🌧' : c <= 77 ? 'қар ❄️' : c <= 82 ? 'нөсер жаңбыр 🌧' : c <= 86 ? 'қар жауады 🌨' : 'найзағай ⛈';
+  const wx = {
+    read: () => store.get(WX_KEY, {}),
+    async geo(city) {
+      const u = 'https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name: city, count: '1', language: 'ru', format: 'json' });
+      const r = await fetch(u, { signal: AbortSignal.timeout(5000) }).then((x) => x.json());
+      const g = r && r.results && r.results[0];
+      if (!g) throw new Error('Қала табылмады: ' + city);
+      return { city: g.name, lat: g.latitude, lon: g.longitude, country: g.country || '' };
+    },
+    async setCity(city) {
+      const g = await wx.geo(cut(city, 60));
+      store.set(WX_KEY, { ...g });
+      await wx.load(true);
+      renderConn();
+      return g;
+    },
+    async fetch(g, days) {
+      const u = 'https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+        latitude: g.lat, longitude: g.lon, timezone: 'auto', forecast_days: String(days),
+        current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
+      });
+      return fetch(u, { signal: AbortSignal.timeout(6000) }).then((x) => x.json());
+    },
+    // 1 сағаттық кэш
+    async load(force) {
+      const w = wx.read();
+      if (!w.lat) return null;
+      if (!force && w.data && Date.now() - w.at < 3600e3) return w;
+      const data = await wx.fetch(w, 3);
+      if (!data || !data.daily) return w.data ? w : null;
+      const n = { ...w, data, at: Date.now() };
+      store.set(WX_KEY, n);
+      return n;
+    },
+    text(w, days = 3) {
+      if (!w || !w.data || !w.data.daily) return '';
+      const c = w.data.current || {}, d = w.data.daily;
+      const L = [`${w.city}: қазір ${Math.round(c.temperature_2m)}°C (сезілуі ${Math.round(c.apparent_temperature)}°C), ${WMO(c.weather_code)}, жел ${Math.round(c.wind_speed_10m)} км/сағ.`];
+      (d.time || []).slice(0, days).forEach((t, i) => L.push(`${t}: ${Math.round(d.temperature_2m_min[i])}…${Math.round(d.temperature_2m_max[i])}°C, ${WMO(d.weather_code[i])}, жауын ықтималдығы ${d.precipitation_probability_max[i] ?? '?'}%`));
+      return L.join('\n');
+    },
+  };
+
+  /* ---------- Ескерткіштер (Android: нақты уақытта хабарландыру) ---------- */
+  const alarms = {
+    can: () => !!(window.GroowinApp && window.GroowinApp.setAlarm),
+    list() { try { return JSON.parse(window.GroowinApp.alarms()); } catch (e) { return null; } },
+    set(a) { try { return JSON.parse(window.GroowinApp.setAlarm(JSON.stringify(a))); } catch (e) { return { ok: false, error: e.message }; } },
+  };
+
   let wikiCtx = '';
 
   /* ---------- Агент құралдары: Маэстро өзі шақырады, нәтижесін оқып, жауапты жалғастырады ---------- */
@@ -198,6 +252,18 @@
     if (!(window.GroowinApp && window.GroowinApp.calEvents)) return null;
     try { return JSON.parse(window.GroowinApp.calEvents(from, to)); } catch (e) { return null; }
   }
+  TOOLS.calendar_check = async () => {
+    if (!(window.GroowinApp && window.GroowinApp.calDebug)) return { error: 'Тек Groowin қосымшасында' };
+    try { return JSON.parse(window.GroowinApp.calDebug()); } catch (e) { return { error: e.message }; }
+  };
+  TOOLS.weather = async (a) => {
+    let g = wx.read();
+    if (a && a.city) g = await wx.geo(cut(a.city, 60));
+    if (!g.lat) return { error: 'Қала белгісіз: қолданушыдан сұра' };
+    const days = Math.max(1, Math.min(7, parseInt(a && a.days, 10) || 3));
+    const data = await wx.fetch(g, days);
+    return { text: wx.text({ ...g, data }, days) };
+  };
   TOOLS.phone_calendar = async (a) => {
     const r = phoneCal(Math.max(-30, Math.min(0, parseInt(a.from, 10) || -1)), Math.max(1, Math.min(60, parseInt(a.to, 10) || 14)));
     if (!r) return { error: 'Тек Groowin қосымшасында (Android) жұмыс істейді' };
@@ -206,6 +272,8 @@
   };
   const TOOL_LABEL = {
     phone_calendar: () => '📅 Телефон күнтізбесін қарады',
+    calendar_check: () => '🩺 Күнтізбе баптауын тексерді',
+    weather: (a) => '🌤 Ауа райын қарады' + (a && a.city ? `: ${cut(a.city, 30)}` : ''),
     library_search: (a) => `📚 Кітапханадан іздеді: «${cut(a.query, 50)}»`,
     library_list: () => '📚 Кітапхана тізімін қарады',
     my_lessons: () => '🗂 Платформадағы ҚМЖ-ларды қарады',
@@ -302,6 +370,14 @@
     const acc = window.groowinAccount && window.groowinAccount.user && window.groowinAccount.user();
     lines.push(`\nGROOWIN АККАУНТ: ${acc ? 'кірген, платформа құралдары (library_search, library_list, my_lessons, my_planner, my_materials) жұмыс істейді' : 'кірмеген: платформа құралдары қате береді, керек болса профильден кіруді ұсын'}. Уикипедия: ${conn.on('wiki') ? 'қосулы (wiki құралы)' : 'өшірулі'}.`);
     lines.push('\nGOOGLE: calendar_add (күнтізбеге оқиға) және drive_save (құжат) әрекеттері әрқашан жұмыс істейді: қолданушыға батырма шығады, бір басумен Google Calendar-ға қосады не құжатты файл етіп сақтайды. Керек болса батыл қос.');
+    if (conn.on('weather')) {
+      const w = wx.read();
+      lines.push('\nАУА РАЙЫ: ' + (w.lat ? (wx.text(w) || 'әзірге жүктелмеді') : 'қала белгісіз. Ауа райы керек болса, қай қалада екенін сұра да {"do":"city","value":"<қала>"} әрекетімен сақта.'));
+    }
+    if (alarms.can()) {
+      const al = alarms.list();
+      if (al) lines.push(`\nЕСКЕРТКІШТЕР (Groowin хабарландыруы${al.notif ? '' : '; ⚠ ХАБАРЛАНДЫРУҒА РҰҚСАТ ЖОҚ: профильден «Рұқсат беру» басуын сұра'}): ` + (al.alarms.length ? al.alarms.map((x) => `${x.at} ${x.title}`).join('; ') : 'жоқ'));
+    } else lines.push('\nЕСКЕРТКІШТЕР: тек Groowin Android қосымшасында. Сайтта remind әрекеті жоспарға қадам болып қосылады.');
     const ph = phoneCal(-1, 14);
     if (ph && ph.perm) {
       lines.push('ТЕЛЕФОН КҮНТІЗБЕСІ (кешеден бастап 14 күн, Google Calendar-мен синхрон):' + (ph.events.length ? '' : ' оқиға жоқ'));
@@ -470,12 +546,32 @@
   }
 
   /* ---------- Google әрекеттері: карточка, қосу, орындау ---------- */
+  const SYNC_TXT = {
+    wait: ['Google-ға жіберіліп жатыр…', ''],
+    pending: ['Google-ға әлі жетпеді, интернет пен синхронды тексер', 'sync'],
+    synced: ['Google Calendar-ға жетті ✓', ''],
+    master_off: ['⚠ Телефонда авто-синхрон өшірулі: Google Calendar көрмейді', 'sync'],
+    cal_sync_off: ['⚠ Google аккаунтында «Күнтізбе» синхроны өшірулі', 'sync'],
+    local: ['Телефонның жергілікті күнтізбесінде (Google емес)', ''],
+    gone: ['⚠ Оқиға күнтізбеден жойылған', ''],
+  };
+  const hm = (ms) => { const d = new Date(Number(ms)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  function remindCard(a) {
+    const what = `⏰ ${esc(a.title || a.text || 'Ескерткіш')}<small>${esc(String(a.at || '').replace('T', ' ').slice(0, 16))}</small>`;
+    let tail;
+    if (a.state === 'done') tail = `<span class="m-g-ok">✓ Хабарландыру қойылды</span>${a.notif === false ? '<button type="button" class="m-g-go" data-notif>Хабарландыруға рұқсат беру</button>' : ''}<button type="button" class="m-g-open" data-alarm-off="${esc(a.aid)}">Болдырмау</button>`;
+    else if (a.state === 'off') tail = '<span class="m-g-ok">Болдырылмады</span>';
+    else if (a.state === 'plan') tail = '<span class="m-g-ok">Жоспарға қосылды (хабарландыру тек Groowin қосымшасында)</span>';
+    else tail = `<span class="m-g-err">${esc(a.err || 'Қате')}</span>`;
+    return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail">${tail}</span></div>`;
+  }
   function gCard(a, i, m) {
+    if (a && a.do === 'remind') return remindCard(a);
     if (!a || (a.do !== 'calendar_add' && a.do !== 'drive_save')) return '';
     const cal = a.do === 'calendar_add';
     const what = cal ? `📅 ${esc(a.title || 'Оқиға')}<small>${esc([a.date && plan.fmtDue ? a.date : '', a.time || ''].filter(Boolean).join(' · '))}</small>` : `📄 ${esc(a.title || 'Құжат')}<small>${window.groowinGoogle && window.groowinGoogle.has('drive') ? 'Google Docs' : 'Құжат (Word, Google Docs ашады)'}</small>`;
     let tail;
-    if (a.state === 'done') tail = `<span class="m-g-ok">✓ ${cal ? 'Күнтізбеге қосылды' + (a.where ? ' · ' + esc(a.where) : '') : 'Drive-қа сақталды'}</span>${a.link ? `<button type="button" class="m-g-open" data-glink="${esc(a.link)}">Ашу</button>` : a.eid && window.GroowinApp && window.GroowinApp.openEvent ? `<button type="button" class="m-g-open" data-gev="${a.eid}:${a.start || 0}">Ашу</button>` : ''}`;
+    if (a.state === 'done') tail = `<span class="m-g-ok">✓ ${cal ? 'Күнтізбеге қосылды' + (a.where ? ' · ' + esc(a.where) : '') : 'Drive-қа сақталды'}</span>${a.alarm ? `<span class="m-g-ok">⏰ ${hm(a.alarm)}-де Groowin хабарландыру жібереді</span>` : ''}${a.sync && SYNC_TXT[a.sync] ? `<span class="${/^(master|cal_sync|gone)/.test(a.sync) ? 'm-g-err' : 'm-g-ok'}">${SYNC_TXT[a.sync][0]}</span>${SYNC_TXT[a.sync][1] && window.GroowinApp && window.GroowinApp.openSyncSettings ? '<button type="button" class="m-g-go" data-syncset>Синхронды қосу</button>' : ''}` : ''}${a.link ? `<button type="button" class="m-g-open" data-glink="${esc(a.link)}">Ашу</button>` : a.eid && window.GroowinApp && window.GroowinApp.openEvent ? `<button type="button" class="m-g-open" data-gev="${a.eid}:${a.start || 0}">Ашу</button>` : ''}`;
     else if (a.state === 'busy') tail = '<span class="m-g-ok">Жіберіп жатыр…</span>';
     else if (a.state === 'err') tail = `<span class="m-g-err">${esc(a.err || 'Қате')}</span><button type="button" class="m-g-go" ${cal && window.GroowinApp && window.GroowinApp.addEvent ? 'data-gnative' : cal ? 'data-gtpl' : 'data-gdoc'}="${m.at}:${i}">Қайталау</button>`;
     else if (window.groowinGoogle && window.groowinGoogle.has(cal ? 'cal' : 'drive')) tail = `<button type="button" class="m-g-go" data-grun="${m.at}:${i}">${G_ICON} ${cal ? 'Күнтізбеге қосу' : 'Drive-қа сақтау'}</button>`;
@@ -509,12 +605,19 @@
     saveChat(); renderChat();
   }
   // Android күнтізбесінен жауап: window.__cal(id, ok, мәтін)
-  window.__cal = (id, ok, text, eid, start) => {
+  window.__calSync = (id, st) => {
     const [at, i] = String(id).split(':');
     const m = chat.find((x) => String(x.at) === at);
     const a = m && m.actions && m.actions[Number(i)];
     if (!a) return;
-    if (ok) { a.state = 'done'; a.where = text; if (eid > 0) { a.eid = eid; a.start = start; } } else { a.state = 'err'; a.err = text; }
+    a.sync = st; saveChat(); renderChat();
+  };
+  window.__cal = (id, ok, text, eid, start, alarm) => {
+    const [at, i] = String(id).split(':');
+    const m = chat.find((x) => String(x.at) === at);
+    const a = m && m.actions && m.actions[Number(i)];
+    if (!a) return;
+    if (ok) { a.state = 'done'; a.where = text; if (eid > 0) { a.eid = eid; a.start = start; } if (alarm > 0) a.alarm = alarm; a.sync = 'wait'; } else { a.state = 'err'; a.err = text; }
     saveChat(); renderChat();
   };
   function toastNote(text) { chat.push({ role: 'assistant', local: true, at: Date.now(), content: text }); saveChat(); renderChat(); }
@@ -629,6 +732,8 @@
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#fff" stroke="#4285F4" stroke-width="1.8"/><path d="M3 10h18" stroke="#4285F4" stroke-width="1.8"/><path d="M8 3v4M16 3v4" stroke="#4285F4" stroke-width="1.8" stroke-linecap="round"/><text x="12" y="18.5" text-anchor="middle" font-size="7" font-weight="700" fill="#EA4335" font-family="Arial">31</text></svg>',
     drive: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7l6.5 11-3.5 6h-13L2 14z" fill="none"/><path d="M8.5 3h7L22 14h-7z" fill="#FBBC05"/><path d="M8.5 3L2 14l3.5 6 6.5-11z" fill="#34A853"/><path d="M5.5 20h13l3.5-6H9z" fill="#4285F4"/></svg>',
     board: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 21l4-4 4 4M7 9h6M7 12h9" stroke="#C98A1B" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" fill="#F7D9CF" stroke="#D0583A" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 20a2 2 0 0 0 4 0" fill="none" stroke="#D0583A" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    weather: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 20z" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     soon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E2D6F3" stroke="#7A5BC7" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="#7A5BC7" stroke-width="1.8" stroke-linecap="round"/></svg>',
   };
   function renderConn() {
@@ -641,19 +746,52 @@
     const on = '<span class="conn-on">қосулы</span>';
     const app = !!(window.GroowinApp && window.GroowinApp.addEvent);
     const acc = window.groowinAccount && window.groowinAccount.user && window.groowinAccount.user();
+    const al = alarms.can() ? alarms.list() : null;
+    const wxs = wx.read();
     const row = (ic, title, sub, tail) => `<li class="conn-row"><span class="conn-ic">${CONN_ICON[ic]}</span><span class="conn-txt"><b>${title}</b><small>${sub}</small></span>${tail}</li>`;
     box.innerHTML = [
       row('unem', 'Үнем', n ? `Шығындар қорытындысы · ${n} жазба` : 'Бұл құрылғыда әзірге жазба жоқ', sw('unem')),
       row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
       row('board', 'Groowin платформасы', acc ? 'Кітапхана (оқулықтар, беттерімен), ҚМЖ, жоспарлағыш, материалдар' : 'Жоғарыда аккаунтқа кірсең, Маэстро кітапхана мен ҚМЖ-ларыңды көреді', acc ? on : '<span class="conn-off">кіру керек</span>'),
-      row('cal', 'Күнтізбе', app ? 'Оқиға телефон күнтізбесіне бірден жазылады (Google-мен синхрон)' : 'Оқиға Google Calendar-да дайын тұрып ашылады', on),
+      row('cal', 'Күнтізбе', app ? 'Оқиға телефон күнтізбесіне бірден жазылады (Google-мен синхрон)' : 'Оқиға Google Calendar-да дайын тұрып ашылады', app && window.GroowinApp.calDebug ? '<button type="button" class="conn-btn" data-caldiag>Тексеру</button>' : on) + '<li id="cal-diag" class="conn-diag" hidden></li>',
+      row('bell', 'Ескерткіштер', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
+      row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
       row('drive', 'Құжаттар (Docs, Word)', 'ҚМЖ, тест: файл етіп сақтау не бөлісу', on),
     ].join('');
   }
   window.groowinRenderConn = renderConn;
+  // Телефон күнтізбесінің күйі: неге Google-да көрінбейтінін табу үшін
+  function calDiag() {
+    const box = document.getElementById('cal-diag');
+    if (!box) return;
+    let d;
+    try { d = JSON.parse(window.GroowinApp.calDebug()); } catch (e) { d = { error: e.message }; }
+    const L = [];
+    if (d.error) L.push('⚠ ' + esc(d.error));
+    if (!d.write) L.push('⚠ Күнтізбеге рұқсат әлі берілмеген: Маэстро ұсынған оқиғаны бір рет «Күнтізбеге қосу» бас.');
+    if (d.masterSync === false) L.push('⚠ Телефонда авто-синхрон өшірулі: оқиғалар Google-ға жетпейді. <button type="button" class="conn-link" data-syncset>Қосу</button>');
+    (d.calendars || []).forEach((c) => {
+      const ch = c.id === d.chosen;
+      L.push(`${ch ? '➜ ' : ''}<b>${esc(c.name || '—')}</b> <small>${esc(c.type)}${c.visible ? '' : ' · жасырын'}${c.access < 500 ? ' · тек оқу' : ''}${c.autoSync === false ? ' · ⚠ синхрон өшірулі' : ''}</small>`);
+    });
+    if (d.calendars && !d.calendars.length) L.push('⚠ Телефонда бірде-бір күнтізбе жоқ: Google аккаунтын телефонға қос.');
+    const ST = { synced: 'Google-да бар ✓', pending: 'Google-ға әлі жетпеді', master_off: '⚠ авто-синхрон өшірулі', cal_sync_off: '⚠ күнтізбе синхроны өшірулі', local: 'тек телефонда', gone: '⚠ жойылған' };
+    (d.events || []).forEach((e) => L.push(`📅 ${esc(e.title || '?')} · ${esc(e.start || '')} — ${ST[e.state] || esc(e.state)}`));
+    box.innerHTML = L.map((x) => `<p>${x}</p>`).join('') || '<p>Ақпарат жоқ</p>';
+    box.hidden = false;
+  }
+  document.addEventListener('click', (e) => { if (e.target.closest('#cal-diag [data-syncset]')) window.GroowinApp.openSyncSettings(); });
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-conn-toggle]');
     if (t) { conn.toggle(t.dataset.connToggle); renderConn(); return; }
+    if (e.target.closest('#conn-list [data-notif]')) { window.GroowinApp.askNotify(); setTimeout(renderConn, 2500); return; }
+    const wc = e.target.closest('[data-wx-city]');
+    if (wc) {
+      const v = prompt('Қай қала? (мысалы: Алматы, Шымкент)', wx.read().city || '');
+      if (v && v.trim()) wx.setCity(v.trim()).catch((er) => alert(er.message));
+      return;
+    }
+    if (e.target.closest('[data-caldiag]')) { calDiag(); return; }
     const g = e.target.closest('[data-conn-g]');
     if (g) {
       const G = window.groowinGoogle;
@@ -790,6 +928,17 @@
       } else if (a.do === 'forget') {
         const m = memory.read()[Number(a.n) - 1];
         if (m) { memory.remove(m.id); notes.push({ text: 'Ұмыттым: ' + m.fact }); }
+      } else if (a.do === 'remind' && a.at) {
+        const at = String(a.at).replace('T', ' ').slice(0, 16);
+        if (alarms.can()) {
+          const r = alarms.set({ id: 'm' + Date.now() + Math.random().toString(36).slice(2, 5), title: cut(a.title || a.text || 'Ескерткіш', 120), text: cut(a.text || '', 300), at });
+          if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; a.exact = r.exact; } else { a.state = 'err'; a.err = r.error || 'Қойылмады'; }
+        } else {
+          const t = plan.addTask(`⏰ ${a.title || a.text} (${at.slice(11)})`, at.slice(0, 10), '');
+          a.state = t ? 'plan' : 'err'; a.err = t ? '' : 'Қойылмады';
+        }
+      } else if (a.do === 'city' && a.value) {
+        wx.setCity(a.value).then((g) => { const c = conn.read(); if (!c.weather) conn.toggle('weather'); toastNote(`🌤 Қала сақталды: ${g.city}`); }).catch((e) => toastNote('Қала табылмады: ' + e.message));
       } else if (a.do === 'calendar_add' || a.do === 'drive_save') {
         a.state = 'wait'; // Google әрекеті: runGoogle() орындайды
       } else if (a.do === 'theme' && /^(white|milk|black)$/.test(a.value) && window.groowinTheme) {
@@ -802,11 +951,12 @@
 
   // Жіберілетін тарих: соңғы 16 хабарлама, ұзын жауаптар қысқартылады (модельге контекст көп қалады)
   function actNote(m) {
-    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save'));
+    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind'));
     if (!acts.length) return '';
     return '\n[ЖҮЙЕ ЖАЗБАСЫ, қолданушы көрмейді: ' + acts.map((a) => {
+      if (a.do === 'remind') return `ескерткіш «${a.title || a.text}» ${a.at} — ` + (a.state === 'done' ? 'ХАБАРЛАНДЫРУ ҚОЙЫЛДЫ' + (a.notif === false ? ' (бірақ хабарландыруға рұқсат жоқ)' : '') : a.state === 'off' ? 'болдырылмады' : a.state === 'plan' ? 'жоспарға қосылды' : 'ҚАТЕ: ' + (a.err || ''));
       const what = a.do === 'calendar_add' ? `оқиға «${a.title}» ${a.date || ''} ${a.time || ''}` : `құжат «${a.title}»`;
-      const st = a.state === 'done' ? (a.do === 'calendar_add' ? 'КҮНТІЗБЕГЕ ҚОСЫЛДЫ' + (a.where ? ' (' + a.where + ')' : '') : 'САҚТАЛДЫ')
+      const st = a.state === 'done' ? (a.do === 'calendar_add' ? 'КҮНТІЗБЕГЕ ҚОСЫЛДЫ' + (a.where ? ' (' + a.where + ')' : '') + (a.alarm ? `, Groowin ${hm(a.alarm)}-де ескертеді` : '') + (a.sync && SYNC_TXT[a.sync] ? '; синхрон: ' + SYNC_TXT[a.sync][0] : '') : 'САҚТАЛДЫ')
         : a.state === 'err' ? 'ҚАТЕ: ' + (a.err || '') : 'әлі орындалмады (қолданушы батырманы баспаған)';
       return what.trim() + ' — ' + st;
     }).join('; ') + ']';
@@ -845,6 +995,7 @@
       const [, w] = await Promise.all([
         G && G.has('cal') ? Promise.race([G.upcoming().catch(() => {}), new Promise((r) => setTimeout(r, 2500))]) : null,
         wikiFor(lastQ && lastQ.content),
+        conn.on('weather') ? Promise.race([wx.load().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]) : null,
       ]);
       wikiCtx = w || '';
       // Агент циклі: Маэстро құрал шақырса, нәтижесін беріп қайта сұраймыз (ең көбі 3 айналым)
@@ -942,6 +1093,14 @@
         (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { gx.textContent = 'Көшірілді ✓'; }).catch(() => { gx.textContent = 'Көшіру мүмкін болмады'; });
       }
       return;
+    }
+    if (e.target.closest('[data-syncset]')) { window.GroowinApp.openSyncSettings(); return; }
+    if (e.target.closest('[data-notif]')) { window.GroowinApp.askNotify(); return; }
+    const ao = e.target.closest('[data-alarm-off]');
+    if (ao) {
+      window.GroowinApp.cancelAlarm(ao.dataset.alarmOff);
+      chat.forEach((m) => (m.actions || []).forEach((a) => { if (a && a.aid === ao.dataset.alarmOff) a.state = 'off'; }));
+      saveChat(); renderChat(); return;
     }
     const ge = e.target.closest('[data-gev]');
     if (ge) { const [eid, st] = ge.dataset.gev.split(':'); window.GroowinApp.openEvent(Number(eid), Number(st)); return; }
