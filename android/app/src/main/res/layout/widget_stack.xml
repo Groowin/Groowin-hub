@@ -1,10 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Дашборд виджет: төрт плитка бір уақытта көрінеді (помодоро, жоспар, English, факт). Сырғыту жоқ, сондықтан өлшемге тәуелсіз -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
     android:layout_width="match_parent" android:layout_height="match_parent">
-    <!-- Тігінен сырғытылатын тізім: карточкалар виджет биіктігіндей, артында ештеңе көрінбейді -->
-    <ListView android:id="@+id/w_stack" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" android:overScrollMode="never"
-        android:cacheColorHint="@android:color/transparent" android:listSelector="@android:color/transparent" />
-    <TextView android:id="@+id/w_empty" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:gravity="center" android:text="Groowin" android:textColor="@color/w_ink" android:textSize="16sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:padding="2dp">
+        <!-- Помодоро: биіктігі бойынша толық -->
+        <FrameLayout android:id="@+id/p_root" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/w_pg_pomo">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <FrameLayout android:id="@+id/p_icbox" android:layout_width="26dp" android:layout_height="26dp" android:background="@drawable/w_chip_coral">
+                        <ImageView android:id="@+id/p_ic" android:layout_width="15dp" android:layout_height="15dp" android:layout_gravity="center" android:src="@drawable/w_i_timer" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <TextView android:id="@+id/p_k" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                        android:textColor="#5C584F" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+                </LinearLayout>
+                <Chronometer android:id="@+id/p_chr" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:visibility="gone"
+                    android:textColor="#1C1B19" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="1"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="18sp" android:autoSizeMaxTextSize="40sp" android:autoSizeStepGranularity="1sp" />
+                <TextView android:id="@+id/p_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+                    android:textColor="#1C1B19" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="1"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="18sp" android:autoSizeMaxTextSize="40sp" android:autoSizeStepGranularity="1sp" />
+                <TextView android:id="@+id/p_s" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:textColor="#5C584F" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" />
+            </LinearLayout>
+        </FrameLayout>
+        <!-- Оң жақ: жоғарыда жоспар мен English, астында факт -->
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="2" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <FrameLayout android:id="@+id/a_root" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/w_pg_plan">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <FrameLayout android:id="@+id/a_icbox" android:layout_width="20dp" android:layout_height="20dp" android:background="@drawable/w_chip_ochre">
+                        <ImageView android:id="@+id/a_ic" android:layout_width="12dp" android:layout_height="12dp" android:layout_gravity="center" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <TextView android:id="@+id/a_k" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                        android:textColor="#5C584F" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+                </LinearLayout>
+                <TextView android:id="@+id/a_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" android:gravity="center_vertical"
+                    android:textColor="#1C1B19" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" android:autoSizeStepGranularity="1sp" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:id="@+id/b_root" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/w_pg_en">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <FrameLayout android:id="@+id/b_icbox" android:layout_width="20dp" android:layout_height="20dp" android:background="@drawable/w_chip_ochre">
+                        <ImageView android:id="@+id/b_ic" android:layout_width="12dp" android:layout_height="12dp" android:layout_gravity="center" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <TextView android:id="@+id/b_k" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                        android:textColor="#5C584F" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+                </LinearLayout>
+                <TextView android:id="@+id/b_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" android:gravity="center_vertical"
+                    android:textColor="#1C1B19" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="2" android:ellipsize="end"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="20sp" android:autoSizeStepGranularity="1sp" />
+            </LinearLayout>
+        </FrameLayout>
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.05" android:orientation="horizontal">
+        <FrameLayout android:id="@+id/c_root" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="3dp" android:background="@drawable/w_pg_fact">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="8dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+                    <FrameLayout android:id="@+id/c_icbox" android:layout_width="20dp" android:layout_height="20dp" android:background="@drawable/w_chip_ochre">
+                        <ImageView android:id="@+id/c_ic" android:layout_width="12dp" android:layout_height="12dp" android:layout_gravity="center" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <TextView android:id="@+id/c_k" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                        android:textColor="#5C584F" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:maxLines="1" android:ellipsize="end" />
+                </LinearLayout>
+                <TextView android:id="@+id/c_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp" android:gravity="center_vertical"
+                    android:textColor="#1C1B19" android:fontFamily="sans-serif-medium" android:textStyle="bold" android:maxLines="4" android:ellipsize="end"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="17sp" android:autoSizeStepGranularity="1sp" />
+            </LinearLayout>
+        </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
 </FrameLayout>

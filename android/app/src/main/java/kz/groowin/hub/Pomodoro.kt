@@ -20,10 +20,18 @@ object Pomodoro {
     const val WORK = 25L
     const val SHORT = 5L
     const val LONG = 15L
+    const val ACTION_TOGGLE = "kz.groowin.hub.POMO_TOGGLE"
 
     fun phase(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pomo_phase", "idle") ?: "idle"
     fun end(ctx: Context): Long = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("pomo_end", 0L)
-    fun running(ctx: Context) = phase(ctx) != "idle" && end(ctx) > System.currentTimeMillis()
+    fun count(ctx: Context): Int = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("pomo_n", 0)
+    // Жүріп тұр: фаза бос емес. Дабыл кешіксе де күй дұрыс көрінеді (sync келесі фазаға ауыстырады)
+    fun running(ctx: Context) = phase(ctx) != "idle"
+
+    /** Фаза уақыты өтіп кетсе (дабыл кешікті не құрылғы ұйықтады), келесі фазаға ауыстырады */
+    fun sync(ctx: Context) {
+        if (phase(ctx) != "idle" && end(ctx) in 1..System.currentTimeMillis()) advance(ctx)
+    }
 
     private fun pending(ctx: Context) = PendingIntent.getBroadcast(
         ctx, 9201, Intent(ctx, PomoReceiver::class.java),
@@ -32,7 +40,10 @@ object Pomodoro {
 
     private fun arm(ctx: Context, at: Long) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(ctx))
+        // Дәл уақытта шақыру (USE_EXACT_ALARM бар): помодоро минутына дейін дәл болсын
+        val exact = android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(ctx))
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(ctx))
     }
 
     private fun set(ctx: Context, phase: String, minutes: Long, n: Int) {
@@ -87,5 +98,7 @@ object Pomodoro {
 }
 
 class PomoReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) { Pomodoro.advance(ctx) }
+    override fun onReceive(ctx: Context, i: Intent) {
+        if (i.action == Pomodoro.ACTION_TOGGLE) Pomodoro.toggle(ctx) else Pomodoro.advance(ctx)
+    }
 }

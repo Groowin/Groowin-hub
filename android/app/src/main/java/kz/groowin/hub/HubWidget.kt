@@ -9,7 +9,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
-import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -28,7 +27,7 @@ class HubWidget : AppWidgetProvider() {
     /** Виджет көлемі өзгергенде (4x1 ↔ 4x2) карточкалар қайта салынады */
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: android.os.Bundle?) {
         super.onAppWidgetOptionsChanged(ctx, mgr, id, opts)
-        try { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_stack) } catch (_: Exception) {}
+        try { update(ctx, mgr, id) } catch (_: Exception) {}
     }
 
 
@@ -146,7 +145,6 @@ class HubWidget : AppWidgetProvider() {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, HubWidget::class.java))
                 ids.forEach { update(ctx, mgr, it) }
-                if (ids.isNotEmpty()) mgr.notifyAppWidgetViewDataChanged(ids, R.id.w_stack)
             } catch (_: Exception) {}
         }
 
@@ -219,93 +217,77 @@ class HubWidget : AppWidgetProvider() {
             val doy = cal.get(Calendar.DAY_OF_YEAR)
             val bgs = intArrayOf(R.drawable.w_pg_fact, R.drawable.w_pg_fact2, R.drawable.w_pg_fact3)
             for (n in 0..1) {
-                val f = FACTS[(doy * 2 + n * 11) % FACTS.size].split("|")
+                // Виджет плиткасына сыятын қысқа фактіні таңдаймыз (сөйлем үзілмесін)
+                var idx = (doy * 2 + n * 11) % FACTS.size
+                for (j in 0 until FACTS.size) { val c = (doy * 2 + n * 11 + j) % FACTS.size; if (FACTS[c].substringAfter("|").length <= 80) { idx = c; break } }
+                val f = FACTS[idx].split("|")
                 out.add(Page(R.drawable.w_i_sci, "Білесің бе? · ${f[0]}", f[1], "", bgs[(doy + n) % 3], "#maestro=" + Uri.encode("Осы туралы қызықты толығырақ айтып бер: " + f[1])))
             }
             return out
         }
 
-        fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
-            val rv = RemoteViews(ctx.packageName, R.layout.widget_stack)
-            val svc = Intent(ctx, HubStackService::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
-            rv.setRemoteAdapter(R.id.w_stack, svc)
-            rv.setEmptyView(R.id.w_stack, R.id.w_empty)
-            val tpl = Intent(Intent.ACTION_VIEW).setClass(ctx, MainActivity::class.java)
+        private fun open(ctx: Context, path: String, code: Int): PendingIntent {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url(path))).setClass(ctx, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val fl = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            rv.setPendingIntentTemplate(R.id.w_stack, PendingIntent.getActivity(ctx, 7100, tpl, fl))
+            return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        private fun chipFor(bg: Int) = when (bg) {
+            R.drawable.w_pg_plan -> R.drawable.w_chip_ochre
+            R.drawable.w_pg_en -> R.drawable.w_chip_green
+            R.drawable.w_pg_day -> R.drawable.w_chip_lilac
+            R.drawable.w_pg_fact -> R.drawable.w_chip_blue
+            R.drawable.w_pg_fact2 -> R.drawable.w_chip_teal
+            R.drawable.w_pg_fact3 -> R.drawable.w_chip_pink
+            else -> R.drawable.w_chip_coral
+        }
+
+        /** Плиткаға бет деректерін салу: фон, белгі, тақырып, басқанда хабтың сол бөлімі ашылады */
+        private fun fill(ctx: Context, rv: RemoteViews, p: Page, root: Int, box: Int, ic: Int, k: Int, t: Int, code: Int) {
+            rv.setInt(root, "setBackgroundResource", p.bg)
+            rv.setInt(box, "setBackgroundResource", chipFor(p.bg))
+            rv.setImageViewResource(ic, p.ic)
+            rv.setTextViewText(k, p.kicker)
+            rv.setTextViewText(t, if (p.sub.isNotEmpty() && p.title.length + p.sub.length + 3 <= 24) p.title + " · " + p.sub else p.title)
+            rv.setContentDescription(root, listOf(p.kicker, p.title, p.sub).filter { it.isNotEmpty() }.joinToString(". "))
+            rv.setOnClickPendingIntent(root, open(ctx, p.path, code))
+        }
+
+        fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
+            Pomodoro.sync(ctx)
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_stack)
+            val pg = pages(ctx)
+            val plan = pg.firstOrNull { it.path == "#plan" }
+            val en = pg.firstOrNull { it.kicker.startsWith("English · қатар") } ?: pg.firstOrNull { it.path == "english/" }
+            val day = pg.firstOrNull { it.kicker == "Бүгін мереке" || it.kicker == "Тарихта бүгін" } ?: pg.firstOrNull { it.kicker.startsWith("Білесің бе?") }
+            if (plan != null) fill(ctx, rv, plan.copy(kicker = "Жоспар"), R.id.a_root, R.id.a_icbox, R.id.a_ic, R.id.a_k, R.id.a_t, 7210)
+            if (en != null) fill(ctx, rv, en.copy(kicker = "English"), R.id.b_root, R.id.b_icbox, R.id.b_ic, R.id.b_k, R.id.b_t, 7211)
+            if (day != null) fill(ctx, rv, day, R.id.c_root, R.id.c_icbox, R.id.c_ic, R.id.c_k, R.id.c_t, 7212)
+
+            // Помодоро: бассаң, тікелей іске қосылады не тоқтайды (қолданба ашылмайды)
+            val running = Pomodoro.running(ctx)
+            val work = Pomodoro.phase(ctx) == "work"
+            val bg = if (!running || work) R.drawable.w_pg_pomo else R.drawable.w_pg_en
+            rv.setInt(R.id.p_root, "setBackgroundResource", bg)
+            rv.setInt(R.id.p_icbox, "setBackgroundResource", if (!running || work) R.drawable.w_chip_coral else R.drawable.w_chip_green)
+            rv.setTextViewText(R.id.p_k, if (!running) "Помодоро" else if (work) "Жұмыс · ${Pomodoro.count(ctx) + 1}-ші" else "Үзіліс")
+            if (running) {
+                rv.setViewVisibility(R.id.p_t, android.view.View.GONE)
+                rv.setViewVisibility(R.id.p_chr, android.view.View.VISIBLE)
+                rv.setChronometerCountDown(R.id.p_chr, true)
+                rv.setChronometer(R.id.p_chr, android.os.SystemClock.elapsedRealtime() + (Pomodoro.end(ctx) - System.currentTimeMillis()), "%s", true)
+                rv.setTextViewText(R.id.p_s, "Басып тоқтату")
+            } else {
+                rv.setViewVisibility(R.id.p_chr, android.view.View.GONE)
+                rv.setViewVisibility(R.id.p_t, android.view.View.VISIBLE)
+                rv.setTextViewText(R.id.p_t, "25:00")
+                rv.setTextViewText(R.id.p_s, "Басып бастау")
+            }
+            rv.setContentDescription(R.id.p_root, "Помодоро. " + if (running) "Жүріп жатыр, басып тоқтатуға болады" else "Басып бастау")
+            rv.setOnClickPendingIntent(R.id.p_root, PendingIntent.getBroadcast(ctx, 9203, Intent(ctx, PomoReceiver::class.java).setAction(Pomodoro.ACTION_TOGGLE), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             mgr.updateAppWidget(id, rv)
         }
 
         fun url(path: String) = HOME + path
-    }
-}
-
-/** Виджет карточкаларын береді: әр карточка виджет биіктігіндей, өз түсімен */
-class HubStackService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        Factory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
-
-    private class Factory(val ctx: Context, val wid: Int) : RemoteViewsFactory {
-        private var items: List<HubWidget.Companion.Page> = emptyList()
-        private var hDp = 68
-        private fun load() {
-            items = HubWidget.pages(ctx)
-            try {
-                val o = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(wid)
-                val port = ctx.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                val h = o.getInt(if (port) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-                if (h >= 40) hDp = h
-            } catch (_: Exception) {}
-        }
-        override fun onCreate() { load() }
-        override fun onDataSetChanged() { load() }
-        override fun onDestroy() {}
-        override fun getCount() = items.size
-        override fun getViewAt(pos: Int): RemoteViews {
-            val p = items[pos]
-            // Барлық карточка бірдей: бір макет, хабтың жұмсақ түсі, қара жазу. Жазу орынға қарай өзі кішірейеді, сөйлем үзілмейді
-            val v = RemoteViews(ctx.packageName, R.layout.w_page)
-            // Карточка виджет биіктігіндей: бір сырғытуда бір бет
-            if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_item, hDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
-            v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
-            val chip = when (p.bg) {
-                R.drawable.w_pg_plan -> R.drawable.w_chip_ochre
-                R.drawable.w_pg_en -> R.drawable.w_chip_green
-                R.drawable.w_pg_day -> R.drawable.w_chip_lilac
-                R.drawable.w_pg_fact -> R.drawable.w_chip_blue
-                R.drawable.w_pg_fact2 -> R.drawable.w_chip_teal
-                R.drawable.w_pg_fact3 -> R.drawable.w_chip_pink
-                else -> R.drawable.w_chip_coral
-            }
-            v.setInt(R.id.w_icbox, "setBackgroundResource", chip)
-            v.setImageViewResource(R.id.w_ic, p.ic)
-            v.setTextViewText(R.id.w_k, p.kicker)
-            v.setTextViewText(R.id.w_n, "${pos + 1}/${items.size}")
-            v.setTextViewText(R.id.w_t, p.title)
-            v.setTextViewText(R.id.w_s, p.sub)
-            // Төмен (4x1) виджетте тақырыпқа орын қалсын: жоғарғы жол мен кіші жол жасырылады
-            val low = hDp < 95
-            v.setViewVisibility(R.id.w_head, if (low) android.view.View.GONE else android.view.View.VISIBLE)
-            v.setViewVisibility(R.id.w_s, if (low || p.sub.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
-            if (p.pomoEnd > 0) {
-                v.setViewVisibility(R.id.w_t, android.view.View.GONE)
-                v.setViewVisibility(R.id.w_chr, android.view.View.VISIBLE)
-                v.setChronometerCountDown(R.id.w_chr, true)
-                v.setChronometer(R.id.w_chr, android.os.SystemClock.elapsedRealtime() + (p.pomoEnd - System.currentTimeMillis()), "%s", true)
-            } else {
-                v.setViewVisibility(R.id.w_t, android.view.View.VISIBLE)
-                v.setViewVisibility(R.id.w_chr, android.view.View.GONE)
-            }
-            v.setContentDescription(R.id.w_page, listOf(p.kicker, p.title, p.sub).filter { it.isNotEmpty() }.joinToString(". "))
-            v.setOnClickFillInIntent(R.id.w_page, Intent().setData(Uri.parse(HubWidget.url(p.path))))
-            return v
-        }
-        override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount() = 2
-        override fun getItemId(position: Int) = position.toLong()
-        override fun hasStableIds() = false
     }
 }
