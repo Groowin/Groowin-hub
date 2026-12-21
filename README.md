@@ -65,3 +65,13 @@ Releases → `latest` → `Groowin.apk`.
 - **Жобаларым** (`plans.js`): қолданушының өз жобалары, әрқайсысының түсі мен иконкасы бар. Екі көрініс: карточкалар және карта (ортада «Мен», айналасында жобалар мен қадамдар). Маэстро жобаны қадамдарымен өзі құра алады. Деректер `groowin-myprojects` пен `groowin-plan`-да, аккаунт арқылы синхрондалады.
 - **Сервер:** Supabase Edge Function `maestro` (UNEM жобасы), коды `supabase/functions/maestro/index.ts`. Кілттер Secrets-те, клиентте кілт жоқ. Күнделікті лимит бар (`MAESTRO_LIMIT_DEVICE`, әдепкі 80).
 - **Жаңа модель қосу** (мысалы Newmatron 3 Ultra): Supabase → Edge Functions → Secrets-ке `MAESTRO_URL` (OpenAI-ға үйлесімді `/chat/completions`), `MAESTRO_KEY`, `MAESTRO_MODEL` сал. Ол тізбектің басына шығады, істемей қалса қалған модельдер жалғастырады.
+
+## Edge функциялар (Supabase, UNEM жобасы)
+
+- `supabase/functions/_shared/llm.ts`: ортақ ЖИ қабаты. Үлгілер тізбегі, екі кілт, суыту уақыты, лог (`llm ok / llm fail`).
+- `supabase/functions/research`: терең зерттеу. `prompts.ts` (агенттер), `text.ts` (тазалау, сандарды дереккөзбен салыстыру), `index.ts` (тізбек).
+- `supabase/functions/maestro`: чат.
+- Тест: `deno test -A --node-modules-dir=none --no-lock supabase/tests`
+- Жариялау: функцияның `index.ts` файлы бір жол ғана, GitHub-тағы нақты коммиттен импорттайды:
+  `import "https://raw.githubusercontent.com/Groowin/Groowin-hub/<коммит>/supabase/functions/research/index.ts";`
+  Кері қайтару үшін алдыңғы коммиттің нөмірін қоясың.

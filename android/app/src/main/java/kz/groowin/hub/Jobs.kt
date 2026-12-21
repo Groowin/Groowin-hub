@@ -43,6 +43,14 @@ object Jobs {
         progress(ctx, id, q)
     }
 
+    /** Хабарламаны басқанда Маэстрода сол зерттеу ашылады */
+    private fun open(ctx: Context, id: String): PendingIntent = PendingIntent.getActivity(
+        ctx, id.hashCode(),
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://groowin.github.io/Groowin-hub/#job=$id"), ctx, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
     /** «Зерттеп жатырмын» хабарламасы: дайын болғанда сол id-мен ауыстырылады */
     private fun progress(ctx: Context, id: String, q: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
@@ -53,6 +61,7 @@ object Jobs {
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle("Маэстро зерттеп жатыр")
             .setContentText(q.ifEmpty { "Интернеттен іздеп, салыстырып жатыр" })
+            .setContentIntent(open(ctx, id))
             .setOngoing(true)
             .setProgress(0, 0, true)
             .setOnlyAlertOnce(true)
@@ -125,17 +134,11 @@ object Jobs {
         if (!nm.areNotificationsEnabled()) return
         if (nm.getNotificationChannel(CH) == null)
             nm.createNotificationChannel(NotificationChannel(CH, "Фондық зерттеу", NotificationManager.IMPORTANCE_HIGH))
-        val open = PendingIntent.getActivity(
-            ctx, id.hashCode(),
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://groowin.github.io/Groowin-hub/#job=$id"), ctx, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
         val n = Notification.Builder(ctx, CH)
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(open)
+            .setContentIntent(open(ctx, id))
             .setAutoCancel(true)
             .build()
         nm.notify(id.hashCode(), n)

@@ -3,8 +3,9 @@
 // тек күніне неше сұрау болғаны саналады (maestro_hit, күн Алматы уақытымен 05:00-де басталады).
 //
 // MAESTRO_URL / MAESTRO_KEY / MAESTRO_MODEL (Nemotron) тек «Терең зерттеу» функциясына (research) арналған.
-// Қарапайым чатқа Nemotron кірмейді. Чатқа қосқың келсе, Secrets-ке MAESTRO_IN_CHAT=1 сал.
+// Қарапайым чатқа Nemotron кірмейді.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { llm } from "../_shared/llm.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,33 +19,9 @@ const LIM_DEV = Number(Deno.env.get("MAESTRO_LIMIT_DEVICE") ?? 80);
 const LIM_IP = Number(Deno.env.get("MAESTRO_LIMIT_IP") ?? 200);
 const LIM_ALL = Number(Deno.env.get("MAESTRO_LIMIT_ALL") ?? 2000);
 
-const GEM = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-const GRQ = "https://api.groq.com/openai/v1/chat/completions";
-const CER = "https://api.cerebras.ai/v1/chat/completions";
-const MIS = "https://api.mistral.ai/v1/chat/completions";
-const ORT = "https://openrouter.ai/api/v1/chat/completions";
-
-type P = { name: string; url: string; key: string; model: string };
-const CUSTOM: P[] = Deno.env.get("MAESTRO_URL") && Deno.env.get("MAESTRO_MODEL") && Deno.env.get("MAESTRO_IN_CHAT") === "1"
-  ? [{ name: "custom", url: Deno.env.get("MAESTRO_URL")!, key: "MAESTRO_KEY", model: Deno.env.get("MAESTRO_MODEL")! }]
-  : [];
-// Тексерілді (2026-12): қазақшаны ең дұрыс Gemini Flash-Lite жазады, Groq gpt-oss-120b екінші.
-// Nemotron (MAESTRO_*) физика терминдерін қате айтады: тек қосалқы ми. Кілт KEY не KEY_2 атымен тұруы мүмкін.
-const MAIN: P[] = [
-  { name: "gemini", url: GEM, key: "GEMINI_API_KEY", model: Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite" },
-  { name: "groq", url: GRQ, key: "GROQ_API_KEY", model: "openai/gpt-oss-120b" },
-];
-const BASE: P[] = [
-  { name: "cerebras", url: CER, key: "CEREBRAS_API_KEY", model: Deno.env.get("CEREBRAS_MODEL") ?? "gpt-oss-120b" },
-  { name: "mistral", url: MIS, key: "MISTRAL_API_KEY", model: Deno.env.get("MISTRAL_MODEL") ?? "mistral-small-latest" },
-  { name: "openrouter", url: ORT, key: "OPENROUTER_API_KEY", model: Deno.env.get("OPENROUTER_MODEL") ?? "openai/gpt-oss-120b:free" },
-];
-const CHAIN: P[] = [
-  ...MAIN.flatMap((p) => [p, { ...p, key: p.key + "_2" }]),
-  ...CUSTOM,
-  ...BASE,
-];
-const dead = new Map<string, number>();
+// Қиын сұрақ (есеп, дәлел, ҚМЖ, талдау, ұзын мәтін) күштірек үлгіге, қалғаны жылдамына барады. Тізбек: _shared/llm.ts
+const HARD = /есеп|шеш(іп|у|ші)|дәлелде|формула|неге|неліктен|түсіндір|салыстыр|талда|жоспар құр|қмж|сабақ жоспары|тест (құр|жаса)|эссе|бағдарлама|код\b|реши|докажи|почему|объясни|сравни|solve|explain|why/i;
+export const isHard = (last: string, total: number) => last.length > 350 || total > 9000 || HARD.test(last);
 
 const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылды көмекші. Мұғалім мен оқушының жанындағы жылы, тәжірибелі досы сияқтысың: физиканы, сабақ құруды, уақытты жоспарлауды жақсы білесің.
 
@@ -191,7 +168,7 @@ async function hit(k: string): Promise<number> {
   return Number(data ?? 0);
 }
 
-Deno.serve(async (req) => {
+export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "POST керек" }, 405);
 
@@ -227,65 +204,42 @@ Deno.serve(async (req) => {
     if ((await hit("m:all")) > LIM_ALL) return json({ error: "Маэстроның бүгінгі жалпы лимиті бітті. Таңғы 05:00-де қайта толады.", limit: true }, 429);
   } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
 
-  const payload = {
-    messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx }, ...msgs],
-    temperature: 0.5,
-    max_tokens: 6000,
-    response_format: { type: "json_object" },
-  };
-
-  const errs: string[] = [];
-  for (const p of CHAIN) {
-    const key = Deno.env.get(p.key);
-    if (!key) continue;
-    const dk = p.key + p.model;
-    if ((dead.get(dk) ?? 0) > Date.now()) continue;
-    // Ойлану: ақылдырақ жауап үшін орташа деңгей
-    const extra = (p.name === "gemini" || p.model.includes("gpt-oss")) ? { reasoning_effort: "medium" } : {};
-    try {
-      const r = await fetch(p.url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-        body: JSON.stringify({ ...payload, model: p.model, ...extra }),
-        signal: AbortSignal.timeout(80000),
-      });
-      if (!r.ok) {
-        const t = (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 120);
-        if ([401, 403, 404].includes(r.status)) dead.set(dk, Date.now() + 15 * 60e3);
-        else if (r.status === 429) dead.set(dk, Date.now() + 60e3);
-        errs.push(`${p.name}/${p.model}: ${r.status} ${t}`);
-        continue;
-      }
-      const d = await r.json();
-      // Кейбір модельдер ойлауын <think> ішіне жазады: оны алып тастаймыз
-      const content = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      const cut = d.choices?.[0]?.finish_reason === "length";
-      if (!content) { errs.push(`${p.name}: бос жауап`); continue; }
-      let out: any;
-      const raw = content.replace(/^```(?:json)?\s*|\s*```$/g, "");
-      // LaTeX кері сызығы JSON-ды бұзуы мүмкін (\( дұрыс емес escape): бірнеше жолмен оқып көреміз
-      const body = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
-      for (const t of [raw, body, body.replace(/\\(?!["\\/bfnrtu])/g, "\\\\")]) {
-        try { out = JSON.parse(t); break; } catch { /* келесісі */ }
-      }
-      if (!out) {
-        // Жауап ортасынан үзілсе де, reply мәтінін аламыз
-        const m = raw.match(/"reply"\s*:\s*"([\s\S]*?)(?:"\s*,\s*"(?:actions|next)"|"?\s*}?\s*$)/);
-        out = { reply: m ? m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\") : content, actions: [] };
-      }
-      // JSON-да кері сызық бір рет жазылса, \frac → \f (form feed), \theta → таб т.б. болып кетеді: қалпына келтіреміз
-      const reply = (typeof out.reply === "string" ? out.reply : content)
-        .replace(/\f/g, "\\f").replace(/\x08/g, "\\b").replace(/\t(?=[a-z])/g, "\\t").replace(/\r(?=[a-z])/g, "\\r")
-        .replace(/\v(?=[a-z])/g, "\\v").replace(/\n(?=(?:eq|abla|u\b|ot|eg|i\b|ewline)\b)/g, "\\n")
-        // Модель жаңа жолды екі рет escape жасаса (\\n), мәтінде «\n» әрпі қалады: LaTeX командасы емес болса, жаңа жолға айналдырамыз
-        .replace(/\\n(?!(?:eq|abla|u|ot|eg|i|ewline|ewcommand|leq|geq)\b)/g, "\n")
-        // Бұзылған JSON-нан қалған басындағы «": "» қоқысы
-        .replace(/\[ЖҮЙЕ ЖАЗБАСЫ[^\]]*\]/g, "")
-        .replace(/^(?:\s*"?\s*:\s*"?)+/, "").replace(/"\s*}?\s*$/, (m0: string) => (/^"/.test(m0) ? "" : m0)).trim();
-      const actions = Array.isArray(out.actions) ? out.actions.slice(0, 6) : [];
-      const next = Array.isArray(out.next) ? out.next.filter((x: unknown) => typeof x === "string").slice(0, 3) : [];
-      return json({ reply, actions, next, cut, model: p.model, quota: quota(used) });
-    } catch (e) { errs.push(`${p.name}: ${(e as Error).name}`); }
+  let res;
+  try {
+    const last = msgs[msgs.length - 1].content;
+    res = await llm({
+      tier: isHard(last, total) ? "smart" : "chat", tag: "chat", json: true, effort: "medium", temperature: 0.5, maxTokens: 6000,
+      until: Date.now() + 115e3, each: 50e3,
+      messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
+    });
+  } catch (e) {
+    const detail = ((e as any).errs || []).slice(0, 8);
+    return json({ error: "Қазір ЖИ қызметтерінің ешқайсысы жауап бермеді (бұл сенің лимитің емес). Бір-екі минуттан соң қайта жібер.", detail, quota: quota(used) }, 503);
   }
-  return json({ error: "Қазір ЖИ қызметтері бос емес. Сәлден соң қайта көр.", detail: errs.slice(0, 4) }, 503);
-});
+  const content = res.text, cut = res.cut;
+  let out: any;
+  const raw = content.replace(/^```(?:json)?\s*|\s*```$/g, "");
+  // LaTeX кері сызығы JSON-ды бұзуы мүмкін (\( дұрыс емес escape): бірнеше жолмен оқып көреміз
+  const body = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
+  for (const t of [raw, body, body.replace(/\\(?!["\\/bfnrtu])/g, "\\\\")]) {
+    try { out = JSON.parse(t); break; } catch { /* келесісі */ }
+  }
+  if (!out) {
+    // Жауап ортасынан үзілсе де, reply мәтінін аламыз
+    const m = raw.match(/"reply"\s*:\s*"([\s\S]*?)(?:"\s*,\s*"(?:actions|next)"|"?\s*}?\s*$)/);
+    out = { reply: m ? m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\\\/g, "\\") : content, actions: [] };
+  }
+  // JSON-да кері сызық бір рет жазылса, \frac → \f (form feed), \theta → таб т.б. болып кетеді: қалпына келтіреміз
+  const reply = (typeof out.reply === "string" ? out.reply : content)
+    .replace(/\f/g, "\\f").replace(/\x08/g, "\\b").replace(/\t(?=[a-z])/g, "\\t").replace(/\r(?=[a-z])/g, "\\r")
+    .replace(/\v(?=[a-z])/g, "\\v").replace(/\n(?=(?:eq|abla|u\b|ot|eg|i\b|ewline)\b)/g, "\\n")
+    // Модель жаңа жолды екі рет escape жасаса (\\n), мәтінде «\n» әрпі қалады: LaTeX командасы емес болса, жаңа жолға айналдырамыз
+    .replace(/\\n(?!(?:eq|abla|u|ot|eg|i|ewline|ewcommand|leq|geq)\b)/g, "\n")
+    // Бұзылған JSON-нан қалған басындағы «": "» қоқысы
+    .replace(/\[ЖҮЙЕ ЖАЗБАСЫ[^\]]*\]/g, "")
+    .replace(/^(?:\s*"?\s*:\s*"?)+/, "").replace(/"\s*}?\s*$/, (m0: string) => (/^"/.test(m0) ? "" : m0)).trim();
+  const actions = Array.isArray(out.actions) ? out.actions.slice(0, 6) : [];
+  const next = Array.isArray(out.next) ? out.next.filter((x: unknown) => typeof x === "string").slice(0, 3) : [];
+  return json({ reply, actions, next, cut, model: res.model, quota: quota(used) });
+}
+if (Deno.env.get("GROOWIN_TEST") !== "1") Deno.serve(handle);

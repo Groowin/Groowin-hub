@@ -1145,6 +1145,8 @@
   let ctl = null;
   let thinkNote = '';
 
+  const deepMsg = (d, id) => ({ role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.steps || (d.queries || []).map((x) => 'Іздеді: ' + x)), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: id, next: ['Қысқаша жазып бер', 'Толығырақ айтшы', 'Тағы ізде'], at: Date.now() });
+
   async function say(text, opts = {}) {
     text = String(text || '').trim();
     if (busy || (!text && !opts.again && !att)) return;
@@ -1181,6 +1183,7 @@
         const r0 = await fetch(RESEARCH, { method: 'POST', signal: ctl.signal, headers: await hdr(), body: JSON.stringify({ question, history: history4api().slice(-5, -1), bg: true }) });
         const j0 = await r0.json().catch(() => ({}));
         if (!r0.ok || !j0.job) throw new Error(j0.error || 'Зерттеу басталмады. Сәлден соң қайта көр.');
+        liveJob = j0.job;
         const A = window.GroowinApp;
         try { if (A && A.watchJob) A.watchJob(j0.job, device(), question); } catch (e) {}
         clearTimeout(guard);
@@ -1196,7 +1199,7 @@
         try { if (A && d) { if (document.visibilityState === 'hidden' && A.jobDone) A.jobDone(j0.job, question); else if (A.unwatchJob) A.unwatchJob(j0.job); } else if (A && A.unwatchJob) A.unwatchJob(j0.job); } catch (e) {}
         thinkNote = '';
         if (!d || !d.reply) throw new Error((d && d.error) || (A && A.watchJob ? 'Әлі аяқталмады. Дайын болғанда хабарлама келеді.' : 'Зерттеу болмады. Сәлден соң қайта көр.'));
-        msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: j0.job, next: ['Қысқаша жазып бер', 'Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };
+        msg = deepMsg(d, j0.job);
       } else {
       const G = window.groowinGoogle;
       const lastQ = [...chat].reverse().find((x) => x.role === 'user');
@@ -1219,7 +1222,7 @@
           body: JSON.stringify({ messages: [...history4api(), ...extra], context: context() }),
         });
         d = await r.json().catch(() => ({}));
-        if (r.status === 429 && d.quota) showQuota(d.quota);
+        if (!r.ok && d.quota) showQuota(d.quota);
         if (!r.ok || !d.reply) throw new Error(d.error || 'Маэстро қазір жауап бере алмады. Сәлден соң қайта көр.');
         if (d.quota) showQuota(d.quota);
         const calls = (d.actions || []).filter((a) => a && a.do === 'tool' && TOOLS[a.name]).slice(0, 3);
@@ -1249,8 +1252,9 @@
     clearInterval(tick);
     ctl = null;
     busy = false;
+    liveJob = '';
     localStorage.removeItem('groowin-maestro-pending');
-    chat.push(msg);
+    if (!(msg.jobId && chat.some((m) => m.jobId === msg.jobId))) chat.push(msg);
     saveChat();
     renderChat();
     if (!msg.error && window.groowinGoogle) {
@@ -1554,7 +1558,8 @@
     const t = setTimeout(finish, 700); // анимация істемесе де міндетті түрде жабылады
     reveal(false).then(() => { clearTimeout(t); finish(); });
   }
-  addEventListener('popstate', () => { if (dlg.open) closeMaestro(false, true); });
+  // Хабарлама не виджет #job=, #plan т.б. ашса, popstate те келеді: ол «Артқа» емес, терезені жаппаймыз
+  addEventListener('popstate', () => { if (dlg.open && !/^#(job=|maestro|plan|deep)/.test(location.hash)) closeMaestro(false, true); });
   window.groowinMaestro = { open: openMaestro, close: closeMaestro, say: (t) => { openMaestro('chat'); say(t); } };
 
   fab.addEventListener('click', () => openMaestro());
@@ -1564,18 +1569,37 @@
   dlg.addEventListener('close', () => document.documentElement.classList.remove('m-open'));
 
   // #maestro, #plan, #maestro=<сұрақ> (мысалы Groowin English-тен «Маэстродан сұрау»)
+  // Хабарламадан ашылған зерттеу: дайын болса көрсетеді, жүріп жатса күтеді, сәтсіз болса себебін айтады
+  let liveJob = ''; // осы терезеде өзі жүріп жатқан зерттеу
   async function showJob(id) {
-    if (!/^[0-9a-f-]{36}$/.test(id) || chat.some((m) => m.jobId === id)) return;
-    try {
-      const r = await fetch(RESEARCH, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device() }, body: JSON.stringify({ poll: id }) });
-      const j = await r.json().catch(() => ({}));
-      if (j.status !== 'done' || !j.result || !j.result.reply) return;
-      const d = j.result;
-      if (j.question) chat.push({ role: 'user', content: j.question, at: Date.now() });
-      chat.push({ role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: id, next: ['Қысқаша жазып бер', 'Толығырақ айтшы', 'Тағы ізде'], at: Date.now() });
-      saveChat(); renderChat();
-      try { if (window.GroowinApp && window.GroowinApp.unwatchJob) window.GroowinApp.unwatchJob(id); } catch (e) {}
-    } catch (e) {}
+    if (!/^[0-9a-f-]{36}$/.test(id) || liveJob === id) return;
+    const ask = (q) => { const l = chat[chat.length - 1]; if (q && !(l && l.role === 'user' && l.content === q)) chat.push({ role: 'user', content: q, at: Date.now() }); };
+    const wait = (t) => {
+      renderChat();
+      log.insertAdjacentHTML('beforeend', `<li class="m-msg ai typing" role="status"><span class="m-ava" aria-hidden="true">${ART('maestro')}</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span>${t}</span></span></div></li>`);
+      log.scrollTop = log.scrollHeight;
+    };
+    for (let n = 0; n < 75 && dlg.open; n++) {
+      if (chat.some((m) => m.jobId === id)) { renderChat(); return; }
+      let j = null, gone = false;
+      try {
+        const r = await fetch(RESEARCH, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device() }, body: JSON.stringify({ poll: id }) });
+        gone = r.status === 404;
+        j = await r.json().catch(() => null);
+      } catch (e) { /* желі жоқ: қайта байқаймыз */ }
+      if (chat.some((m) => m.jobId === id)) { renderChat(); return; }
+      if (gone || (j && (j.status === 'done' || j.status === 'error'))) {
+        const d = (j && j.result) || {};
+        ask(j && j.question);
+        if (d.reply) chat.push(deepMsg(d, id));
+        else { chat.push({ role: 'assistant', error: true, content: d.error || 'Бұл зерттеу табылмады, ескіріп қалған сияқты. Сұрақты қайта қойып көр.', jobId: id, at: Date.now() }); deep.set(true); }
+        saveChat(); renderChat();
+        try { if (window.GroowinApp && window.GroowinApp.unwatchJob) window.GroowinApp.unwatchJob(id); } catch (e) {}
+        return;
+      }
+      wait(j ? 'Зерттеу әлі жүріп жатыр, дайын болғанда осында шығады' : 'Желі жоқ сияқты, қайта байқап жатырмын');
+      await new Promise((r) => setTimeout(r, 4000));
+    }
   }
 
   function hashOpen() {

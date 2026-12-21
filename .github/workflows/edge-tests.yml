@@ -1,0 +1,15 @@
+name: Edge функция тесттері
+on:
+  push:
+    branches: [claude/stoic-euler-7oncrx, main]
+    paths: ['supabase/**', '.github/workflows/edge-tests.yml']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check --node-modules-dir=none --no-lock supabase/functions/research/index.ts supabase/functions/maestro/index.ts supabase/functions/hub/index.ts
+      - run: deno test -A --node-modules-dir=none --no-lock supabase/tests
