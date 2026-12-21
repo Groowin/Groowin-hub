@@ -176,8 +176,11 @@
       return out;
     },
     'groowin-memory'(a, b) {
-      const seen = new Set();
-      return [...b, ...a].filter((m) => m && m.fact && !seen.has(m.fact) && seen.add(m.fact)).slice(-40);
+      // Бір дерек екі жақта болса, соңғы өзгерісі жеңеді (ұмытылғаны қайтып келмейді)
+      const map = new Map();
+      [...b, ...a].forEach((m) => { if (!m || !m.fact) return; const k = m.fact.toLowerCase(), o = map.get(k); if (!o || (m.at || 0) > (o.at || 0)) map.set(k, m); });
+      const l = [...map.values()];
+      return [...l.filter((m) => m.gone).slice(-40), ...l.filter((m) => !m.gone).slice(-60)];
     },
     'groowin-maestro-archive'(a, b) {
       const map = new Map();

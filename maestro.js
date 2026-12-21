@@ -40,18 +40,21 @@
   /* ---------- Есте сақтау: Маэстро қолданушы туралы біртіндеп үйренеді ---------- */
   const MEM_KEY = 'groowin-memory';
   const memory = {
-    read: () => store.get(MEM_KEY, []).filter((m) => m && m.fact),
-    write(list) { store.set(MEM_KEY, list.slice(-40)); document.dispatchEvent(new CustomEvent('groowin:change')); renderMemory(); },
+    all: () => store.get(MEM_KEY, []).filter((m) => m && m.fact),
+    read() { return this.all().filter((m) => !m.gone); },
+    // Ұмытылған дерек белгісі (gone) сақталады: әйтпесе басқа құрылғыдан синхронмен қайтып келеді
+    write(list) { store.set(MEM_KEY, [...list.filter((m) => m.gone).slice(-40), ...list.filter((m) => !m.gone).slice(-60)]); document.dispatchEvent(new CustomEvent('groowin:change')); renderMemory(); },
     add(fact) {
       fact = String(fact || '').trim().slice(0, 160);
       if (!fact) return null;
-      const list = this.read();
-      if (list.some((m) => m.fact.toLowerCase() === fact.toLowerCase())) return null;
+      const same = (m) => m.fact.toLowerCase() === fact.toLowerCase();
+      if (this.read().some(same)) return null;
+      const list = this.all().filter((m) => !same(m));
       const m = { id: Date.now().toString(36), fact, at: Date.now() };
       this.write([...list, m]);
       return m;
     },
-    remove(id) { this.write(this.read().filter((m) => m.id !== id)); },
+    remove(id) { this.write(this.all().map((m) => (m.id === id ? { ...m, gone: true, at: Date.now() } : m))); },
   };
   window.groowinMemory = memory;
 
@@ -405,6 +408,8 @@
     const mem = memory.read();
     lines.push('\nЕСІМДЕ (қолданушы туралы бұрын білгенің):' + (mem.length ? '' : ' әзірге ештеңе'));
     mem.forEach((m, i) => lines.push(`${i + 1}. ${m.fact}`));
+    const past = archive().slice(0, 10);
+    if (past.length) lines.push('\nБҰРЫНҒЫ СӨЙЛЕСУЛЕР (тек тақырыбы, мазмұнын көрмейсің):\n' + past.map((x) => `- ${iso(new Date(x.at))}: ${x.title}`).join('\n'));
 
     const today = iso(now);
     const due = plan.read().filter((t) => !t.done && t.due && t.due <= today);
@@ -652,7 +657,7 @@
     let tail;
     if (a.state === 'find') tail = '<span class="m-g-ok">Мекенжайды іздеп жатырмын…</span>';
     else if (!p) tail = `<span class="m-g-err">Мекенжай дәл табылмады</span><a class="m-g-go" href="https://2gis.kz/search/${encodeURIComponent(a.to || '')}" target="_blank" rel="noopener">2GIS-тен іздеу</a>`;
-    else tail = `<button type="button" class="m-g-go" data-route="${key}:0">2GIS-те жолды ашу</button><button type="button" class="m-g-open" data-route-day="${key}">Күнделікті ету</button>`
+    else tail = `<button type="button" class="m-g-go" data-route="${key}:0">2GIS-те жолды ашу</button>`
       + a.places.slice(1, 3).map((x, k) => `<button type="button" class="m-g-open" data-route="${key}:${k + 1}">Мүмкін: ${esc(cut(x.name, 60))}</button>`).join('');
     return `<div class="m-gcard"><span class="m-g-what">${esc(a.to || 'Жол')}<small>${esc([M[a.mode] || '', p ? p.name : ''].filter(Boolean).join(', '))}</small></span><span class="m-g-tail">${tail}</span></div>`;
   }
@@ -745,6 +750,38 @@
   function nextChips(m) {
     const list = (Array.isArray(m.next) ? m.next : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 3);
     return list.length ? `<li class="m-next">${list.map((x, i) => `<button type="button" class="chip" style="--i:${i}" data-say="${esc(x.slice(0, 120))}"><span>${esc(x.slice(0, 120))}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>`).join('')}</li>` : '';
+  }
+
+  /* Жауапты түзету: бірден қайта жазады; бір өтініш екінші рет қайталанса, ол әдет деп есте сақталады */
+  const FIX = {
+    short: { name: 'Қысқарақ', ask: 'Соны қысқарақ айтшы', fact: 'Қысқа жауапты ұнатады', not: 'full' },
+    simple: { name: 'Қарапайымырақ', ask: 'Соны қарапайымырақ түсіндірші, өмірден мысалмен', fact: 'Қарапайым тілмен, мысалмен түсіндіргенді ұнатады' },
+    full: { name: 'Толығырақ', ask: 'Соны толығырақ айтшы', fact: 'Толық, егжей-тегжейлі жауапты ұнатады', not: 'short' },
+    wrong: { name: 'Қате бар', ask: 'Бұл жауапта қате бар сияқты. Қайта тексеріп, түзетіп берші' },
+  };
+  function fixRow(m, open) {
+    if (m.error || m.local) return '';
+    return `<li class="m-fix">${open ? Object.entries(FIX).map(([k, v]) => `<button type="button" class="chip" data-fix="${k}">${v.name}</button>`).join('') : '<button type="button" data-fix-open>Жауапты түзету</button>'}</li>`;
+  }
+  async function fix(k) {
+    const f = FIX[k];
+    if (!f || busy) return;
+    if (deep.on) deep.set(false);
+    let saved = null;
+    if (f.fact) {
+      const n = store.get('groowin-style', {});
+      n[k] = (n[k] || 0) + 1;
+      if (f.not) n[f.not] = 0;
+      store.set('groowin-style', n);
+      if (n[k] >= 2) {
+        const opp = f.not && memory.read().find((m) => m.fact === FIX[f.not].fact);
+        if (opp) memory.remove(opp.id);
+        saved = memory.add(f.fact);
+      }
+    }
+    await say(f.ask);
+    const last = chat[chat.length - 1];
+    if (saved && last && last.role === 'assistant') { last.notes = [...(last.notes || []), { text: 'Есімде сақтадым: ' + saved.fact }]; saveChat(); renderChat(); }
   }
 
   const STARTERS = [
@@ -914,7 +951,7 @@
       renderMemory();
     } else {
       const last = chat[chat.length - 1];
-      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) : '') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span><button type="button" class="m-stop" data-stop aria-label="Тоқтату">Тоқтату</button></div></li>' : '')
+      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) + fixRow(last) : '') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span><button type="button" class="m-stop" data-stop aria-label="Тоқтату">Тоқтату</button></div></li>' : '')
         + (interrupted() ? '<li class="m-next"><button type="button" class="chip m-resume" data-retry><span>Жауап толмай қалды. Жалғастыру</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></li>' : '');
     }
     $('m-clear').hidden = !chat.length;
@@ -983,6 +1020,7 @@
   // Қауіпсіз әрекеттер бірден орындалады, ашу әрекеттері батырма болып қалады
   function applyActions(actions) {
     const notes = [];
+    const known = memory.read(); // нөмірлер жауап жазылған сәттегі тізімге сай
     const made = {}; // осы жауапта құрылған жобалар: атауы бойынша
     (actions || []).forEach((a) => {
       if (!a || typeof a !== 'object') return;
@@ -1021,10 +1059,12 @@
         const r = plan.updateTask(t.id, ch);
         if (r) notes.push({ text: 'Өзгертілді: ' + r.task + (r.due ? ' (' + plan.fmtDue(r.due) + ')' : ''), project: r.proj || 'inbox' });
       } else if (a.do === 'remember') {
+        const old = known[Number(a.replace) - 1];
         const m = memory.add(a.fact);
-        if (m) notes.push({ text: 'Есімде сақтадым: ' + m.fact });
+        if (m && old) memory.remove(old.id);
+        if (m) notes.push({ text: (old ? 'Есімде жаңарттым: ' : 'Есімде сақтадым: ') + m.fact });
       } else if (a.do === 'forget') {
-        const m = memory.read()[Number(a.n) - 1];
+        const m = known[Number(a.n) - 1];
         if (m) { memory.remove(m.id); notes.push({ text: 'Ұмыттым: ' + m.fact }); }
       } else if (a.do === 'remind' && a.at) {
         const at = String(a.at).replace('T', ' ').slice(0, 16);
@@ -1040,15 +1080,8 @@
         a.state = 'find';
         window.groowinRoutines.geocode(a.to).then((l) => { a.places = l; }, () => {}).then(() => { a.state = 'done'; saveChat(); renderChat(); });
       } else if (a.do === 'routine_add' && window.groowinRoutines) {
-        const R = window.groowinRoutines;
-        const add = (to) => R.save({ kind: a.kind, title: a.title, time: a.time, days: a.days, mode: a.mode, before: a.before, topic: a.topic, text: a.text, to });
-        if (a.kind === 'route') {
-          // Бірнеше орын табылса, қатесін өзіміз таңдамаймыз: қолданушы өзі көрсетеді
-          R.geocode(a.to || a.title).then((l) => {
-            if (l.length === 1 && add(l[0])) toastNote(`«${a.title || a.to}» күнделікті тізімге қосылды: ${a.time}, ${l[0].name}. Мекенжайы қате болса, «Күнделікті» бөлімінде түзет.`);
-            else { tab('day'); R.edit({ kind: 'route', title: a.title, time: a.time, days: a.days, mode: a.mode, before: a.before, q: a.to || '', found: l }); }
-          }).catch(() => toastNote('Мекенжай ізделмеді: интернетті тексер.'));
-        } else notes.push({ text: add() ? `Күнделікті тізімге қосылды: ${a.time} ${a.title || a.topic || ''}` : 'Қосылмады: уақыты не түрі түсініксіз' });
+        const r = window.groowinRoutines.save({ kind: a.kind, title: a.title, time: a.time, days: a.days, topic: a.topic, text: a.text });
+        notes.push({ text: r ? `Күнделікті тізімге қосылды: ${r.time} ${r.title}` : 'Қосылмады: уақыты не түрі түсініксіз' });
       } else if (a.do === 'routine_remove' && window.groowinRoutines) {
         const x = window.groowinRoutines.read()[Number(a.n) - 1];
         if (x) { window.groowinRoutines.remove(x.id); notes.push({ text: `Күнделікті тізімнен өшірілді: ${x.time} ${x.title}` }); }
@@ -1225,15 +1258,17 @@
     if (gp) { tab('plan'); if (gp.dataset.goplan) { const c = document.querySelector(`#m-plan [data-p="${CSS.escape(gp.dataset.goplan)}"]`); if (c) c.click(); } return; }
     const fg = e.target.closest('[data-forget]');
     if (fg) { memory.remove(fg.dataset.forget); return; }
-    const rt = e.target.closest('[data-route],[data-route-day]');
+    const rt = e.target.closest('[data-route]');
     if (rt && window.groowinRoutines) {
-      const [at, i, k] = (rt.dataset.route || rt.dataset.routeDay).split(':');
-      const m = chat.find((x) => String(x.at) === at), a = m && m.actions && m.actions[Number(i)];
-      if (!a || !a.places || !a.places.length) return;
-      if (rt.dataset.route) window.groowinRoutines.route(a.places[Number(k)], a.mode);
-      else { tab('day'); window.groowinRoutines.edit({ kind: 'route', mode: a.mode, to: a.places[0], q: a.places[0].name, title: cut(a.to, 60) }); }
+      const [at, i, k] = rt.dataset.route.split(':');
+      const m = chat.find((x) => String(x.at) === at), p = ((m && m.actions && m.actions[Number(i)]) || {}).places;
+      if (p && p[Number(k)]) window.groowinRoutines.route(p[Number(k)], m.actions[Number(i)].mode);
       return;
     }
+    const fo = e.target.closest('[data-fix-open]');
+    if (fo) { fo.closest('li').outerHTML = fixRow({}, true); scrollEnd(true); return; }
+    const fx = e.target.closest('[data-fix]');
+    if (fx) { fix(fx.dataset.fix); return; }
     const gn = e.target.closest('[data-gnative]');
     if (gn) {
       const [at, i] = gn.dataset.gnative.split(':');
