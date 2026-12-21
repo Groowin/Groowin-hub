@@ -164,6 +164,19 @@ class MainActivity : Activity() {
             Updates.checkSoon(this@MainActivity)
         }
 
+        /** Үй экранына виджет қосу: Android өзі «Қосу» сұрайды (Android 8+, лаунчер қолдаса) */
+        @JavascriptInterface fun canPinWidget(): Boolean = try {
+            android.appwidget.AppWidgetManager.getInstance(this@MainActivity).isRequestPinAppWidgetSupported
+        } catch (e: Exception) { false }
+        @JavascriptInterface fun pinWidget() {
+            runOnUiThread {
+                try {
+                    android.appwidget.AppWidgetManager.getInstance(this@MainActivity)
+                        .requestPinAppWidget(android.content.ComponentName(this@MainActivity, HubWidget::class.java), null, null)
+                } catch (e: Exception) {}
+            }
+        }
+
         /** Виджет деректері: key = "en" (English прогресі). Кішкентай JSON ғана */
         @JavascriptInterface fun setWidget(key: String, json: String) {
             if (!Regex("^[a-z]{1,10}$").matches(key) || json.length > 4000) return

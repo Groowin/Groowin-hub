@@ -850,6 +850,7 @@
     unem: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3" fill="#D3E7CB" stroke="#3A8A4C" stroke-width="1.8"/><path d="M3 10h18" stroke="#3A8A4C" stroke-width="1.8"/><circle cx="16.5" cy="14.5" r="1.6" fill="#3A8A4C"/></svg>',
     wiki: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.8"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="#2F6BD8" stroke-width="1.5"/></svg>',
     cal: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="#fff" stroke="#4285F4" stroke-width="1.8"/><path d="M3 10h18" stroke="#4285F4" stroke-width="1.8"/><path d="M8 3v4M16 3v4" stroke="#4285F4" stroke-width="1.8" stroke-linecap="round"/><text x="12" y="18.5" text-anchor="middle" font-size="7" font-weight="700" fill="#EA4335" font-family="Arial">31</text></svg>',
+    widget: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2.5" fill="#1C1B19"/><rect x="13" y="3" width="8" height="8" rx="2.5" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.6"/><rect x="3" y="13" width="8" height="8" rx="2.5" fill="#D3E7CB" stroke="#3A8A4C" stroke-width="1.6"/><rect x="13" y="13" width="8" height="8" rx="2.5" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.6"/></svg>',
     drive: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3h7l6.5 11-3.5 6h-13L2 14z" fill="none"/><path d="M8.5 3h7L22 14h-7z" fill="#FBBC05"/><path d="M8.5 3L2 14l3.5 6 6.5-11z" fill="#34A853"/><path d="M5.5 20h13l3.5-6H9z" fill="#4285F4"/></svg>',
     board: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 21l4-4 4 4M7 9h6M7 12h9" stroke="#C98A1B" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>',
     gmail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="#fff" stroke="#D0583A" stroke-width="1.8"/><path d="M3.8 6.5 12 13l8.2-6.5" fill="none" stroke="#EA4335" stroke-width="1.8" stroke-linejoin="round"/></svg>',
@@ -881,6 +882,9 @@
         !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>') + '<li id="cal-diag" class="conn-diag" hidden></li>',
       row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
+      app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Маэстро, Жоспар, English және Терең плиткалары бір виджетте'
+        : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',
+        window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
       row('gmail', 'Gmail', G && G.has('mail') ? 'Маэстро хаттарыңды санаттайды (жарнама, маңызды) және хат дайындайды. Тек оқиды, ештеңе жібермейді, өшірмейді'
         : 'Қоссаң, Маэстро кіріс хаттарды қарап, қайсысы жарнама, қайсысы маңызды екенін айтады (тек оқиды)',
         G && G.has('mail') ? on : `<button type="button" class="conn-btn" data-gmail>${G && G.linkedTo('mail') ? 'Жаңарту' : 'Қосу'}</button>`),
@@ -931,6 +935,7 @@
       window.groowinGoogle.connect('docs').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Drive-ты оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Drive қосылмады: ' + er.message));
       return;
     }
+    if (e.target.closest('[data-pinw]')) { window.GroowinApp.pinWidget(); return; }
     if (e.target.closest('[data-appset]')) { window.GroowinApp.appSettings(); return; }
     const g = e.target.closest('[data-conn-g]');
     if (g) {
