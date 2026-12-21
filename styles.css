@@ -1166,6 +1166,8 @@ time.late { color: var(--accent-coral) !important; font-weight: 600; }
 .conn-link { font: inherit; font-size: inherit; padding: 0; border: 0; background: none; color: #2F6BD8; text-decoration: underline; cursor: pointer; }
 .conn-diag { list-style: none; padding: .6rem .8rem; border: 1px dashed var(--line); border-radius: 14px; font-size: .8rem; line-height: 1.45; }
 .conn-diag[hidden] { display: none; }
+.conn-ghelp p { margin: .35rem 0; }
+.conn-ghelp .conn-link { overflow-wrap: anywhere; }
 .conn-diag p { margin: .15rem 0; }
 .conn-diag small { color: var(--graphite); }
 .m-steps { margin: 0 0 .5rem; font-size: .8125rem; color: var(--graphite); }

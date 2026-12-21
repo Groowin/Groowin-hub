@@ -277,19 +277,25 @@
     if (!r.perm) return { error: 'Күнтізбеге рұқсат әлі берілмеген' };
     return r;
   };
+  // Google құралы істемесе: нақты себебі. Жауап астында «Қосу/Жаңарту» батырмасы шығады
+  const gWhy = (kind) => {
+    const G = window.groowinGoogle, name = kind === 'mail' ? 'Gmail' : 'Google Drive';
+    const st = G ? G.state(kind) : 'none';
+    return { error: st === 'expired' ? name + ' рұқсатының мерзімі бітті. Жауап астындағы «Жаңарту» батырмасын бассын де' : st === 'off' ? name + ' API Google Cloud-та өшірулі: Профиль → Қосылымдар' : st === 'bad' ? 'Google бұл аккаунтқа рұқсат бермеді' : name + ' қосылмаған. Жауап астындағы «Қосу» батырмасын бассын де' };
+  };
   TOOLS.gmail_inbox = async (a) => {
     const G = window.groowinGoogle;
-    if (!G || !G.has('mail')) return { error: 'Gmail қосылмаған: Профиль → Қосылымдар → Gmail → «Қосу»' };
+    if (!G || !G.has('mail')) return gWhy('mail');
     return G.inbox(Math.max(1, Math.min(30, parseInt(a && a.days, 10) || 7)));
   };
   TOOLS.drive_find = async (a) => {
     const G = window.groowinGoogle;
-    if (!G || !G.has('docs')) return { error: 'Drive-ты оқу қосылмаған: Профиль → Қосылымдар → Google Drive → «Қосу»' };
+    if (!G || !G.has('docs')) return gWhy('docs');
     return { files: await G.driveFind(a && a.query) };
   };
   TOOLS.drive_read = async (a) => {
     const G = window.groowinGoogle;
-    if (!G || !G.has('docs')) return { error: 'Drive-ты оқу қосылмаған: Профиль → Қосылымдар → Google Drive → «Қосу»' };
+    if (!G || !G.has('docs')) return gWhy('docs');
     return G.driveRead(a && a.id);
   };
   TOOLS.web_search = async (a) => {
@@ -450,11 +456,11 @@
     const G = window.groowinGoogle;
     const acc = window.groowinAccount && window.groowinAccount.user && window.groowinAccount.user();
     lines.push(`\nGROOWIN АККАУНТ: ${acc ? 'кірген, платформа құралдары (library_search, library_list, my_lessons, my_planner, my_materials) жұмыс істейді' : 'кірмеген: платформа құралдары қате береді, керек болса профильден кіруді ұсын'}. Уикипедия: ${conn.on('wiki') ? 'қосулы (wiki құралы)' : 'өшірулі'}.`);
-    lines.push(window.groowinGoogle && window.groowinGoogle.has('mail') ? '\nGMAIL: қосулы (тек оқу). Хаттар туралы сұраса gmail_inbox құралын шақыр.' : '\nGMAIL: оқуға қосылмаған. Хаттарды қарау сұралса: Профиль → Қосылымдар → Gmail → «Қосу» де.');
+    lines.push(window.groowinGoogle && window.groowinGoogle.has('mail') ? '\nGMAIL: қосулы (тек оқу). Хаттар туралы сұраса gmail_inbox құралын шақыр.' : '\nGMAIL: қазір рұқсат жоқ не мерзімі бітті. Хаттар туралы сұраса, бәрібір gmail_inbox шақыр: жауап астында «Қосу/Жаңарту» батырмасы шығады.');
     lines.push('\nСУРЕТ: actions ішіне {"do":"images","query":"<АҒЫЛШЫНША 2-4 нақты сөз: x-ray tube, refraction prism, red fox>","n":4} қоссаң, жауап астында ашық лицензиялы суреттер (Wikimedia Commons, Openverse) шығады. Физика құбылысын, құралды, жануарды, орынды, ағылшын сөзін түсіндіргенде немесе «сурет тап/көрсет» десе қос. Жалпы сөзді нақтыла («толқын» емес «ocean wave» не «sound wave diagram»). Автор, лицензия жазба.');
     lines.push('\nИНТЕРНЕТ: web_search {"query":"<іздеу сөзі, қажет болса орысша/ағылшынша>"} құралы бар. Жаңалық, соңғы оқиға, баға, курс, спорт нәтижесі, ауа-райынан тыс «қазір не болып жатыр», сен сенімсіз фактілер, 2025-2026 жылдарғы кез келген мәлімет сұралса, ОЛ ТУРАЛЫ ӨЗІҢ БІЛЕМІН ДЕП ОЙДАН ЖАУАП БЕРМЕ: алдымен web_search шақыр, сосын нәтижемен жауап бер. Жаңалықты күнімен айт. Қазақстанның мерекесі, салты, тарихи күні туралы сұраса, бүгінгі күнге байланыстысын айт.');
     lines.push('\nDRIVE құралдары: drive_find {"query":"<файл атауы не ішіндегі сөз, бос болса соңғылары>"} (Google Drive файлдары: id, атауы, түрі), drive_read {"id":"<drive_find id>"} (Docs, Sheets, Slides мәтіні). Оқығанды қысқа қорытып бер.');
-    lines.push(window.groowinGoogle && window.groowinGoogle.has('docs') ? '\nDRIVE: оқуға қосулы. Файлдар туралы сұраса drive_find, сосын drive_read құралын шақыр.' : '\nDRIVE: оқуға қосылмаған. Drive-тағы файлды қарау сұралса: Профиль → Қосылымдар → Google Drive → «Қосу» де.');
+    lines.push(window.groowinGoogle && window.groowinGoogle.has('docs') ? '\nDRIVE: оқуға қосулы. Файлдар туралы сұраса drive_find, сосын drive_read құралын шақыр.' : '\nDRIVE: қазір рұқсат жоқ не мерзімі бітті. Drive-тағы файлды сұраса, бәрібір drive_find шақыр: жауап астында «Қосу/Жаңарту» батырмасы шығады.');
     lines.push('\nGOOGLE: calendar_add (күнтізбеге оқиға) және drive_save (құжат) әрекеттері әрқашан жұмыс істейді: қолданушыға батырма шығады, бір басумен Google Calendar-ға қосады не құжатты файл етіп сақтайды. Керек болса батыл қос.');
     if (conn.on('weather')) {
       const w = wx.read();
@@ -743,6 +749,10 @@
     if (!p || Date.now() - p.t > 30 * 60e3) return;
     localStorage.removeItem('groowin-google-pending');
     openMaestro('chat');
+    // Керек рұқсатқа белгі қойылмаса, Google терезесін қайта-қайта ашпаймыз
+    const pm = chat.find((x) => String(x.at) === String(p.at));
+    const pa = pm && pm.actions && pm.actions[p.i];
+    if (pa && !G.has(pa.do === 'calendar_add' ? 'cal' : 'drive')) { pa.state = 'err'; pa.err = 'Google терезесінде бұл рұқсатқа белгі қойылмады'; saveChat(); renderChat(); return; }
     runGoogle(p.at, p.i);
   }
   document.addEventListener('groowin:google', () => { if (dlg.open) renderChat(); setTimeout(resumeGoogle, 300); });
@@ -780,7 +790,9 @@
     const acts = (m.actions || []).map((a) => actionButton(a, known)).filter(Boolean).join('');
     const viz = (m.actions || []).filter((a) => a && (a.do === 'show' || a.do === 'draw')).slice(0, 2)
       .map((a) => (a.do === 'show' ? (window.groowinViz ? window.groowinViz(a.kind, a.caption) : '') : (window.groowinDraw ? window.groowinDraw(a) : ''))).join('');
-    const gacts = (m.actions || []).map((a, i) => gCard(a, i, m)).filter(Boolean).join('');
+    const gst = m.gneed && window.groowinGoogle ? window.groowinGoogle.state(m.gneed) : '';
+    const gacts = (m.actions || []).map((a, i) => gCard(a, i, m)).filter(Boolean).join('')
+      + (gst === 'none' || gst === 'expired' ? `<div class="m-gcard"><span class="m-g-what">${m.gneed === 'mail' ? 'Gmail' : 'Google Drive'}<small>${gst === 'expired' ? 'Рұқсат мерзімі бітті' : 'Қосылмаған'}</small></span><span class="m-g-tail"><button type="button" class="m-g-go" data-conn-g="${m.gneed}">${G_ICON} ${gst === 'expired' ? 'Жаңарту' : 'Қосу'}</button></span></div>` : '');
     const notes = (m.notes || []).map((n) => (typeof n === 'string' ? { text: n } : n))
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}" data-at="${m.at || ''}">
@@ -877,6 +889,38 @@
     weather: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 20z" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     soon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E2D6F3" stroke="#7A5BC7" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="#7A5BC7" stroke-width="1.8" stroke-linecap="round"/></svg>',
   };
+  /* Gmail мен Drive жолдары: нақты күйін көрсетеді (қосулы, мерзімі бітті, Google Cloud-та өшірулі) */
+  const G_PROJECT = '756940397713';
+  const gcLink = (path, text) => `<a class="conn-link" href="https://console.cloud.google.com/${path}${path.includes('?') ? '&' : '?'}project=${G_PROJECT}" target="_blank" rel="noopener">${text}</a>`;
+  const isAdmin = () => !!(window.groowinGate && window.groowinGate.role && window.groowinGate.role() === 'admin');
+  function gRow(ic, kind, title, onText, offText) {
+    const G = window.groowinGoogle;
+    const st = G ? G.state(kind) : 'none';
+    const api = kind === 'mail' ? ['apis/library/gmail.googleapis.com', 'Gmail API'] : ['apis/library/drive.googleapis.com', 'Google Drive API'];
+    const sub = {
+      ok: onText,
+      expired: 'Рұқсат бар, бірақ мерзімі бітті: Google оны 1 сағатқа ғана береді. «Жаңарту» бас',
+      off: `Рұқсат берілді, бірақ ${api[1]} өшірулі. ` + (isAdmin() ? `${gcLink(api[0], api[1] + ' бетін ашып')}, «Enable» бас, сосын «Тексеру»` : 'Мұны хаб әкімшісі қосады'),
+      bad: 'Google бұл аккаунтқа рұқсат бермеді. Жұмыс не мектеп поштасы болса, оны ұйым шектеген болуы мүмкін',
+      none: offText,
+    }[st];
+    const tail = st === 'ok' ? '<span class="conn-on">қосулы</span>' : st === 'off' || st === 'bad' ? '<button type="button" class="conn-btn" data-gprobe>Тексеру</button>'
+      : `<button type="button" class="conn-btn" data-conn-g="${kind}">${st === 'expired' ? 'Жаңарту' : 'Қосу'}</button>`;
+    return `<li class="conn-row"><span class="conn-ic">${CONN_ICON[ic]}</span><span class="conn-txt"><b>${title}</b><small>${sub}</small></span>${tail}</li>`;
+  }
+  // Google «Access blocked» бетінен кері қайтармайды, сондықтан не істеу керегін осында айтамыз
+  function gHelp() {
+    const G = window.groowinGoogle;
+    if (!G) return '';
+    const n = G.note();
+    const wait = G.pending();
+    if (!n && !wait) return '';
+    return `<li class="conn-diag conn-ghelp" role="status">${n ? `<p>${esc(n.text)}</p>` : '<p><b>Google рұқсаты аяқталмады.</b> Google терезесінде не жазылды?</p>'}
+      ${wait ? `<p><b>«Access blocked», «Доступ заблокирован» не 403:</b> ${isAdmin() ? `${gcLink('auth/audience', 'Audience бетін аш')}, «Test users» → «Add users» дегенге өз Gmail-ыңды қос, сосын қайта «Қосу» бас.` : 'хаб әкімшісіне айт, ол поштаңды Google-дағы тізімге қосады.'}</p>
+      <p><b>«Google hasn’t verified this app»:</b> «Advanced» (Дополнительно) → «Go to…» (Перейти) бас.</p>
+      <p><b>Рұқсаттар тізімі шықса:</b> Gmail мен Drive белгілерін қойып, «Continue» бас.</p>` : ''}
+      <p><button type="button" class="conn-link" data-gdismiss>Жабу</button></p></li>`;
+  }
   function renderConn() {
     const box = document.getElementById('conn-list');
     if (!box) return;
@@ -906,12 +950,11 @@
       app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Жоғары-төмен сырғытсаң, келесі шығады: жоспар, English сөзі, мереке, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Бір ұзын плитка, сырғытсаң ауысады: жоспар, English сөзі, мереке, физика'
         : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',
         window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? '<span class="conn-on conn-ok">✓ қосылды</span>' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
-      row('gmail', 'Gmail', G && G.has('mail') ? 'Маэстро хаттарыңды санаттайды (жарнама, маңызды) және хат дайындайды. Тек оқиды, ештеңе жібермейді, өшірмейді'
-        : 'Қоссаң, Маэстро кіріс хаттарды қарап, қайсысы жарнама, қайсысы маңызды екенін айтады (тек оқиды)',
-        G && G.has('mail') ? on : `<button type="button" class="conn-btn" data-gmail>${G && G.linkedTo('mail') ? 'Жаңарту' : 'Қосу'}</button>`),
-      row('drive', 'Google Drive', G && G.has('docs') ? 'Маэстро құжатты сақтайды, Drive-тағы файлдарды тауып оқиды (Docs, Sheets, Slides). Ештеңе өшірмейді'
-        : 'ҚМЖ, тестті файл етіп сақтау қазір де жұмыс істейді. Қоссаң, Маэстро Drive-тағы құжаттарыңды тауып оқиды',
-        G && G.has('docs') ? on : `<button type="button" class="conn-btn" data-gdocs>${G && G.linkedTo('docs') ? 'Жаңарту' : 'Қосу'}</button>`),
+      gHelp(),
+      gRow('gmail', 'mail', 'Gmail', 'Маэстро хаттарыңды санаттайды (жарнама, маңызды). Тек оқиды. Сұрағанда жіберуші мен тақырып ЖИ-ге барады, хат мәтіні бармайды',
+        'Қоссаң, Маэстро кіріс хаттарды қарап, қайсысы жарнама, қайсысы маңызды екенін айтады (тек оқиды)'),
+      gRow('drive', 'docs', 'Google Drive', 'Маэстро Drive-тағы файлдарды тауып оқиды (Docs, Sheets, Slides), құжатты сақтайды. Ештеңе өшірмейді',
+        'ҚМЖ, тестті файл етіп сақтау қазір де жұмыс істейді. Қоссаң, Маэстро Drive-тағы құжаттарыңды тауып оқиды'),
     ].join('');
   }
   window.groowinRenderConn = renderConn;
@@ -935,14 +978,8 @@
     if (e.target.closest('[data-morning-time]')) return;
     if (e.target.closest('[data-morning]')) { window.GroowinApp.setMorning(!window.GroowinApp.morningOn()); renderConn(); return; }
     if (e.target.closest('[data-calperm]')) { window.GroowinApp.askCalendar(); return; }
-    if (e.target.closest('[data-gmail]')) {
-      window.groowinGoogle.connect('mail').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Gmail-ды оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Gmail қосылмады: ' + er.message));
-      return;
-    }
-    if (e.target.closest('[data-gdocs]')) {
-      window.groowinGoogle.connect('docs').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Drive-ты оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Drive қосылмады: ' + er.message));
-      return;
-    }
+    if (e.target.closest('[data-gprobe]')) { const b = e.target.closest('[data-gprobe]'); b.disabled = true; b.textContent = 'Тексеріп жатыр…'; window.groowinGoogle.probe().then(renderConn, renderConn); return; }
+    if (e.target.closest('[data-gdismiss]')) { localStorage.removeItem('groowin-google-want'); window.groowinGoogle.say(''); return; }
     if (e.target.closest('[data-pinw]')) { window.GroowinApp.pinWidget(); let n = 0; const t = setInterval(() => { renderConn(); if (++n > 30 || window.GroowinApp.hasWidget()) clearInterval(t); }, 1500); return; }
     if (e.target.closest('[data-appset]')) { window.GroowinApp.appSettings(); return; }
     const g = e.target.closest('[data-conn-g]');
@@ -950,12 +987,18 @@
       const G = window.groowinGoogle;
       if (!G) return;
       if (g.dataset.connG === 'off') { G.forget(); renderConn(); return; }
-      G.connect(g.dataset.connG).catch((er) => { g.textContent = 'Қосылмады: ' + er.message; });
+      g.disabled = true;
+      localStorage.removeItem('groowin-google-pending');
+      G.connect(g.dataset.connG).then((how) => { g.textContent = how === 'browser' ? 'Браузерде жалғастыр' : 'Google ашылуда…'; })
+        .catch((er) => { localStorage.removeItem('groowin-google-want'); G.say('Google ашылмады: ' + (er.message || 'желі жоқ'), true); });
       return;
     }
     if (e.target.closest('#account-open')) setTimeout(renderConn, 0);
   });
   document.addEventListener('groowin:google', () => renderConn());
+  // Google-дан қолмен оралды: рұқсат келмесе, бірнеше секундтан кейін көмек көрсетіледі
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && window.groowinGoogle && localStorage.getItem('groowin-google-want')) setTimeout(renderConn, 4500); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) renderConn(); });
 
   function renderMemory() {
     const box = $('m-mem');
@@ -1213,6 +1256,7 @@
       // Агент циклі: Маэстро құрал шақырса, нәтижесін беріп қайта сұраймыз (ең көбі 3 айналым)
       const extra = [];
       const steps = [];
+      let gneed = '';
       let d;
       for (let round = 0; round < 4; round++) {
         const r = await fetch(ENDPOINT, {
@@ -1232,6 +1276,7 @@
         if (el) el.textContent = steps[steps.length - 1] + '…';
         thinkNote = steps[steps.length - 1];
         const res = await Promise.all(calls.map(runTool));
+        calls.forEach((c) => { const k = c.name === 'gmail_inbox' ? 'mail' : /^drive_/.test(c.name) ? 'docs' : ''; if (k && window.groowinGoogle && /none|expired/.test(window.groowinGoogle.state(k))) gneed = k; });
         extra.push({ role: 'assistant', content: JSON.stringify({ reply: d.reply, actions: calls }) });
         extra.push({ role: 'user', content: 'ҚҰРАЛ НӘТИЖЕСІ (қолданушы көрмейді, сен оқы):\n' + JSON.stringify(res).slice(0, 6000) + '\nЕнді осыған сүйеніп қолданушыға толық жауап бер (дереккөзін көрсет). Тағы дерек керек болса ғана тағы құрал шақыр.' });
       }
@@ -1242,6 +1287,10 @@
       // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
       if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
       msg = { role: 'assistant', content: d.reply, actions: acts, next, steps, at: Date.now() };
+      // Модель құралды шақырмай «қосылмаған» десе де, батырма шықсын
+      const gq = (lastQ && lastQ.content) || '';
+      if (!gneed && !acts.some((x) => x && /^(email_draft|drive_save)$/.test(x.do))) gneed = /gmail|гма[ий]л|почта|пошта(м|н)|хаттар/i.test(gq) ? 'mail' : /google drive|гугл диск|\bdrive\b|драйв/i.test(gq) ? 'docs' : '';
+      if (gneed && window.groowinGoogle && /none|expired/.test(window.groowinGoogle.state(gneed))) msg.gneed = gneed;
       msg.notes = applyActions(msg.actions);
       }
     } catch (e) {

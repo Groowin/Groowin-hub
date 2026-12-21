@@ -3,7 +3,7 @@
   Кіру Supabase арқылы (account.js): Google рұқсат сұрайды, қайтқанда provider_token береді.
   Токен 1 сағат жұмыс істейді, сосын бір батырмамен қайта қосылады (Google рұқсатты есте сақтайды).
   Рұқсаттар ең аз: drive.file (тек Groowin жасаған файлдар), calendar.events (оқиғалар), gmail.readonly (тек оқу: хат санаттары).
-  Рұқсат әр қызметке бөлек сұралады (Calendar не Drive).
+  Gmail мен Drive бір терезеде бірге сұралады, Calendar бөлек. Берілген рұқсат Google-дан тексеріледі (tokeninfo).
 
   Тікелей қосылым Google тексеруін талап етеді. Оған дейін Google рұқсатсыз жолы бар:
   calLink — Google Calendar-да толтырылған оқиға ашылады, қолданушы тек «Сақтау» басады;
@@ -12,7 +12,22 @@
 (function () {
   const KEY = 'groowin-google';
   const SC = { cal: 'https://www.googleapis.com/auth/calendar.events', drive: 'https://www.googleapis.com/auth/drive.file', mail: 'https://www.googleapis.com/auth/gmail.readonly', docs: 'https://www.googleapis.com/auth/drive.readonly' };
-  const SCOPES = SC.drive + ' ' + SC.cal;
+  const NAMES = { cal: 'Күнтізбе', drive: 'Drive', mail: 'Gmail', docs: 'Drive' };
+  const WANT = 'groowin-google-want', NOTE = 'groowin-google-note';
+  const PROBE = { mail: 'https://gmail.googleapis.com/gmail/v1/users/me/profile', docs: 'https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)' };
+  const API_OFF = /not been used|is disabled|accessNotConfigured|SERVICE_DISABLED/i;
+  // Токенде нақты қандай рұқсат бар: тізім, 'bad' (жарамсыз) не null (тексере алмадық)
+  async function scopesOf(token) {
+    for (let i = 0; i < 2; i++) {
+      try {
+        const r = await fetch('https://oauth2.googleapis.com/tokeninfo', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'access_token=' + encodeURIComponent(token) });
+        if (r.ok) return String((await r.json()).scope || '').split(/\s+/);
+        if (r.status === 400) return 'bad';
+      } catch (e) { /* қайталаймыз */ }
+      await new Promise((f) => setTimeout(f, 800));
+    }
+    return null;
+  }
   const pad = (n) => String(n).padStart(2, '0');
   const mdHtml = (text) => String(text || '').slice(0, 60000)
     .replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
@@ -25,39 +40,80 @@
   const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Almaty'; } catch (e) { return 'Asia/Almaty'; } })();
 
   const g = {
-    SCOPES,
     // Бір рет қосылған ба (токен ескірсе де): Маэстро «қайта қосу» ұсынады
     linked: () => !!store.get(KEY, null),
     token() { const t = store.get(KEY, null); return t && t.token && t.exp > Date.now() + 60e3 ? t.token : null; },
     ready() { return !!this.token(); },
-    // Осы қызметке (cal | drive) тікелей рұқсат бар ма
-    has(kind) { const t = store.get(KEY, null); return this.ready() && (!t.kinds || t.kinds.includes(kind)); },
+    // Осы қызметке (cal | drive | mail | docs) нақты рұқсат бар ма және ол қызмет істеп тұр ма
+    has(kind) { const t = store.get(KEY, null); return this.ready() && (!t.kinds || t.kinds.includes(kind)) && !(t.err && t.err[kind]); },
     linkedTo(kind) { const t = store.get(KEY, null); return !!t && (!t.kinds || t.kinds.includes(kind)); },
-    save(token, sec) {
+    // Бір қызметтің күйі: ok | off (API өшірулі) | bad (басқа қате) | expired | none
+    state(kind) {
+      const t = store.get(KEY, null);
+      if (!t || (t.kinds && !t.kinds.includes(kind))) return 'none';
+      if (!this.token()) return 'expired';
+      return (t.err && t.err[kind]) || 'ok';
+    },
+    // Қосу басталды, бірақ Google-дан жауап келген жоқ (мысалы, «Access blocked» беті кері қайтармайды)
+    pending() { const w = store.get(WANT, null); return !!w && Date.now() - (w.at || 0) < 60 * 60e3 && Date.now() - (w.at || 0) > 4000; },
+    note: () => store.get(NOTE, null),
+    say(text, bad) { if (text) store.set(NOTE, { text, bad: !!bad, at: Date.now() }); else localStorage.removeItem(NOTE); document.dispatchEvent(new CustomEvent('groowin:google')); },
+
+    /* Токен тек Google-дан жаңа қайтқанда (адрестегі #provider_token) келеді. Сессияда сақталған ескі кіру токені қабылданбайды:
+       оның Gmail/Drive рұқсаты жоқ. Не берілгенін Google-дың өзінен сұраймыз, өйткені терезеде белгі қойылмай қалуы мүмкін. */
+    async save(token, sec) {
       if (!token) return;
-      const old = store.get(KEY, {}) || {};
-      // Тек «Қосу» басылғаннан кейін келген токенді аламыз. Жай Google-мен кіру токенінде Gmail/Drive рұқсаты жоқ,
-      // ал supabase әр қайта жүктелгенде ескі токенді қайта береді: екеуі де бұрынғы дұрыс токенді бұзбасын.
-      const w = store.get('groowin-google-want', null);
-      const want = w && Array.isArray(w.kinds) && Date.now() - (w.at || 0) < 15 * 60e3 ? w.kinds : null;
-      if (!want || token === old.token) return;
-      const kinds = [...new Set([...(old.kinds || []), ...want])];
-      localStorage.removeItem('groowin-google-want');
+      const w = store.get(WANT, null);
+      const want = (w && Array.isArray(w.kinds) && w.kinds) || [];
+      const old = store.get(KEY, null) || {};
+      const sc = await scopesOf(token);
+      let kinds;
+      if (sc === 'bad') { localStorage.removeItem(WANT); if (want.length) this.say('Google жіберген рұқсат жарамсыз болып шықты. Қайта «Қосу» бас.', true); return; }
+      if (sc) kinds = Object.keys(SC).filter((k) => sc.includes(SC[k]) || (k === 'mail' && sc.includes('https://mail.google.com/')) || ((k === 'drive' || k === 'docs') && sc.includes('https://www.googleapis.com/auth/drive')));
+      else kinds = want; // тексеру мүмкін болмады (желі): сұралғанын аламыз, төмендегі сынақ нақтылайды
+      localStorage.removeItem(WANT);
+      if (!kinds.length) { if (want.length) this.say('Google кіргізді, бірақ рұқсат берілмеді. «Қосу» бас та, Google терезесінде Gmail мен Drive тұсындағы белгілерді қойып, «Жалғастыру» бас.', true); return; }
+      const same = old.kinds && old.kinds.every((k) => kinds.includes(k));
+      if (!same) { localStorage.removeItem('groowin-google-cal'); localStorage.removeItem('groowin-google-mail'); }
       store.set(KEY, { token, kinds, exp: Date.now() + Math.min(Number(sec) || 3600, 3600) * 1000 - 120e3, at: Date.now() });
+      const miss = want.filter((k) => !kinds.includes(k));
+      this.say(miss.length ? 'Мынаған белгі қойылмаған: ' + [...new Set(miss.map((k) => NAMES[k]))].join(', ') + '. Керек болса, «Қосу» бас та, Google терезесінде белгісін қой.' : '', true);
+      await this.probe();
+    },
+    /* Рұқсат бар болса да, Google Cloud-та API өшірулі болуы мүмкін: әр қызметке бір жеңіл сұрау жіберіп көреміз */
+    async probe() {
+      const t = store.get(KEY, null);
+      if (!t || !this.token()) return;
+      const err = {};
+      await Promise.all(Object.keys(PROBE).filter((k) => !t.kinds || t.kinds.includes(k)).map(async (k) => {
+        try {
+          const r = await fetch(PROBE[k], { headers: { Authorization: 'Bearer ' + t.token } });
+          if (r.ok) return;
+          const m = r.status === 403 ? await r.text() : '';
+          err[k] = API_OFF.test(m) ? 'off' : r.status === 403 ? 'bad' : null;
+        } catch (e) { /* желі жоқ: қосылымды бұзбаймыз */ }
+      }));
+      const now = store.get(KEY, null);
+      if (!now || now.token !== t.token) return;
+      now.err = Object.fromEntries(Object.entries(err).filter(([, v]) => v));
+      store.set(KEY, now);
       document.dispatchEvent(new CustomEvent('groowin:google'));
     },
-    forget() { localStorage.removeItem(KEY); localStorage.removeItem('groowin-google-cal'); localStorage.removeItem('groowin-google-mail'); document.dispatchEvent(new CustomEvent('groowin:google')); },
-    // Бір рет бәріне рұқсат: Calendar, Drive, Gmail, Drive оқу бір Google терезесінде
-    connectAll() {
-      const kinds = Object.keys(SC);
-      store.set('groowin-google-want', { kinds, at: Date.now() });
-      if (window.groowinAccount) return window.groowinAccount.connectGoogle(kinds.map((k) => SC[k]).join(' '));
-      return Promise.reject(new Error('Аккаунт модулі жоқ'));
+    // Google не Supabase қатемен қайтарды (#error=…)
+    failed(code, desc) {
+      localStorage.removeItem(WANT);
+      const d = String(desc || '').slice(0, 160);
+      this.say(/access_denied/.test(code + d) ? 'Рұқсат берілмеді: Google терезесі жабылды не «Бас тарту» басылды. Қайта «Қосу» басып, соңына дейін өт.' : 'Google қатесі: ' + (d || code || 'белгісіз') + '. Қайта көр.', true);
     },
-    // kind: 'cal' | 'drive' — тек керек рұқсат сұралады (бұрын берілгені сақталады)
+    forget() { [KEY, WANT, NOTE, 'groowin-google-cal', 'groowin-google-mail'].forEach((k) => localStorage.removeItem(k)); document.dispatchEvent(new CustomEvent('groowin:google')); },
+    // Gmail мен Drive бір терезеде бірге сұралады (екі рет өтпеу үшін). Күнтізбе бөлек.
     connect(kind) {
-      if (SC[kind]) { const t = store.get(KEY, null); store.set('groowin-google-want', { kinds: [...new Set([...((t && t.kinds) || []), kind])], at: Date.now() }); }
-      if (window.groowinAccount) return window.groowinAccount.connectGoogle(SC[kind] || SCOPES);
+      const kinds = kind === 'cal' ? ['cal'] : ['mail', 'docs', 'drive'];
+      const t = store.get(KEY, null);
+      const again = !!t && Array.isArray(t.kinds) && kinds.every((k) => t.kinds.includes(k));
+      store.set(WANT, { kinds, at: Date.now() });
+      localStorage.removeItem(NOTE);
+      if (window.groowinAccount) return window.groowinAccount.connectGoogle(kinds.map((k) => SC[k]).join(' '), again);
       return Promise.reject(new Error('Аккаунт модулі жоқ'));
     },
 
@@ -97,14 +153,14 @@
 
     async api(url, opt = {}) {
       const token = this.token();
-      if (!token) throw Object.assign(new Error('Google қосылымының мерзімі бітті'), { code: 'auth' });
+      if (!token) throw Object.assign(new Error('Google қосылымының мерзімі бітті (Google 1 сағатқа ғана береді): «Жаңарту» бас'), { code: 'auth' });
       const r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token, ...(opt.headers || {}) } });
       if (r.status === 401) { const t = store.get(KEY, {}); t.exp = 0; store.set(KEY, t); throw Object.assign(new Error('Google қайта қосуды сұрайды'), { code: 'auth' }); }
       if (r.status === 403) {
         const d = await r.json().catch(() => ({}));
         const m = (d.error && d.error.message) || '';
         if (/insufficient/i.test(m)) { const t = store.get(KEY, {}); t.exp = 0; store.set(KEY, t); throw Object.assign(new Error('Google рұқсаты жетпейді: Профиль → Қосылымдар → «Жаңарту» бас'), { code: 'auth' }); }
-        throw Object.assign(new Error(/not been used|disabled/i.test(m) ? 'Google Cloud-та бұл API қосылмаған (Calendar API / Drive API).' : 'Google рұқсат бермеді: ' + m.slice(0, 120)), { code: 'forbidden' });
+        throw Object.assign(new Error(API_OFF.test(m) ? 'Google Cloud-та бұл қызметтің API-і қосылмаған: Профиль → Қосылымдар' : 'Google рұқсат бермеді: ' + m.slice(0, 120)), { code: 'forbidden' });
       }
       if (!r.ok) throw new Error('Google қатесі: ' + r.status);
       return r.status === 204 ? null : r.json();

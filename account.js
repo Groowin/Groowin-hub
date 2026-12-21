@@ -19,13 +19,42 @@
 
   // Android қосымшасынан Google-ға кірген адам браузерде осында қайтады:
   // кіру деректерін Groowin қосымшасына береміз
-  if (/[?&]app-auth=1/.test(location.search) && /access_token=/.test(location.hash)) {
-    const hash = location.hash;
+  // Google не Supabase қатесі ?error=… не #error=… болып келеді
+  const urlError = (() => {
+    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+    const code = h.get('error') || q.get('error');
+    return code ? { code, desc: h.get('error_description') || q.get('error_description') || '' } : null;
+  })();
+  if (/[?&]app-auth=1/.test(location.search) && (urlError || /access_token=/.test(location.hash))) {
+    const hash = urlError ? '#' + new URLSearchParams({ error: urlError.code, error_description: urlError.desc }) : location.hash;
     history.replaceState(null, '', location.pathname);
-    document.querySelector('.intro h1').textContent = 'Кірдің';
+    document.querySelector('.intro h1').textContent = urlError ? 'Рұқсат берілмеді' : 'Кірдің';
     document.querySelector('.intro p').innerHTML = 'Groowin қосымшасы өзі ашылуы керек. Ашылмаса, <a href="groowin://auth' + hash.replace(/"/g, '') + '">осы жерді бас</a>.';
     location.href = 'groowin://auth' + hash;
     return;
+  }
+  // Қатені supabase кітапханасынан бұрын өзіміз аламыз, адрес таза қалады
+  if (urlError) history.replaceState(null, '', location.pathname);
+  // Google-дан жаңа қайтқан токен: тек осы ғана қабылданады (сессияда жатқан ескі токен емес)
+  const freshToken = new URLSearchParams(location.hash.slice(1)).get('provider_token');
+  if (freshToken || urlError) document.addEventListener('DOMContentLoaded', () => {
+    if (freshToken && window.groowinGoogle) { const l = linking(); window.groowinGoogle.save(freshToken, 3600); if (l) openConn(); }
+    if (urlError) authFailed(urlError);
+  });
+  function authFailed(e) {
+    if (window.groowinGoogle && localStorage.getItem('groowin-google-want')) { window.groowinGoogle.failed(e.code, e.desc); openConn(); return; }
+    if (!dlg.open) dlg.showModal();
+    say('Google арқылы кіру аяқталмады: ' + (/access_denied/.test(e.code) ? 'рұқсат берілмеді.' : (e.desc || e.code).slice(0, 160)), 'err');
+  }
+  // «Қосу» профильден басталды ма (чаттағы әрекет болса, оған maestro.js өзі қайтады)
+  const linking = () => !!localStorage.getItem('groowin-google-want') && !localStorage.getItem('groowin-google-pending');
+  // Нәтиже көрінетін жер: Профиль → Қосылымдар
+  function openConn() {
+    if (document.documentElement.classList.contains('gate-lock')) return;
+    if (!dlg.open) dlg.showModal();
+    if (window.groowinRenderConn) window.groowinRenderConn();
+    const s = document.querySelector('#conn-list .conn-ghelp') || document.querySelector('#conn-list .conn-row:last-child');
+    if (s) s.scrollIntoView({ block: 'center' });
   }
   let sb = null;
   let user = null;
@@ -43,8 +72,6 @@
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
         });
         sb.auth.onAuthStateChange((_e, session) => {
-          // Google рұқсат берген соң: Calendar/Drive токенін сақтаймыз (google.js)
-          if (session && session.provider_token && window.groowinGoogle) window.groowinGoogle.save(session.provider_token, 3600);
           setUser(session ? session.user : null);
         });
         resolve(sb);
@@ -211,11 +238,15 @@
 
   /* ---------- Google қосылымы (Calendar, Drive) ---------- */
   // Google рұқсат сұрайды. Қайтқанда provider_token келеді, оны google.js сақтайды.
-  async function connectGoogle(scopes) {
+  // again: рұқсат бұрын берілген, тек мерзімін жаңартамыз. Онда келісім терезесі қайта көрсетілмейді
+  async function connectGoogle(scopes, again) {
     await load();
     const base = location.origin + location.pathname;
-    try { localStorage.setItem('groowin-google-return', String(Date.now())); } catch (e) {}
-    const opts = { scopes, queryParams: { prompt: 'consent', include_granted_scopes: 'true', access_type: 'online' } };
+    const queryParams = { include_granted_scopes: 'true', access_type: 'online' };
+    if (!again) queryParams.prompt = 'consent';
+    // Хабқа кірген аккаунт алдын ала таңдалады: басқасын таңдаса, хабтың өзі басқа аккаунтқа ауысып кетер еді
+    if (user && user.email) queryParams.login_hint = user.email;
+    const opts = { scopes, queryParams };
     if (native) {
       const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { ...opts, redirectTo: base + '?app-auth=1', skipBrowserRedirect: true } });
       if (error) throw error;
@@ -239,17 +270,24 @@
 
   // Қосымшаға Google-дан қайтқанда бет қайта жүктелмейді, тек # өзгереді
   async function takeHashSession() {
+    if (/^#error=/.test(location.hash)) {
+      const e = new URLSearchParams(location.hash.slice(1));
+      history.replaceState(null, '', location.pathname);
+      authFailed({ code: e.get('error') || '', desc: e.get('error_description') || '' });
+      return;
+    }
     if (!/access_token=/.test(location.hash)) return;
     const h = new URLSearchParams(location.hash.slice(1));
     history.replaceState(null, '', location.pathname + location.search);
     try {
       await load();
+      const l = linking();
       if (h.get('provider_token') && window.groowinGoogle) window.groowinGoogle.save(h.get('provider_token'), 3600);
       const { error } = await sb.auth.setSession({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token') });
       if (error) throw error;
-      if (dlg.open) dlg.close();
+      if (l) openConn(); else if (dlg.open) dlg.close();
     } catch (e) {
-      dlg.showModal();
+      if (!dlg.open) dlg.showModal();
       say('Кіру аяқталмады. Қайта көр.', 'err');
     }
   }

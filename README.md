@@ -75,3 +75,14 @@ Releases → `latest` → `Groowin.apk`.
 - Жариялау: функцияның `index.ts` файлы бір жол ғана, GitHub-тағы нақты коммиттен импорттайды:
   `import "https://raw.githubusercontent.com/Groowin/Groowin-hub/<коммит>/supabase/functions/research/index.ts";`
   Кері қайтару үшін алдыңғы коммиттің нөмірін қоясың.
+
+## Gmail және Google Drive қосылымы
+
+Кодта бәрі дайын, бірақ рұқсатты Google Cloud жобасы береді (Supabase-тегі Google client осы жобадан):
+
+1. Google Auth Platform → Audience: күйі «Testing» болса, «Test users» тізіміне пайдаланушының Gmail-ы қосылады.
+   «In production» болса, ештеңе ауыстырма: сол client платформаға кіруге де керек.
+2. APIs & Services → Library: Gmail API және Google Drive API қосылған болуы керек (Enable).
+3. Рұқсат 1 сағатқа беріледі, сосын «Жаңарту» басылады.
+
+Қандай қадам жетпей тұрғанын Профиль → Қосылымдар өзі көрсетеді (google.js: `state`, `probe`).
