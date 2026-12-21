@@ -2,7 +2,7 @@
 // 1) Жоспар: күшті модель (OpenRouter, әдепкі Nemotron Ultra) сұрақты 3-5 іздеу сұрауына бөледі.
 // 2) Іздеу: Gemini + Google Search (grounding) әр сұрау бойынша нақты дерек пен сілтеме әкеледі.
 // 3) Қорытынды: сол модель табылғанды салыстырып, қазақша есеп жазады, дереккөзге [1] сілтемемен.
-// Кілттер Secrets-те: OPENROUTER_API_KEY, GEMINI_API_KEY. Модель: RESEARCH_MODEL, болмаса MAESTRO_MODEL.
+// Кілттер Secrets-те: OPENROUTER_API_KEY, GEMINI_API_KEY. Модель: RESEARCH_MODEL, болмаса nvidia/nemotron-3.5-super-vl:free (MAESTRO_MODEL қолданылмайды).
 // Кіру Маэстромен бірдей: hub_access тізіміндегі Groowin аккаунты керек.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -18,7 +18,7 @@ const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 15);
 // Күшті модель: Маэстроның MAESTRO_URL/KEY/MODEL баптауы (Nemotron), болмаса OpenRouter
 const LLM_URL = Deno.env.get("MAESTRO_URL") ?? "https://openrouter.ai/api/v1/chat/completions";
 const llmKey = () => Deno.env.get("MAESTRO_KEY") || Deno.env.get("OPENROUTER_API_KEY") || "";
-const MODEL = Deno.env.get("RESEARCH_MODEL") ?? Deno.env.get("MAESTRO_MODEL") ?? "nvidia/nemotron-3-ultra-550b-a55b:free";
+const MODEL = Deno.env.get("RESEARCH_MODEL") ?? "nvidia/nemotron-3.5-super-vl:free";
 const GEM_MODEL = Deno.env.get("RESEARCH_SEARCH_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const GEM = (m: string) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
 

@@ -192,6 +192,8 @@ class MainActivity : Activity() {
         /** Таңғы шолу (06:10): қосулы ма / қосу-өшіру */
         @JavascriptInterface fun morningOn(): Boolean = Morning.on(this@MainActivity)
         @JavascriptInterface fun setMorning(v: Boolean) { Morning.setOn(this@MainActivity, v) }
+        @JavascriptInterface fun morningTime(): String = "%02d:%02d".format(Morning.hour(this@MainActivity), Morning.minute(this@MainActivity))
+        @JavascriptInterface fun setMorningTime(h: Int, m: Int) { Morning.setTime(this@MainActivity, h, m) }
 
         /** Еске салғыш: орындалмаған, мерзімі бар қадамдар (plans.js) */
         @JavascriptInterface fun setReminders(json: String) {

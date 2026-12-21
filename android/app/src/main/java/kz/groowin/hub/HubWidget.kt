@@ -15,14 +15,19 @@ import org.json.JSONObject
 import java.util.Calendar
 
 /**
- * Үй экранының виджеті: бір плитка, ішінде бір функция. Саусақпен сырғытса, келесі плитка шығады
- * (StackView): жоспар, English күн сөзі, English қатары, бүгінгі мереке не тарихи күн, физика фактісі.
+ * Үй экранының виджеті: бір ұзын көлденең плитка, ішінде бір функция. Саусақпен сырғытса, келесі шығады
+ * (ListView, әр элемент виджет биіктігіндей: артындағылары көрінбейді): жоспар, English күн сөзі, English қатары, бүгінгі мереке не тарихи күн, физика фактісі.
  * Плитканы басса, хабтың сол бөлімі ашылады.
  * Деректер: «Жобаларым» тізімі (Reminders сақтаған "plan") және English прогресі (хаб беретін "w_en").
  */
 class HubWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         ids.forEach { update(ctx, mgr, it) }
+    }
+
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: android.os.Bundle) {
+        update(ctx, mgr, id)
+        mgr.notifyAppWidgetViewDataChanged(id, R.id.w_stack)
     }
 
     companion object {
@@ -63,7 +68,7 @@ class HubWidget : AppWidgetProvider() {
             } catch (_: Exception) {}
         }
 
-        data class Page(val kicker: String, val title: String, val sub: String, val bg: Int, val path: String)
+        data class Page(val ic: String, val kicker: String, val title: String, val sub: String, val bg: Int, val path: String)
 
         private fun day(c: Calendar) = "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
 
@@ -95,9 +100,9 @@ class HubWidget : AppWidgetProvider() {
                     late > 0 -> "$late қадам кешікті"
                     else -> "Бүгін $today қадам"
                 }
-                out.add(Page(head, title, next?.let { "Келесі: ${it.second}" } ?: "Жоспарыңды аш", R.drawable.w_pg_plan, "#plan"))
+                out.add(Page("📅", head, title, next?.let { "Келесі: ${it.second}" } ?: "Жоспарыңды аш", R.drawable.w_pg_plan, "#plan"))
             } else {
-                out.add(Page(head, "Бүгін жоспар бос", "Маэстроға күн жоспарын құрғыз", R.drawable.w_pg_plan, "#plan"))
+                out.add(Page("📅", head, "Бүгін жоспар бос", "Маэстроға күн жоспарын құрғыз", R.drawable.w_pg_plan, "#plan"))
             }
 
             // 2) English күн сөзі
@@ -107,20 +112,20 @@ class HubWidget : AppWidgetProvider() {
                 if (ws != null && ws.length() > 0 && from.isNotEmpty()) {
                     val off = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(from), java.time.LocalDate.now()).toInt()
                     val o = ws.getJSONObject(((off % ws.length()) + ws.length()) % ws.length())
-                    out.add(Page("English · күн сөзі", o.getString("en"), o.getString("kk"), R.drawable.w_pg_en, "english/"))
+                    out.add(Page("🔤", "English · күн сөзі", o.getString("en"), o.getString("kk"), R.drawable.w_pg_en, "english/"))
                 }
             } catch (_: Exception) {}
 
             // 3) English қатары
-            if (streak > 0) out.add(Page("English · қатар", "$streak күн қатар", if (enToday > 0) "Бүгінгі жұмыс бітті ✓" else "Бүгін 5 минут жетеді", R.drawable.w_pg_streak, "english/"))
+            if (streak > 0) out.add(Page("🔥", "English · қатар", "$streak күн қатар", if (enToday > 0) "Бүгінгі жұмыс бітті ✓" else "Бүгін 5 минут жетеді", R.drawable.w_pg_streak, "english/"))
 
             // 4) Мереке не тарихи күн
             val k = "%02d-%02d".format(cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
-            Morning.HOLIDAYS[k]?.let { out.add(Page("Бүгін мереке", it, head, R.drawable.w_pg_day, "#maestro=" + Uri.encode("Бүгінгі мереке туралы айтып бер"))) }
-            Morning.HISTORY[k]?.let { out.add(Page("Тарихта бүгін", it, "Маэстродан сұра", R.drawable.w_pg_day, "#maestro=" + Uri.encode("Бүгін тарихта не болған? $it"))) }
+            Morning.HOLIDAYS[k]?.let { out.add(Page("🎉", "Бүгін мереке", it, head, R.drawable.w_pg_day, "#maestro=" + Uri.encode("Бүгінгі мереке туралы айтып бер"))) }
+            Morning.HISTORY[k]?.let { out.add(Page("📜", "Тарихта бүгін", it, "Маэстродан сұра", R.drawable.w_pg_day, "#maestro=" + Uri.encode("Бүгін тарихта не болған? $it"))) }
 
             // 5) Физика фактісі
-            out.add(Page("Білесің бе?", FACTS[cal.get(Calendar.DAY_OF_YEAR) % FACTS.size], "Физика", R.drawable.w_pg_fact, "#maestro"))
+            out.add(Page("⚛️", "Білесің бе?", FACTS[cal.get(Calendar.DAY_OF_YEAR) % FACTS.size], "Физика", R.drawable.w_pg_fact, "#maestro"))
             return out
         }
 
@@ -144,21 +149,39 @@ class HubWidget : AppWidgetProvider() {
 
 /** StackView беттерін береді: әр бет өз түсімен */
 class HubStackService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = Factory(applicationContext)
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        Factory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
 
-    private class Factory(val ctx: Context) : RemoteViewsFactory {
+    private class Factory(val ctx: Context, val wid: Int) : RemoteViewsFactory {
         private var items: List<HubWidget.Companion.Page> = emptyList()
-        override fun onCreate() { items = HubWidget.pages(ctx) }
-        override fun onDataSetChanged() { items = HubWidget.pages(ctx) }
+        private var hDp = 68
+        private fun load() {
+            items = HubWidget.pages(ctx)
+            try {
+                val o = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(wid)
+                val port = ctx.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val h = o.getInt(if (port) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                if (h >= 40) hDp = h
+            } catch (_: Exception) {}
+        }
+        override fun onCreate() { load() }
+        override fun onDataSetChanged() { load() }
         override fun onDestroy() {}
         override fun getCount() = items.size
         override fun getViewAt(pos: Int): RemoteViews {
             val p = items[pos]
             val v = RemoteViews(ctx.packageName, R.layout.w_page)
+            if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_item, hDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
+            v.setTextViewText(R.id.w_ic, p.ic)
             v.setTextViewText(R.id.w_k, p.kicker)
             v.setTextViewText(R.id.w_t, p.title)
             v.setTextViewText(R.id.w_s, p.sub)
+            val long = p.title.length > 44
+            v.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_SP, if (long) 12f else 14f)
+            v.setInt(R.id.w_t, "setMaxLines", if (long) 3 else 2)
+            v.setViewVisibility(R.id.w_s, if (long || p.sub.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
+            v.setTextViewText(R.id.w_n, "${pos + 1}/${items.size}")
             v.setOnClickFillInIntent(R.id.w_page, Intent().setData(Uri.parse(HubWidget.url(p.path))))
             return v
         }

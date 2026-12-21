@@ -287,7 +287,7 @@
       const me = (JSON.parse(localStorage.getItem('groowin-gate') || '{}').email || '');
       ul.innerHTML = (d.list || []).map((x) => `<li>
         <span class="adm-who"><b>${esc(x.note || x.email.split('@')[0])}</b><small>${esc(x.email)}</small></span>
-        <span class="adm-meta">${x.role === 'admin' ? '<span class="adm-badge">Әкімші</span>' : ''}<small>${ago(x.last_seen)}</small></span>
+        <span class="adm-meta">${x.role === 'admin' ? '<span class="adm-badge">Админ</span>' : ''}<small>${ago(x.last_seen)}</small></span>
         ${x.email === me ? '' : `<button type="button" class="adm-x" data-adm-x="${esc(x.email)}" aria-label="${esc(x.email)} рұқсатын алу">Алу</button>`}
       </li>`).join('');
     } catch (e) { ul.innerHTML = `<li class="adm-err">Тізім ашылмады: ${esc(e.message)}</li>`; }

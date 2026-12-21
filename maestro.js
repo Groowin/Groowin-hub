@@ -891,9 +891,7 @@
     const calOk = app && window.GroowinApp.calPerm ? window.GroowinApp.calPerm() : app;
     const wxs = wx.read();
     const row = (ic, title, sub, tail) => `<li class="conn-row"><span class="conn-ic">${CONN_ICON[ic]}</span><span class="conn-txt"><b>${title}</b><small>${sub}</small></span>${tail}</li>`;
-    const allDone = G && G.has('mail') && G.has('docs') && (!app || (calOk && (!alarms.can() || (al && al.notif))));
     box.innerHTML = [
-      allDone ? '' : '<li class="conn-all"><button type="button" class="btn" data-allperm>Маэстроға бәріне рұқсат беру</button><small>Бір рет басасың: күнтізбе, хабарландыру, Gmail, Drive, ауа райы, таңғы шолу бірден қосылады</small></li>',
       row('unem', 'Үнем', n ? `Шығындар қорытындысы · ${n} жазба` : 'Бұл құрылғыда әзірге жазба жоқ', sw('unem')),
       row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
       row('board', 'Groowin платформасы', acc ? 'Кітапхана (оқулықтар, беттерімен), ҚМЖ, жоспарлағыш, материалдар' : 'Жоғарыда аккаунтқа кірсең, Маэстро кітапхана мен ҚМЖ-ларыңды көреді', acc ? on : '<span class="conn-off">кіру керек</span>'),
@@ -903,11 +901,11 @@
         !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>'),
       row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
-      app && window.GroowinApp.setMorning ? row('bell', 'Таңғы шолу 06:10', window.GroowinApp.morningOn() ? 'Күнде таңертең хабарлама: ауа райы, бүгінгі жоспар, мереке не тарихи күн' : 'Өшірулі. Қоссаң, күнде таңертең ауа райы, жоспар, мереке хабарланады',
-        `<button type="button" class="conn-btn" data-morning>${window.GroowinApp.morningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
-      app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Сырғытсаң, келесі плитка шығады: жоспар, English сөзі, мереке, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Бір плитка, сырғытсаң ауысады: жоспар, English сөзі, мереке, физика'
+      app && window.GroowinApp.setMorning ? row('bell', 'Таңғы шолу' + (window.GroowinApp.morningTime ? ' ' + window.GroowinApp.morningTime() : ''), window.GroowinApp.morningOn() ? 'Күнде осы уақытта хабарлама: ауа райы, бүгінгі жоспар, мереке не тарихи күн' : 'Өшірулі. Қоссаң, күнде таңертең ауа райы, жоспар, мереке хабарланады',
+        `${window.GroowinApp.setMorningTime && window.GroowinApp.morningOn() ? `<input type="time" class="conn-time" data-morning-time value="${window.GroowinApp.morningTime()}" aria-label="Хабарлама уақыты">` : ''}<button type="button" class="conn-btn" data-morning>${window.GroowinApp.morningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
+      app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Жоғары-төмен сырғытсаң, келесі шығады: жоспар, English сөзі, мереке, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Бір ұзын плитка, сырғытсаң ауысады: жоспар, English сөзі, мереке, физика'
         : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',
-        window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? on : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
+        window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? '<span class="conn-on conn-ok">✓ қосылды</span>' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
       row('gmail', 'Gmail', G && G.has('mail') ? 'Маэстро хаттарыңды санаттайды (жарнама, маңызды) және хат дайындайды. Тек оқиды, ештеңе жібермейді, өшірмейді'
         : 'Қоссаң, Маэстро кіріс хаттарды қарап, қайсысы жарнама, қайсысы маңызды екенін айтады (тек оқиды)',
         G && G.has('mail') ? on : `<button type="button" class="conn-btn" data-gmail>${G && G.linkedTo('mail') ? 'Жаңарту' : 'Қосу'}</button>`),
@@ -917,6 +915,13 @@
     ].join('');
   }
   window.groowinRenderConn = renderConn;
+  document.addEventListener('change', (e) => {
+    const ti = e.target.closest && e.target.closest('[data-morning-time]');
+    if (!ti || !ti.value) return;
+    const [h, m] = ti.value.split(':').map(Number);
+    try { window.GroowinApp.setMorningTime(h, m); } catch (er) {}
+    renderConn();
+  });
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-conn-toggle]');
     if (t) { conn.toggle(t.dataset.connToggle); renderConn(); return; }
@@ -927,15 +932,7 @@
       if (v && v.trim()) wx.setCity(v.trim()).catch((er) => alert(er.message));
       return;
     }
-    if (e.target.closest('[data-allperm]')) {
-      const c = conn.read(); ['unem', 'wiki', 'weather', 'board'].forEach((k) => { c[k] = true; }); store.set('groowin-conn', c);
-      const A = window.GroowinApp;
-      try { if (A) { A.askNotify && A.askNotify(); A.askCalendar && A.askCalendar(); A.setMorning && A.setMorning(true); } } catch (er) {}
-      const G = window.groowinGoogle;
-      if (G && G.connectAll) G.connectAll().then((how) => { if (how === 'browser') alert('Браузерде Google рұқсаттарын бер. Сосын Groowin-ге қайт.'); }).catch((er) => alert('Google қосылмады: ' + er.message));
-      renderConn(); setTimeout(renderConn, 2500);
-      return;
-    }
+    if (e.target.closest('[data-morning-time]')) return;
     if (e.target.closest('[data-morning]')) { window.GroowinApp.setMorning(!window.GroowinApp.morningOn()); renderConn(); return; }
     if (e.target.closest('[data-calperm]')) { window.GroowinApp.askCalendar(); return; }
     if (e.target.closest('[data-gmail]')) {
@@ -946,7 +943,7 @@
       window.groowinGoogle.connect('docs').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Drive-ты оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Drive қосылмады: ' + er.message));
       return;
     }
-    if (e.target.closest('[data-pinw]')) { window.GroowinApp.pinWidget(); setTimeout(renderConn, 3000); setTimeout(renderConn, 8000); return; }
+    if (e.target.closest('[data-pinw]')) { window.GroowinApp.pinWidget(); let n = 0; const t = setInterval(() => { renderConn(); if (++n > 30 || window.GroowinApp.hasWidget()) clearInterval(t); }, 1500); return; }
     if (e.target.closest('[data-appset]')) { window.GroowinApp.appSettings(); return; }
     const g = e.target.closest('[data-conn-g]');
     if (g) {

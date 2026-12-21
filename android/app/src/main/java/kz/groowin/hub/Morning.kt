@@ -24,8 +24,8 @@ import java.util.Calendar
 object Morning {
     private const val PREFS = "groowin"
     private const val CH = "groowin_morning"
-    private const val HOUR = 6
-    private const val MIN = 10
+    private const val DEF_H = 6
+    private const val DEF_M = 10
 
     // «ай-күн» -> атау. Жылжымалы мерекелер (Ораза айт, Құрбан айт) мұнда жоқ: күні жыл сайын ауысады.
     val HOLIDAYS = mapOf(
@@ -56,6 +56,18 @@ object Morning {
 
     fun on(ctx: Context): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("morning_on", true)
 
+    /** Хабарлама уақыты "сағ:мин" (қолданушы таңдайды, әдепкі 06:10) */
+    fun hour(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("morning_h", DEF_H)
+    fun minute(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("morning_m", DEF_M)
+
+    fun setTime(ctx: Context, h: Int, m: Int) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt("morning_h", h.coerceIn(0, 23)).putInt("morning_m", m.coerceIn(0, 59))
+            .remove("morning_told").apply()
+        cancel(ctx)
+        schedule(ctx)
+    }
+
     fun setOn(ctx: Context, v: Boolean) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("morning_on", v).apply()
         if (v) schedule(ctx) else cancel(ctx)
@@ -70,7 +82,7 @@ object Morning {
         if (!on(ctx)) return
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val c = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, HOUR); set(Calendar.MINUTE, MIN); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            set(Calendar.HOUR_OF_DAY, hour(ctx)); set(Calendar.MINUTE, minute(ctx)); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, c.timeInMillis, pending(ctx))
