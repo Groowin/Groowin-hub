@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_item"
-    android:layout_width="match_parent" android:layout_height="match_parent" android:padding="3dp">
+    android:layout_width="match_parent" android:layout_height="130dp" android:padding="3dp">
     <LinearLayout android:id="@+id/w_page" android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
         <LinearLayout android:id="@+id/w_head" android:layout_width="match_parent" android:layout_height="wrap_content"

@@ -268,6 +268,8 @@ class HubStackService : RemoteViewsService() {
             val p = items[pos]
             // Барлық карточка бірдей: бір макет, хабтың жұмсақ түсі, қара жазу. Жазу орынға қарай өзі кішірейеді, сөйлем үзілмейді
             val v = RemoteViews(ctx.packageName, R.layout.w_page)
+            // Карточка виджет биіктігіндей: бір сырғытуда бір бет
+            if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_item, hDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
             val chip = when (p.bg) {
                 R.drawable.w_pg_plan -> R.drawable.w_chip_ochre
