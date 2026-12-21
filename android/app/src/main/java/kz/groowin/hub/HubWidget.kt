@@ -266,30 +266,28 @@ class HubStackService : RemoteViewsService() {
         override fun getCount() = items.size
         override fun getViewAt(pos: Int): RemoteViews {
             val p = items[pos]
-            // Виджет биік болса (4x2 және одан үлкен), үлкен әріпті карточка; төмен болса, ықшам
-            val big = hDp >= 100
-            val v = RemoteViews(ctx.packageName, if (big) R.layout.w_page_l else R.layout.w_page)
+            // Барлық карточка бірдей: бір макет, хабтың жұмсақ түсі, қара жазу. Жазу орынға қарай өзі кішірейеді, сөйлем үзілмейді
+            val v = RemoteViews(ctx.packageName, R.layout.w_page)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
+            val chip = when (p.bg) {
+                R.drawable.w_pg_plan -> R.drawable.w_chip_ochre
+                R.drawable.w_pg_en -> R.drawable.w_chip_green
+                R.drawable.w_pg_day -> R.drawable.w_chip_lilac
+                R.drawable.w_pg_fact -> R.drawable.w_chip_blue
+                R.drawable.w_pg_fact2 -> R.drawable.w_chip_teal
+                R.drawable.w_pg_fact3 -> R.drawable.w_chip_pink
+                else -> R.drawable.w_chip_coral
+            }
+            v.setInt(R.id.w_icbox, "setBackgroundResource", chip)
             v.setImageViewResource(R.id.w_ic, p.ic)
             v.setTextViewText(R.id.w_k, p.kicker)
             v.setTextViewText(R.id.w_n, "${pos + 1}/${items.size}")
             v.setTextViewText(R.id.w_t, p.title)
             v.setTextViewText(R.id.w_s, p.sub)
-            val n = p.title.length
-            // Виджет биік болған сайын жазу да өседі: бос орын қалмайды
-            val k = (hDp / 130f).coerceIn(1f, 1.8f)
-            val sp = android.util.TypedValue.COMPLEX_UNIT_SP
-            val base = if (big) (if (n <= 30) 28f else if (n <= 60) 22f else 18f) else (if (n <= 28) 17f else if (n <= 45) 14f else 12f)
-            v.setTextViewTextSize(R.id.w_t, sp, if (big) base * k else base)
-            if (big) {
-                v.setTextViewTextSize(R.id.w_k, sp, 14f * k.coerceAtMost(1.35f))
-                v.setTextViewTextSize(R.id.w_s, sp, 16f * k.coerceAtMost(1.4f))
-                v.setTextViewTextSize(R.id.w_chr, sp, 52f * k)
-            }
-            v.setInt(R.id.w_t, "setMaxLines", if (big) (if (hDp >= 150) 5 else 3) else if (n > 45) 3 else 2)
-            // Төмен виджетте ұзын тақырыптың астына кіші жолды сыйғызбаймыз
-            val subOk = p.sub.isNotEmpty() && (if (big) (hDp >= 150 || n <= 30) else n <= 28)
-            v.setViewVisibility(R.id.w_s, if (subOk) android.view.View.VISIBLE else android.view.View.GONE)
+            // Төмен (4x1) виджетте тақырыпқа орын қалсын: жоғарғы жол мен кіші жол жасырылады
+            val low = hDp < 95
+            v.setViewVisibility(R.id.w_head, if (low) android.view.View.GONE else android.view.View.VISIBLE)
+            v.setViewVisibility(R.id.w_s, if (low || p.sub.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
             if (p.pomoEnd > 0) {
                 v.setViewVisibility(R.id.w_t, android.view.View.GONE)
                 v.setViewVisibility(R.id.w_chr, android.view.View.VISIBLE)
