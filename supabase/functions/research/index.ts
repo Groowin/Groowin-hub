@@ -162,7 +162,7 @@ async function orSearch(prompt: string): Promise<{ text: string; sources: Src[] 
         body: JSON.stringify({ model, max_tokens: 1500, temperature: 0.3, plugins: [{ id: "web", max_results: 6 }], messages: [{ role: "user", content: prompt }] }),
         signal: AbortSignal.timeout(50000),
       });
-      if (!r.ok) { console.log("research or-search fail", model, r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); const eb = ""; if (r.status === 429) { await minuteWait(r.headers, ""); break; } if (model === MODEL) badModel.set(model, Date.now() + 5 * 60e3); continue; }
+      if (!r.ok) { console.log("research or-search fail", model, r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); if (r.status === 429) { await minuteWait(r.headers, ""); break; } if (model === MODEL) badModel.set(model, Date.now() + 5 * 60e3); continue; }
       const d = await r.json();
       const m = d.choices?.[0]?.message;
       const text = String(m?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -313,7 +313,7 @@ Deno.serve(async (req) => {
   if (!notes.length) {
     console.log("research no results", queries.length);
     try {
-      const w = await think("Сен Маэстросың. Қазақша, нақты, қысқа жауап бер. Интернетке қолжетімсіз: тек сенімді білгеніңді жаз, нақты баға, рейтинг, мекенжай, пікір сандарын ойдан шығарма, білмесең «тексеру керек» де.", q, 1500);
+      const w = await think("Сен Маэстросың. Қазақша, нақты, қысқа жауап бер. Интернетке қолжетімсіз: тек сенімді білгеніңді жаз, нақты баға, рейтинг, мекенжай, пікір сандарын ойдан шығарма, білмесең «тексеру керек» де.", q, 4000);
       return json({ reply: "⚠ Интернеттен іздей алмадым, сондықтан жауап жалпы білімнен. Нақты деректі (баға, пікір, мекенжай) тексер.\n\n" + w.text, sources: [], queries: [], image, model: w.model });
     } catch { return json({ error: "Іздеу қызметі әзірге жауап бермейді. Бірнеше минуттан соң қайта көр." }, 502); }
   }
