@@ -18,6 +18,8 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 20);
 // Күшті модель: Маэстроның MAESTRO_URL/KEY/MODEL баптауы (Nemotron), болмаса OpenRouter
 const LLM_URL = Deno.env.get("MAESTRO_URL") ?? "https://openrouter.ai/api/v1/chat/completions";
+// Бір провайдердің бірнеше кілті: НАМЕ, НАМЕ_2 (біреуі лимитке тірелсе, екіншісі жұмыс істейді)
+const keyNames = (b: string) => [b, b + "_2", b + "2"].map((k) => Deno.env.get(k)).filter(Boolean) as string[];
 const llmKey = () => Deno.env.get("MAESTRO_KEY") || Deno.env.get("OPENROUTER_API_KEY") || "";
 const MODEL = Deno.env.get("RESEARCH_MODEL") ?? "nvidia/nemotron-3.5-super-vl:free";
 const GEM_MODEL = Deno.env.get("RESEARCH_SEARCH_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
@@ -81,7 +83,7 @@ async function candidates(): Promise<string[]> {
 
 // Күшті модель: алдымен Nemotron (MODEL), сәтсіз/баяу болса Groq/Cerebras/Mistral, содан басқа тегін модельдер, соңында Gemini.
 // until: жалпы мерзім (мс). Ол өтсе, ұзақ күтпей лақтырады, сонда зерттеу тұрып қалмайды.
-async function think(system: string, user: string, maxTokens: number, until = Infinity, tmo = 25000): Promise<{ text: string; model: string }> {
+async function think(system: string, user: string, maxTokens: number, until = Infinity, tmo = 25000, fast = false): Promise<{ text: string; model: string }> {
   const left = () => until - Date.now();
   const cap = (x: number) => Math.max(3000, Math.min(x, left() - 1500));
   const msgs = [{ role: "system", content: system }, { role: "user", content: user }];
@@ -111,24 +113,23 @@ async function think(system: string, user: string, maxTokens: number, until = In
   };
   const cands = key ? await candidates() : [];
   // 1) Негізгі модель (Nemotron)
-  if (cands[0] && left() > 6000) { const o = await orTry(cands[0], cap(tmo)); if (o) return o; }
+  if (!fast && cands[0] && left() > 6000) { const o = await orTry(cands[0], cap(tmo)); if (o) return o; }
   // 2) Жылдам провайдерлер (Маэстро кілттері)
-  for (const p of EXTRA) {
+  for (const p of EXTRA.flatMap((e) => keyNames(e.key).map((k, i) => ({ ...e, k, id: e.name + i })))) {
     if (left() < 6000) break;
-    const k = Deno.env.get(p.key);
-    if (!k || (badModel.get(p.name) ?? 0) > Date.now()) continue;
+    if ((badModel.get(p.id) ?? 0) > Date.now()) continue;
     try {
       const r = await fetch(p.url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + k },
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + p.k },
         body: JSON.stringify({ model: p.model, temperature: 0.4, max_tokens: Math.min(maxTokens, 8000), messages: msgs }),
         signal: AbortSignal.timeout(cap(35000)),
       });
-      if (!r.ok) { console.log("research think fail", p.name, r.status, (await r.text().catch(() => "")).slice(0, 120)); badModel.set(p.name, Date.now() + 3 * 60e3); continue; }
+      if (!r.ok) { console.log("research think fail", p.id, r.status, (await r.text().catch(() => "")).slice(0, 120)); badModel.set(p.id, Date.now() + 3 * 60e3); continue; }
       const d = await r.json();
       const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
       if (text) return { text, model: p.name + "/" + p.model };
-    } catch (e) { console.log("research think err", p.name, (e as Error).name); badModel.set(p.name, Date.now() + 2 * 60e3); }
+    } catch (e) { console.log("research think err", p.id, (e as Error).name); badModel.set(p.id, Date.now() + 2 * 60e3); }
   }
   // 3) Басқа тегін модельдер: екіден артық байқамаймыз
   for (const model of cands.slice(1, 3)) {
@@ -152,7 +153,7 @@ const SEARCH_MODELS = (Deno.env.get("RESEARCH_SEARCH_MODELS") ?? GEM_MODEL)
   .split(",").map((x) => x.trim()).filter(Boolean);
 const dead = new Map<string, number>();
 async function gemini(prompt: string, search: boolean, maxTokens = 2048): Promise<{ text: string; sources: Src[] }> {
-  const keys = ["GEMINI_API_KEY", "GEMINI_API_KEY_2"].map((k) => Deno.env.get(k)).filter(Boolean) as string[];
+  const keys = keyNames("GEMINI_API_KEY");
   if (!keys.length) throw new Error("no gemini key");
   const models = search ? SEARCH_MODELS : [GEM_MODEL];
   for (const model of models) {
@@ -369,7 +370,16 @@ Instagram, Threads, TikTok ашық бет емес (кіруді сұрайды
 const GAP = `Сен зерттеуші-агентсің. Төменде сұрақ пен әзірге табылған деректер бар. Не жетіспейтінін анықта: қайшылық, тексерілмеген сан, көрінбеген қырлар, басқа ашық дереккөздер (2GIS, Reddit, ресми сайт, hh.kz, Telegram арналары). Соған 2-3 жаңа, ӨЗГЕ іздеу сұрауын жаз (бұрынғыны қайталама). Жетеді деп есептесең, бос тізім бер.
 ТЕК JSON қайтар: {"queries":["..."]}`;
 
-const WRITE = `Сен Маэстросың: Groowin хабының ақылды көмекшісі. Төменде қолданушының сұрағы мен интернеттен табылған деректер (нөмірленген дереккөздерімен) бар.
+const FACTS = `Сен дерек жинаушы-агентсің. Төменде қолданушы сұрағы мен іздеу нәтижелері бар (нөмірленген дереккөздермен). Тек сұраққа ҚАТЫСТЫ нақты деректерді алып шық: атауы, мекенжай, телефон, жұмыс уақыты, рейтинг, пікір саны, баға, жалақы, күні, сан. Мәзір, жарнама, «Иконка», «Отзывы» сияқты бет қалдығы, басқа тақырып, басқа мекеме туралы дерек, ескірген дерек: ТАСТА. Әр дерекке қай дереккөзден екенін нөмірімен жаз. Бір затты әртүрлі дереккөз әртүрлі айтса (мысалы әртүрлі мекенжай), екеуін де жеке дерек етіп жаз, біріктірме.
+ТЕК JSON: {"facts":[{"f":"дерек бір сөйлеммен","s":[1,3],"t":"мекенжай|телефон|уақыт|рейтинг|баға|жалақы|сипаттама|басқа"}]}. 40 дерекке дейін.`;
+
+const CHECK = `Сен тексеруші-агентсің. Төменде сұрақ және жинаушы шығарған деректер тізімі (индекспен). Міндетің:
+1) Әр дерек сұраққа сай ма, дұрыс мекемеге/затқа қатысты ма, тексер. Бөтен мекемеге қатысты, ескірген, күмәнді деректі "drop" тізіміне қос.
+2) Бір нәрсе бойынша дерек қайшы болса (әртүрлі мекенжай, телефон, баға), қайсысы шынайы екенін шеш: мекеменің ресми сайты > 2ГИС > басқа сайт; бірнеше дереккөз растаса, сол басым. Шеше алмасаң, қайшылықты ашық көрсет.
+3) Тек бір дереккөзге сүйенген маңызды деректі "single" деп белгіле.
+ТЕК JSON: {"keep":[индекс],"drop":[индекс],"single":[индекс],"conflicts":[{"about":"не туралы","options":["А (дереккөз)","Б (дереккөз)"],"best":"ең сенімдісі немесе белгісіз","why":"неге"}],"confidence":"жоғары|орташа|төмен"}`;
+
+const WRITE = `Сен Маэстросың: Groowin хабының ақылды көмекшісі. Төменде қолданушының сұрағы мен интернеттен табылып, басқа агент тексерген деректер (нөмірленген дереккөздерімен) бар. Деректер тізімінде жоқ нәрсені жазба. Қайшылық болса, табиғи түрде айт.
 Адаммен сөйлескендей жаз: еркін, жылы, сенімді, ақылды досындай. Есеп, анкета, робот үлгісі болмасын. Өзіңді таныстырма, бірден жауаптан баста.
 - Алдымен 1-2 сөйлеммен нақты жауабын айт, сосын қажетін ғана тізіп бер. Қалай тұрса солай: қысқа сұраққа қысқа жауап.
 - Тізім болса, әр нәрсе бір жолда: **атауы** — нақты дерек (рейтинг, пікір саны, баға, жалақы, мекенжай, телефон), соңында дереккөз нөмірі [2]. Ең ықтималы мен ең жақсысын бірінші қой.
@@ -463,9 +473,9 @@ Deno.serve(async (req) => {
   const note = (label: string, f: { text: string; sources: Src[] }) => `### Іздеу: ${label}\nДереккөздер: ${f.sources.filter(okSrc).slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}`;
   const notes = found.map((f, i) => (f.text ? note(labels[i], f) : "")).filter(Boolean);
   // 2б) Екінші айналым: модель табылғанды қарап, жетпегенін толықтыратын жаңа сұраулар ұсынады
-  if (notes.length && Date.now() - t0 < 55000) {
+  if (notes.length && Date.now() - t0 < 40000) {
     try {
-      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${labels.join(" | ")}`, 2500, t0 + 80000, 15000);
+      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${labels.join(" | ")}`, 2500, t0 + 58000, 15000);
       const m2 = g.text.match(/\{[\s\S]*\}/);
       const more: string[] = ((m2 ? JSON.parse(m2[0]) : {}).queries || []).filter((x: unknown) => typeof x === "string" && x.trim() && !labels.includes(x as string)).slice(0, 3);
       if (more.length) {
@@ -488,15 +498,47 @@ Deno.serve(async (req) => {
     } catch { return { status: 502, body: { error: "Іздеу қызметі әзірге жауап бермейді. Бірнеше минуттан соң қайта көр." } }; }
   }
 
-  // 3) Қорытынды
+  // 3) Агенттер тізбегі: дерек жинаушы -> тексеруші -> жазушы
+  const jparse = (t: string) => { const m = t.match(/\{[\s\S]*\}/); return m ? JSON.parse(m[0]) : {}; };
+  let facts: { f: string; s: number[]; t?: string }[] = [];
+  try {
+    const x = await think(FACTS, `Сұрақ: ${q}\n\nІЗДЕУ НӘТИЖЕЛЕРІ:\n${notes.map((n) => n.slice(0, 2400)).join("\n\n")}`, 5000, t0 + 88000, 20000, true);
+    facts = (jparse(x.text).facts || []).filter((y: any) => y && typeof y.f === "string" && y.f.trim()).slice(0, 40).map((y: any) => ({ f: String(y.f).slice(0, 300), s: (Array.isArray(y.s) ? y.s : []).map(Number).filter((n: number) => n > 0 && n <= sources.length).slice(0, 4), t: y.t }));
+  } catch (e) { console.log("research facts err", (e as Error).message); }
+  let ck: any = null;
+  if (facts.length && Date.now() - t0 < 88000) {
+    try {
+      const c = await think(CHECK, `Сұрақ: ${q}\n\nДЕРЕКТЕР:\n${facts.map((y, i) => `${i}. ${y.f} ${y.s.map((n) => "[" + n + "]").join("")}`).join("\n")}\n\nДереккөздер:\n${sources.map((x, i) => `[${i + 1}] ${x.title} ${x.url}`).join("\n").slice(0, 3500)}`, 3500, t0 + 108000, 20000, true);
+      ck = jparse(c.text);
+    } catch (e) { console.log("research check err", (e as Error).message); }
+  }
+  const idxOk = (n: unknown) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < facts.length;
+  const dropSet = new Set<number>((ck?.drop || []).filter(idxOk));
+  const keepList = Array.isArray(ck?.keep) && ck.keep.length ? (ck.keep as unknown[]).filter(idxOk) as number[] : facts.map((_, i) => i);
+  const keep = keepList.filter((i) => !dropSet.has(i));
+  const single = new Set<number>((ck?.single || []).filter(idxOk));
+  const factLines = keep.map((i) => `- ${facts[i].f} ${facts[i].s.map((n) => "[" + n + "]").join("")}${single.has(i) ? " (бір дереккөз)" : ""}`);
+  const conflictLines = (Array.isArray(ck?.conflicts) ? ck.conflicts : []).slice(0, 6).map((c: any) => `- ${String(c.about || "").slice(0, 80)}: ${(Array.isArray(c.options) ? c.options : []).map(String).join(" | ").slice(0, 300)}. Ең сенімдісі: ${String(c.best || "белгісіз").slice(0, 200)}. ${String(c.why || "").slice(0, 200)}`);
+  console.log("research agents", "facts", facts.length, "keep", keep.length, "conflicts", conflictLines.length, ck?.confidence || "-");
+  const material = factLines.length
+    ? `ТЕКСЕРІЛГЕН ДЕРЕКТЕР:\n${factLines.join("\n")}${conflictLines.length ? "\n\nҚАЙШЫЛЫҚТАР:\n" + conflictLines.join("\n") : ""}${ck?.confidence ? "\n\nСЕНІМДІЛІК: " + ck.confidence : ""}`
+    : `ТАБЫЛҒАН ДЕРЕКТЕР (тексерілмеген):\n${notes.join("\n\n").slice(0, 14000)}`;
   let reply = "";
   try {
-    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 9000, t0 + 128000, 45000);
+    const w = await think(WRITE, `Сұрақ: ${q}\n\n${material}`, 7000, t0 + 130000, 45000);
     reply = w.text; model = w.model;
   } catch (e) { console.log("research write err", (e as Error).message); }
-  if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);
-  console.log("research ok", model, queries.length, sources.length, Date.now() - t0, "ms");
-  return { status: 200, body: { reply, sources: sources.slice(0, 20), queries: queries.slice(0, 8), image, model } };
+  // Жазушы істемесе, шикі бет мәтінін емес, тек тексерілген деректерді көрсетеміз
+  if (!reply) reply = factLines.length ? "Жауап жазылмады, бірақ табылған тексерілген деректер:\n" + factLines.join("\n") : "Іздеу нәтижесінен сенімді дерек шығара алмадым. Қайта көріп көр немесе сұрақты нақтылап жаз.";
+  // Тек жауапта шынымен аталған дереккөздер қалады, нөмірлері қайта реттеледі
+  const cited: number[] = [];
+  reply = reply.replace(/\[(\d+(?:\s*[,;]\s*\d+)*)\]/g, (_m, g: string) => {
+    const nums = g.split(/[,;]/).map((x) => Number(x.trim())).filter((n) => sources[n - 1]).map((n) => { let j = cited.indexOf(n); if (j < 0) { cited.push(n); j = cited.length - 1; } return j + 1; });
+    return nums.length ? "[" + [...new Set(nums)].join(", ") + "]" : "";
+  });
+  const finalSources = cited.map((n) => sources[n - 1]);
+  console.log("research ok", model, queries.length, finalSources.length + "/" + sources.length, Date.now() - t0, "ms");
+  return { status: 200, body: { reply, sources: finalSources.slice(0, 20), queries: queries.slice(0, 8), image, model } };
   };
 
   if (b?.bg) {

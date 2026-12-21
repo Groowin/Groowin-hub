@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
     android:layout_width="match_parent" android:layout_height="match_parent">
-    <ListView android:id="@+id/w_stack" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" android:overScrollMode="never"
-        android:cacheColorHint="@android:color/transparent" android:listSelector="@android:color/transparent" />
+    <!-- StackView: тігінен сырғытқанда карточка анимациямен ауысады және тоқтайды (бет-бет) -->
+    <StackView android:id="@+id/w_stack" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:loopViews="true" android:clipChildren="false" android:clipToPadding="false" />
     <TextView android:id="@+id/w_empty" android:layout_width="match_parent" android:layout_height="match_parent"
         android:gravity="center" android:text="Groowin" android:textColor="@color/w_ink" android:textSize="16sp" />
     <ImageView android:id="@+id/w_next" android:layout_width="48dp" android:layout_height="match_parent"

@@ -37,12 +37,8 @@ class HubWidget : AppWidgetProvider() {
             try {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, HubWidget::class.java))
-                val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val n = pages(ctx).size.coerceAtLeast(1)
-                val idx = (sp.getInt("w_idx", 0) + 1) % n
-                sp.edit().putInt("w_idx", idx).apply()
                 val rv = RemoteViews(ctx.packageName, R.layout.widget_stack)
-                rv.setScrollPosition(R.id.w_stack, idx)
+                rv.showNext(R.id.w_stack)   // StackView келесі карточкаға анимациямен ауысады
                 mgr.partiallyUpdateAppWidget(ids, rv)
             } catch (_: Exception) {}
         }
@@ -288,7 +284,6 @@ class HubStackService : RemoteViewsService() {
             // Виджет биік болса (4x2 және одан үлкен), үлкен әріпті карточка; төмен болса, ықшам
             val big = hDp >= 100
             val v = RemoteViews(ctx.packageName, if (big) R.layout.w_page_l else R.layout.w_page)
-            if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_item, hDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
             v.setImageViewResource(R.id.w_ic, p.ic)
             v.setTextViewText(R.id.w_k, p.kicker)

@@ -1196,7 +1196,7 @@
         try { if (A && d) { if (document.visibilityState === 'hidden' && A.jobDone) A.jobDone(j0.job, question); else if (A.unwatchJob) A.unwatchJob(j0.job); } else if (A && A.unwatchJob) A.unwatchJob(j0.job); } catch (e) {}
         thinkNote = '';
         if (!d || !d.reply) throw new Error((d && d.error) || (A && A.watchJob ? 'Әлі аяқталмады. Дайын болғанда хабарлама келеді.' : 'Зерттеу болмады. Сәлден соң қайта көр.'));
-        msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: j0.job, next: ['Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };
+        msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: j0.job, next: ['Қысқаша жазып бер', 'Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };
       } else {
       const G = window.groowinGoogle;
       const lastQ = [...chat].reverse().find((x) => x.role === 'user');
@@ -1273,7 +1273,7 @@
 
   log.addEventListener('click', (e) => {
     const s = e.target.closest('[data-say]');
-    if (s) { say(s.dataset.say); return; }
+    if (s) { const t = s.dataset.say; if (/^Қысқаша/.test(t) && deep.on) deep.set(false); say(t); return; }
     const gp = e.target.closest('[data-goplan]');
     if (gp) { tab('plan'); if (gp.dataset.goplan) { const c = document.querySelector(`#m-plan [data-p="${CSS.escape(gp.dataset.goplan)}"]`); if (c) c.click(); } return; }
     const fg = e.target.closest('[data-forget]');
@@ -1572,7 +1572,7 @@
       if (j.status !== 'done' || !j.result || !j.result.reply) return;
       const d = j.result;
       if (j.question) chat.push({ role: 'user', content: j.question, at: Date.now() });
-      chat.push({ role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: id, next: ['Толығырақ айтшы', 'Тағы ізде'], at: Date.now() });
+      chat.push({ role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: id, next: ['Қысқаша жазып бер', 'Толығырақ айтшы', 'Тағы ізде'], at: Date.now() });
       saveChat(); renderChat();
       try { if (window.GroowinApp && window.GroowinApp.unwatchJob) window.GroowinApp.unwatchJob(id); } catch (e) {}
     } catch (e) {}
