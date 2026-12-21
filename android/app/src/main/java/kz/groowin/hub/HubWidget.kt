@@ -296,9 +296,17 @@ class HubStackService : RemoteViewsService() {
             v.setTextViewText(R.id.w_t, p.title)
             v.setTextViewText(R.id.w_s, p.sub)
             val n = p.title.length
-            val tSize = if (big) (if (n <= 30) 28f else if (n <= 60) 22f else 18f) else (if (n <= 28) 17f else if (n <= 45) 14f else 12f)
-            v.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_SP, tSize)
-            v.setInt(R.id.w_t, "setMaxLines", if (big) 4 else if (n > 45) 3 else 2)
+            // Виджет биік болған сайын жазу да өседі: бос орын қалмайды
+            val k = (hDp / 130f).coerceIn(1f, 1.8f)
+            val sp = android.util.TypedValue.COMPLEX_UNIT_SP
+            val base = if (big) (if (n <= 30) 28f else if (n <= 60) 22f else 18f) else (if (n <= 28) 17f else if (n <= 45) 14f else 12f)
+            v.setTextViewTextSize(R.id.w_t, sp, if (big) base * k else base)
+            if (big) {
+                v.setTextViewTextSize(R.id.w_k, sp, 14f * k.coerceAtMost(1.35f))
+                v.setTextViewTextSize(R.id.w_s, sp, 16f * k.coerceAtMost(1.4f))
+                v.setTextViewTextSize(R.id.w_chr, sp, 52f * k)
+            }
+            v.setInt(R.id.w_t, "setMaxLines", if (big) (if (hDp >= 150) 5 else 3) else if (n > 45) 3 else 2)
             // Төмен виджетте ұзын тақырыптың астына кіші жолды сыйғызбаймыз
             val subOk = p.sub.isNotEmpty() && (if (big) (hDp >= 150 || n <= 30) else n <= 28)
             v.setViewVisibility(R.id.w_s, if (subOk) android.view.View.VISIBLE else android.view.View.GONE)
