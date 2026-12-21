@@ -47,6 +47,13 @@
       document.dispatchEvent(new CustomEvent('groowin:google'));
     },
     forget() { localStorage.removeItem(KEY); localStorage.removeItem('groowin-google-cal'); localStorage.removeItem('groowin-google-mail'); document.dispatchEvent(new CustomEvent('groowin:google')); },
+    // Бір рет бәріне рұқсат: Calendar, Drive, Gmail, Drive оқу бір Google терезесінде
+    connectAll() {
+      const kinds = Object.keys(SC);
+      store.set('groowin-google-want', { kinds, at: Date.now() });
+      if (window.groowinAccount) return window.groowinAccount.connectGoogle(kinds.map((k) => SC[k]).join(' '));
+      return Promise.reject(new Error('Аккаунт модулі жоқ'));
+    },
     // kind: 'cal' | 'drive' — тек керек рұқсат сұралады (бұрын берілгені сақталады)
     connect(kind) {
       if (SC[kind]) { const t = store.get(KEY, null); store.set('groowin-google-want', { kinds: [...new Set([...((t && t.kinds) || []), kind])], at: Date.now() }); }

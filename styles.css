@@ -1216,3 +1216,7 @@ html.gate-lock body > *:not(#gate):not(script):not(svg) { display: none !importa
 .adm-x { padding: .45rem .7rem; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--accent-coral); font: 500 .8125rem/1 var(--text); cursor: pointer; }
 .adm-err { color: var(--accent-coral); }
 @media (max-width: 480px) { .adm-form { grid-template-columns: 1fr; } .adm-form .btn { justify-self: stretch; } }
+
+.conn-all { list-style: none; display: grid; gap: .4rem; margin-bottom: .6rem; }
+.conn-all .btn { width: 100%; }
+.conn-all small { color: var(--graphite); }

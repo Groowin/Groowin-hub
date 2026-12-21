@@ -891,7 +891,9 @@
     const calOk = app && window.GroowinApp.calPerm ? window.GroowinApp.calPerm() : app;
     const wxs = wx.read();
     const row = (ic, title, sub, tail) => `<li class="conn-row"><span class="conn-ic">${CONN_ICON[ic]}</span><span class="conn-txt"><b>${title}</b><small>${sub}</small></span>${tail}</li>`;
+    const allDone = G && G.has('mail') && G.has('docs') && (!app || (calOk && (!alarms.can() || (al && al.notif))));
     box.innerHTML = [
+      allDone ? '' : '<li class="conn-all"><button type="button" class="btn" data-allperm>Маэстроға бәріне рұқсат беру</button><small>Бір рет басасың: күнтізбе, хабарландыру, Gmail, Drive, ауа райы, таңғы шолу бірден қосылады</small></li>',
       row('unem', 'Үнем', n ? `Шығындар қорытындысы · ${n} жазба` : 'Бұл құрылғыда әзірге жазба жоқ', sw('unem')),
       row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
       row('board', 'Groowin платформасы', acc ? 'Кітапхана (оқулықтар, беттерімен), ҚМЖ, жоспарлағыш, материалдар' : 'Жоғарыда аккаунтқа кірсең, Маэстро кітапхана мен ҚМЖ-ларыңды көреді', acc ? on : '<span class="conn-off">кіру керек</span>'),
@@ -923,6 +925,15 @@
     if (wc) {
       const v = prompt('Қай қала? (мысалы: Алматы, Шымкент)', wx.read().city || '');
       if (v && v.trim()) wx.setCity(v.trim()).catch((er) => alert(er.message));
+      return;
+    }
+    if (e.target.closest('[data-allperm]')) {
+      const c = conn.read(); ['unem', 'wiki', 'weather', 'board'].forEach((k) => { c[k] = true; }); store.set('groowin-conn', c);
+      const A = window.GroowinApp;
+      try { if (A) { A.askNotify && A.askNotify(); A.askCalendar && A.askCalendar(); A.setMorning && A.setMorning(true); } } catch (er) {}
+      const G = window.groowinGoogle;
+      if (G && G.connectAll) G.connectAll().then((how) => { if (how === 'browser') alert('Браузерде Google рұқсаттарын бер. Сосын Groowin-ге қайт.'); }).catch((er) => alert('Google қосылмады: ' + er.message));
+      renderConn(); setTimeout(renderConn, 2500);
       return;
     }
     if (e.target.closest('[data-morning]')) { window.GroowinApp.setMorning(!window.GroowinApp.morningOn()); renderConn(); return; }
