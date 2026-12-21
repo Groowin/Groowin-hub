@@ -42,27 +42,30 @@ export const coolFor = (status: number, body: string) =>
     : status === 429 ? (/per.?day|daily/i.test(body) ? 30 * 60e3 : 60e3)
     : status >= 500 ? 20e3 : 0;
 
-export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; accept?: (t: string) => boolean }): Promise<LlmOut> {
+export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; accept?: (t: string) => boolean }): Promise<LlmOut> {
   const until = o.until ?? Date.now() + 110e3;
   const left = () => until - Date.now();
-  const est = estTokens(o.messages.reduce((n, m) => n + m.content.length, 0));
+  const size = (l: Msg[]) => estTokens(l.reduce((n, m) => n + m.content.length, 0));
+  const est = size(o.messages), estSmall = o.small ? size(o.small) : Infinity;
   if (!told) {
     told = true;
     console.log("llm keys", ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GROQ_API_KEY", "GROQ_API_KEY_2", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "TAVILY_API_KEY"].map((k) => k.replace("_API_KEY", "") + (env(k) ? "+" : "-")).join(" "));
   }
-  type T = { m: M; k: string; id: string; max: number };
+  type T = { m: M; k: string; id: string; max: number; msgs: Msg[] };
   const now: T[] = [], later: T[] = [];
   for (const m of TIERS[o.tier]) {
     keysOf(m.key).forEach((k) => {
       const id = m.name + (k.endsWith("_2") ? "#2" : "");
-      const room = m.tpm ? m.tpm - 200 - est : Infinity;
-      const t = { m, k, id, max: Math.min(o.maxTokens, room === Infinity ? 1e9 : Math.max(room, 1000)) };
+      // Минуттық лимиті тар үлгіге (Groq) толық сұрау сыймаса, қысқа нұсқасы (small) барады: нашар болса да жауап бар
+      let room = m.tpm ? m.tpm - 200 - est : Infinity, msgs = o.messages;
+      if (room < Math.min(1500, o.maxTokens) && m.tpm && o.small) { room = m.tpm - 200 - estSmall; msgs = o.small; }
+      const t = { m, k, id, msgs, max: Math.min(o.maxTokens, room === Infinity ? 1e9 : Math.max(room, 1000)) };
       if (room < Math.min(1500, o.maxTokens) || (cool.get(id) ?? 0) > Date.now()) later.push(t); else now.push(t);
     });
   }
   const errs: string[] = [];
   // later: суып тұрған не үлкен сұрау сыймайтындар. Басқасы қалмаса, бәрібір байқап көреміз
-  for (const t of [...now, ...later.slice(0, 5)]) {
+  for (const t of [...now, ...later.slice(0, 8)]) {
     if (left() < 4000) { errs.push("уақыт бітті"); break; }
     const t0 = Date.now();
     try {
@@ -70,7 +73,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; maxToke
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + env(t.k) },
         body: JSON.stringify({
-          model: t.m.model, messages: o.messages, temperature: o.temperature ?? 0.4, max_tokens: t.max,
+          model: t.m.model, messages: t.msgs, temperature: o.temperature ?? 0.4, max_tokens: t.max,
           ...(t.m.effort ? { reasoning_effort: o.effort ?? "low" } : {}),
           ...(o.json && t.m.json ? { response_format: { type: "json_object" } } : {}),
         }),

@@ -215,20 +215,46 @@
     return sb;
   }
   const cut = (x, n) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n);
+  /* Атау бойынша іздеу: «Розанова», «rozanova», «Rozanova_8.pdf» бір-бірін табады (әліпби, жалғау, бір әріп қатесі кедергі емес) */
+  const LAT = { а: 'a', ә: 'a', б: 'b', в: 'v', г: 'g', ғ: 'g', д: 'd', е: 'e', ж: 'zh', з: 'z', и: 'i', к: 'k', қ: 'k', л: 'l', м: 'm', н: 'n', ң: 'n', о: 'o', ө: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ұ: 'u', ү: 'u', ф: 'f', х: 'h', һ: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sh', ъ: '', ы: 'i', і: 'i', ь: '', э: 'e', ю: 'iu', я: 'ia' };
+  const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[а-яәғқңөұүһі]/g, (c) => LAT[c] ?? c)
+    .replace(/kh/g, 'h').replace(/ya/g, 'ia').replace(/yu/g, 'iu').replace(/[yj]/g, 'i').replace(/w/g, 'v').replace(/q/g, 'k').replace(/x/g, 'ks').replace(/[^a-z0-9]+/g, ' ').trim();
+  const STOP = new Set(['кітап', 'кітабы', 'кітабын', 'кітаптар', 'книга', 'книги', 'учебник', 'оқулық', 'оқулығы', 'файл', 'материал', 'бар', 'автор', 'авторы'].map((x) => plain(x)));
+  const near1 = (a, b) => { // бір әріп айырма
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0; while (i < a.length && a[i] === b[i]) i++;
+    let j = 0; while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    return Math.max(a.length, b.length) - i - j <= 1;
+  };
+  function findByName(rows, query, text) {
+    const words = plain(query).split(' ').filter((w) => (w.length > 2 || /^\d+$/.test(w)) && !STOP.has(w));
+    if (!words.length) return { hits: [], exact: false };
+    const same = (w, t) => (/^\d+$/.test(w) ? t === w : t.startsWith(w.length > 5 ? w.slice(0, -2) : w) || (t.length > 4 && w.startsWith(t)) || (w.length > 4 && (near1(w, t) || near1(w, t.slice(0, w.length)))));
+    const scored = rows.map((r) => { const ts = plain(text(r)).split(/ |(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])/); return { r, n: words.filter((w) => ts.some((t) => same(w, t))).length }; }).filter((x) => x.n);
+    const best = Math.max(0, ...scored.map((x) => x.n));
+    return { hits: scored.filter((x) => x.n === best).map((x) => x.r), exact: best === words.length };
+  }
   const TOOLS = {
     // Платформа кітапханасы: оқулықтар ішінен үзінді, бетімен
     async library_search(a) {
       const sb = await platformDb();
       const q = cut(a.query, 200);
       if (!q) return { error: 'query бос' };
-      const r = await sb.rpc('lib_search', { p_q: q, p_subj: /^(physics|math)$/.test(a.subject) ? a.subject : null, p_grade: parseInt(a.grade, 10) || null, p_lim: 6 });
+      // Кітаптың аты мен авторы бөлек: lib_search тек бет мәтінінің ішінен іздейді
+      const [r, lb] = await Promise.all([sb.rpc('lib_search', { p_q: q, p_subj: /^(physics|math)$/.test(a.subject) ? a.subject : null, p_grade: parseInt(a.grade, 10) || null, p_lim: 6 }),
+        sb.from('library_books').select('id,title,author,grade,pages,file_path').limit(1000)]);
+      const all = lb.data || [], f = findByName(all, q, (x) => `${x.title} ${x.author || ''}`), named = f.exact ? f.hits.slice(0, 8) : [];
+      const books = { books: named.map((x) => ({ title: x.title, author: x.author, grade: x.grade, pages: x.pages })), total_books: all.length };
+      const files = named.filter((x) => x.file_path).slice(0, 4).map((x) => ({ bucket: 'library', path: x.file_path, title: x.title, sub: x.author || 'Кітапхана' }));
+      if (files.length) books._card = { do: 'files', items: files };
+      if (r.error && named.length) return { found: 0, ...books };
       if (r.error) return { error: /рұқсат/.test(r.error.message) ? 'Кітапхана тек Groowin платформасында мұғалім ретінде тіркелген аккаунтқа ашық. Қолданушыға осыны айт, өз біліміңмен жауап бер.' : r.error.message };
       const rows = Array.isArray(r.data) ? r.data : [];
-      if (!rows.length) return { found: 0, note: 'Кітапханадан табылмады. Өз біліміңмен жауап бер, бірақ оқулықтан алынбағанын айт.' };
+      if (!rows.length) return { found: 0, ...books, note: named.length ? 'Кітаптың өзі бар (books), бірақ бұл сөз мәтінінің ішінде кездеспеді.' : `Кітапханадағы ${all.length} кітаптың атауы мен авторынан да, мәтінінен де табылмады. Қолданушының өз материалдарынан да қара (my_materials). Өз біліміңмен жауап берсең, оқулықтан алынбағанын айт.` };
       const ids = [...new Set(rows.map((x) => x.book_id).filter(Boolean))];
       const b = ids.length ? await sb.from('library_books').select('id,title,author').in('id', ids) : { data: [] };
       const bm = new Map((b.data || []).map((x) => [x.id, x]));
-      return { found: rows.length, passages: rows.slice(0, 5).map((x) => { const k = bm.get(x.book_id) || {}; return { book: k.title || x.title || 'кітап', author: k.author || '', page: x.page || null, text: cut(x.body, 700) }; }), note: 'Әр фактіге дереккөз: (Кітап атауы, бет).' };
+      return { found: rows.length, ...books, passages: rows.slice(0, 5).map((x) => { const k = bm.get(x.book_id) || {}; return { book: k.title || x.title || 'кітап', author: k.author || '', page: x.page || null, text: cut(x.body, 700) }; }), note: 'Әр фактіге дереккөз: (Кітап атауы, бет).' };
     },
     async library_list() {
       const sb = await platformDb();
@@ -250,11 +276,19 @@
     },
     async my_materials(a) {
       const sb = await platformDb();
-      let q = sb.from('mat_items').select('title,kind,mime').limit(60);
-      if (a && a.query) q = q.ilike('title', '%' + cut(a.query, 60) + '%');
-      const r = await q;
+      const [r, fr] = await Promise.all([sb.from('mat_items').select('title,kind,mime,folder_id,storage_path').order('created_at', { ascending: false }).limit(3000), sb.from('mat_folders').select('id,name,parent_id').limit(2000)]);
       if (r.error) return { error: r.error.message };
-      return { materials: (r.data || []).map((x) => ({ title: x.title, kind: x.kind || x.mime })) };
+      const all = r.data || [], fm = new Map((fr.data || []).map((x) => [x.id, x]));
+      const path = (id) => { const p = []; for (let f = fm.get(id); f && p.length < 6; f = fm.get(f.parent_id)) p.unshift(f.name); return p.join(' / '); };
+      const out = (l) => l.slice(0, 40).map((x) => ({ title: x.title, folder: path(x.folder_id), kind: x.kind === 'link' ? 'сілтеме' : x.mime || x.kind }));
+      if (!all.length) return { total: 0, note: 'Бұл Groowin аккаунтында бірде-бір материал жоқ. «Файл жоқ» деп қана айтпа: материалын басқа аккаунтпен (мысалы телефон нөмірімен) кіріп жүктеген болуы мүмкін екенін айт.' };
+      if (!(a && a.query)) return { total: all.length, materials: out(all) };
+      const f = findByName(all, cut(a.query, 100), (x) => `${x.title} ${path(x.folder_id)}`);
+      const res = { total: all.length, found: f.exact ? f.hits.length : 0, materials: f.exact ? out(f.hits) : [], similar: f.exact ? [] : out(f.hits).slice(0, 6), folders: [...fm.values()].filter((x) => !x.parent_id).slice(0, 30).map((x) => x.name) };
+      const files = f.exact ? f.hits.filter((x) => x.storage_path).slice(0, 4).map((x) => ({ bucket: 'materials', path: x.storage_path, title: x.title, sub: path(x.folder_id) || 'Менің материалдарым' })) : [];
+      if (files.length) res._card = { do: 'files', items: files };
+      if (!f.exact) res.note = `${all.length} материалдың атауы мен папкасынан дәл табылмады. Санын айт, similar болса соны ұсын.`;
+      return res;
     },
     async wiki(a) {
       const t = await wikiFor(a.query);
@@ -294,7 +328,7 @@
     if (!r.ok || !d.reply) return { error: d.error || 'Интернеттен іздей алмадым' };
     return { answer: d.reply, sources: (d.sources || []).slice(0, 5).map((x) => x.title || x.url) };
   };
-  /* Жұмыс іздеу: НОБД, Enbek.kz, hh.kz. Толық тізім карточкаға кетеді (_jobs), модельге қысқасы: сандарды өзі көшіріп жазбасын */
+  /* Жұмыс іздеу: НОБД, Enbek.kz, hh.kz. Толық тізім карточкаға кетеді (_card), модельге қысқасы: сандарды өзі көшіріп жазбасын */
   TOOLS.jobs_search = async (a) => {
     const q = cut(String((a && a.profession) || ''), 80);
     if (q.length < 3) return { error: 'profession керек: мамандығын сұра' };
@@ -307,7 +341,7 @@
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.jobs) return { error: d.error || 'Вакансия көздері жауап бермеді' };
     const j = d.jobs, brief = (s) => ({ total: s.total, down: s.down, top: s.items.slice(0, 4).map((x) => [x.title, x.org, x.place, pay(x), x.hours ? x.hours + ' сағат' : '', x.until ? 'мерзімі ' + x.until : ''].filter(Boolean).join('; ')) });
-    return { nobd: brief(j.nobd), enbek: brief(j.enbek), hh: brief(j.hh), note: 'Толық тізім карточка болып жауабыңның астында шығады. Тізімді қайталама.', _jobs: j };
+    return { nobd: brief(j.nobd), enbek: brief(j.enbek), hh: brief(j.hh), note: 'Толық тізім карточка болып жауабыңның астында шығады. Тізімді қайталама.', _card: { do: 'jobs', data: j } };
   };
   const money = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
   const pay = (x) => (x.from && x.to && x.from !== x.to ? `${money(x.from)}–${money(x.to)} ₸` : x.from && x.to ? `${money(x.from)} ₸` : x.from ? `${money(x.from)} ₸ бастап` : x.to ? `${money(x.to)} ₸ дейін` : 'Жалақысы жазылмаған');
@@ -764,6 +798,7 @@
   }
   function gCard(a, i, m) {
     if (a && a.do === 'jobs') return jobsCard(a);
+    if (a && a.do === 'files') return (a.items || []).map((x, k) => `<div class="m-gcard m-file"><span class="m-g-what">${esc(x.title)}<small>${esc(x.sub || '')}</small></span><button type="button" class="m-g-go" data-file="${m.at}:${i}:${k}">Ашу</button></div>`).join('');
     if (a && a.do === 'evening') return eveningCard(a, i, m);
     if (a && a.do === 'route') return routeCard(a, i, m);
     if (a && a.do === 'remind') { a.key = m.at + ':' + i; return remindCard(a); }
@@ -845,7 +880,6 @@
     const notes = (m.notes || []).map((n) => (typeof n === 'string' ? { text: n } : n))
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}" data-at="${m.at || ''}">
-      <span class="m-ava" aria-hidden="true">${ART('maestro')}</span>
       <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(m.content)}${pics(m)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
     </li>`;
   }
@@ -1045,7 +1079,6 @@
       const name = firstName();
       const sum = summary();
       log.innerHTML = `<li class="m-hello">
-        <span class="m-hello-art" aria-hidden="true">${ART('maestro')}</span>
         <p class="m-hello-title">${esc(greeting())}${name ? ', ' + esc(name) : ''}!</p>
         <p class="m-hello-sum">${esc(sum || 'Мен Маэстро. Сұрағыңды қарапайым тілмен жаза бер: түсіндіремін, табамын, жоспар құрамын.')}</p>
         ${sum ? '<button type="button" class="m-note-link" data-goplan="">Жобаларымды ашу</button>' : ''}
@@ -1057,7 +1090,7 @@
       renderMemory();
     } else {
       const last = chat[chat.length - 1];
-      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) + fixRow(last) : '') + (busy ? '<li class="m-msg ai typing"><span class="m-ava" aria-hidden="true">' + ART('maestro') + '</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span><button type="button" class="m-stop" data-stop aria-label="Тоқтату">Тоқтату</button></div></li>' : '')
+      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) + fixRow(last) : '') + (busy ? '<li class="m-msg ai typing"><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span><button type="button" class="m-stop" data-stop aria-label="Тоқтату">Тоқтату</button></div></li>' : '')
         + (interrupted() ? '<li class="m-next"><button type="button" class="chip m-resume" data-retry><span>Жауап толмай қалды. Жалғастыру</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></li>' : '');
     }
     $('m-clear').hidden = !chat.length;
@@ -1299,7 +1332,7 @@
       // Агент циклі: Маэстро құрал шақырса, нәтижесін беріп қайта сұраймыз (ең көбі 3 айналым)
       const extra = [];
       const steps = [];
-      const found = []; // табылған вакансиялар: карточкаға тікелей кетеді
+      const found = []; // табылған вакансиялар мен файлдар: карточкаға тікелей кетеді
       let d;
       for (let round = 0; round < 4; round++) {
         const r = await fetch(ENDPOINT, {
@@ -1319,15 +1352,15 @@
         if (el) el.textContent = steps[steps.length - 1] + '…';
         thinkNote = steps[steps.length - 1];
         const res = await Promise.all(calls.map(runTool));
-        res.forEach((x) => { if (x.result && x.result._jobs) { found.push(x.result._jobs); delete x.result._jobs; } });
+        res.forEach((x) => { if (x.result && x.result._card) { found.push(x.result._card); delete x.result._card; } });
         extra.push({ role: 'assistant', content: JSON.stringify({ reply: d.reply, actions: calls }) });
         extra.push({ role: 'user', content: 'ҚҰРАЛ НӘТИЖЕСІ (қолданушы көрмейді, сен оқы):\n' + JSON.stringify(res).slice(0, 6000) + '\nЕнді осыған сүйеніп қолданушыға толық жауап бер (дереккөзін көрсет). Тағы дерек керек болса ғана тағы құрал шақыр.' });
       }
       thinkNote = '';
       const next = Array.isArray(d.next) ? d.next : [];
       if (d.cut) next.unshift('Жалғастыр');
-      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|evening)$/.test(a.do)));
-      acts.push(...found.slice(-2).map((data) => ({ do: 'jobs', data })));
+      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|files|evening)$/.test(a.do)));
+      acts.push(...found.slice(-3));
       // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
       if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
       msg = { role: 'assistant', content: d.reply, actions: acts, next, steps, at: Date.now() };
@@ -1361,6 +1394,22 @@
     return !busy && last && last.role === 'user';
   }
 
+  // Файл жабық қоймада: басқан сәтте бір сағаттық сілтеме алынады. Терезені бірден ашамыз, әйтпесе браузер бұғаттайды
+  async function openFile(b) {
+    const [at, i, k] = b.dataset.file.split(':');
+    const m = chat.find((x) => String(x.at) === at), x = (((m && m.actions && m.actions[Number(i)]) || {}).items || [])[Number(k)];
+    if (!x || !/^(materials|library)$/.test(x.bucket)) return;
+    const app = !!window.GroowinApp, w = app ? null : window.open('', '_blank');
+    b.disabled = true; b.textContent = 'Ашып жатыр…';
+    try {
+      const r = await (await platformDb()).storage.from(x.bucket).createSignedUrl(x.path, 3600);
+      if (r.error || !r.data) throw new Error('Файл ашылмады');
+      if (w) { w.opener = null; w.location.replace(r.data.signedUrl); } else location.href = r.data.signedUrl;
+      b.textContent = 'Ашу';
+    } catch (er) { if (w) w.close(); b.textContent = 'Ашылмады, қайта көр'; }
+    b.disabled = false;
+  }
+
   log.addEventListener('click', (e) => {
     const s = e.target.closest('[data-say]');
     if (s) { const t = s.dataset.say; if (/^Қысқаша/.test(t) && deep.on) deep.set(false); say(t); return; }
@@ -1375,6 +1424,8 @@
       if (p && p[Number(k)]) window.groowinRoutines.route(p[Number(k)], m.actions[Number(i)].mode);
       return;
     }
+    const fl = e.target.closest('[data-file]');
+    if (fl) { openFile(fl); return; }
     const ev = e.target.closest('[data-eve]');
     if (ev) {
       const [at, k, st] = ev.dataset.eve.split(':');
@@ -1683,7 +1734,7 @@
     const ask = (q) => { const l = chat[chat.length - 1]; if (q && !(l && l.role === 'user' && l.content === q)) chat.push({ role: 'user', content: q, at: Date.now() }); };
     const wait = (t) => {
       renderChat();
-      log.insertAdjacentHTML('beforeend', `<li class="m-msg ai typing" role="status"><span class="m-ava" aria-hidden="true">${ART('maestro')}</span><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span>${t}</span></span></div></li>`);
+      log.insertAdjacentHTML('beforeend', `<li class="m-msg ai typing" role="status"><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span>${t}</span></span></div></li>`);
       log.scrollTop = log.scrollHeight;
     };
     for (let n = 0; n < 75 && dlg.open; n++) {

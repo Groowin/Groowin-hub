@@ -4,7 +4,7 @@ for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://d
 const maestro = (await import("../functions/maestro/index.ts"));
 const research = (await import("../functions/research/index.ts"));
 const DEV = "device-1234567890abcd", JOB = "11111111-2222-4333-8444-555555555555";
-let job: any = null, llmDown = false;
+let job: any = null, llmDown = false, gemDown = false; const groq: any[] = [];
 const real = globalThis.fetch;
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 const say = (o: unknown) => J({ choices: [{ message: { content: typeof o === "string" ? o : JSON.stringify(o) }, finish_reason: "stop" }] });
@@ -24,7 +24,8 @@ globalThis.fetch = (async (input: any, init?: any) => {
   if (url.includes("tavily.com/search")) return J({ results: [{ title: "Ресми сайт", url: "https://it-lyceum.edu.kz/", content: "г. Уральск, улица Ескалиева, дом 107. Тел: 8 7112 50-12-34", score: 0.9 }, { title: "Threads", url: "https://www.threads.net/x", content: "Кіру керек болатын бет мәтіні", score: 0.9 }] });
   if (url.includes("tavily.com/extract")) return J({ results: [] });
   if (/generativelanguage|groq|openrouter/.test(url)) {
-    if (llmDown) return J({ error: "high demand" }, 503);
+    if (llmDown || (gemDown && !/groq/.test(url))) return J({ error: "high demand" }, 503);
+    if (/groq/.test(url)) groq.push(body);
     const s = body.messages[0].content;
     if (s.includes("Маэстросың: Groowin")) return say("Мекенжайы: Ескалиева, 107 [1]. Оқушысы 1450 [1].".replace(body.messages.length > 2 ? " Оқушысы 1450 [1]." : "~", ""));
     if (s.includes("жоспарлаушы")) return say({ topic: "Оралдағы IT лицей", queries: ["IT лицей Уральск", "site:instagram.com лицей"], kz: true });
@@ -53,6 +54,15 @@ Deno.test({ ...o, name: "чат: ЖИ түгел құласа, себебі ме
   assert(d.detail.length >= 3 && d.error.includes("лимитің емес"));
   llmDown = false;
   assertEquals((await maestro.handle(req({ messages: [{ role: "user", content: "сәлем" }] }))).status, 200);
+} });
+Deno.test({ ...o, name: "чат: Gemini құласа, Groq қысқа сұраумен жауап береді", fn: async () => {
+  gemDown = true; groq.length = 0;
+  const r = await maestro.handle(req({ messages: [{ role: "user", content: "ескі ".repeat(400) }, { role: "assistant", content: "x" }, { role: "user", content: "Розанова кітабы бар ма" }], context: "Бүгін: сенбі\n\nЖОБАЛАР (id):\n" + "жоба ".repeat(3000) + "\n\nЕСІМДЕ:\n1. Физика мұғалімі" }));
+  gemDown = false;
+  assertEquals(r.status, 200);
+  const b = groq[0], n = b.messages.reduce((k: number, m: any) => k + m.content.length, 0);
+  assert(n / 2.2 + b.max_tokens < 8000, String(n));
+  assert(b.messages[0].content.includes("Физика мұғалімі") && !b.messages[0].content.includes("жоба жоба") && b.messages.at(-1).content.includes("Розанова"));
 } });
 Deno.test({ ...o, name: "қиын сұрақты тану", fn: () => { assert(maestro.isHard("Мына есепті шеш", 20) && maestro.isHard("Неге аспан көк?", 20) && !maestro.isHard("Рақмет, жарайсың", 20)); } });
 Deno.test({ ...o, name: "зерттеу: фондық тапсырма дайын болады, ойдан шыққан сан мен Threads жоқ", fn: async () => {
