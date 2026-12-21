@@ -12,7 +12,9 @@ const json = (o: unknown, status = 200) =>
 
 const AUTH_URL = "https://bllkkofusnxwuynuvvnn.supabase.co/auth/v1/user";
 const AUTH_KEY = "sb_publishable_Snu16I4gPs3EFSrYfjUl0g_6pdvuIRi";
-const KEYS = /^groowin-(english|memory|maestro-archive)$/;
+// Хабтың өз кілттері + экожүйе өнімдерінің кілттері: app:<өнім>:<кілт> (Groowin SDK арқылы)
+const KEYS = /^(groowin-(english|memory|maestro-archive)|app:[a-z0-9-]{2,24}:[a-z0-9_.-]{1,40})$/;
+const APP_MAX_KEYS = 120;
 const MAX = 400_000;
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -82,7 +84,9 @@ Deno.serve(async (req) => {
     }
     case "pull": {
       const { data } = await db.from("hub_state").select("key, data, updated_at").eq("email", email);
-      return json({ items: data || [] });
+      // Өнім кілттерін ғана сұрауға болады (b.app = өнім id): барлығын жүктемейміз
+      const app = typeof b.app === "string" && /^[a-z0-9-]{2,24}$/.test(b.app) ? b.app : "";
+      return json({ items: app ? (data || []).filter((x) => String(x.key).startsWith("app:" + app + ":") || String(x.key).startsWith("app:hub:")) : data || [] });
     }
     case "push": {
       const items = Array.isArray(b.items) ? b.items.slice(0, 10) : [];
@@ -92,6 +96,13 @@ Deno.serve(async (req) => {
         rows.push({ email, key: it.key, data: it.data, updated_at: new Date().toISOString() });
       }
       if (!rows.length) return json({ ok: true });
+      // Өнім кілттерінің жалпы санына шек: бір аккаунт базаны толтырып жібермесін
+      if (rows.some((r) => r.key.startsWith("app:"))) {
+        const { data: ex } = await db.from("hub_state").select("key").eq("email", email).like("key", "app:%");
+        const have = new Set((ex || []).map((x) => x.key));
+        const fresh = rows.filter((r) => r.key.startsWith("app:") && !have.has(r.key)).length;
+        if (have.size + fresh > APP_MAX_KEYS) return json({ error: "Өнім деректерінің шегі асты" }, 400);
+      }
       const { error } = await db.from("hub_state").upsert(rows);
       return error ? json({ error: error.message }, 500) : json({ ok: true });
     }

@@ -23,6 +23,20 @@
   const setRaw = Storage.prototype.setItem;
   const wr = (k, v) => { try { setRaw.call(localStorage, k, JSON.stringify(v)); } catch (e) {} };
 
+  /* ---------- Өнімнен оралу (Groowin SDK) ---------- */
+  // Өнім кіргізу үшін хабқа ?return=<өз адресі> деп жібереді. Google-дан оралғанда сұрау жоғалады, сондықтан сақтап қоямыз.
+  const RET = 'groowin-return';
+  const okReturn = (u) => { try { const x = new URL(u); return x.origin === 'https://groowin.github.io' && !/^\/Groowin-hub\/?(index\.html)?$/i.test(x.pathname) ? x.href : ''; } catch (e) { return ''; } };
+  if (inHub) {
+    const r = okReturn(new URLSearchParams(location.search).get('return') || '');
+    if (r) wr(RET, { url: r, at: Date.now() });
+  }
+  function goBack() {
+    const o = rd(RET, null);
+    try { localStorage.removeItem(RET); } catch (e) {}
+    if (o && o.url && Date.now() - (o.at || 0) < 15 * 60e3 && okReturn(o.url)) location.replace(o.url);
+  }
+
   /* ---------- Токен ---------- */
   let refreshing = null;
   let lastWhy = '';
@@ -73,6 +87,7 @@
     if (g) g.remove();
     document.dispatchEvent(new CustomEvent('groowin:gate', { detail: { role: d.role, email: d.email } }));
     pull();
+    if (inHub) goBack();
   }
   function lock(kind, email) {
     try { localStorage.removeItem(CACHE); } catch (e) {}
