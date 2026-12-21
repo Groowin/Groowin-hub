@@ -65,24 +65,65 @@ async function think(system: string, user: string, maxTokens: number): Promise<{
 }
 
 type Src = { title: string; url: string };
+// Іздеу квотасы модель мен кілт бойынша бөлек: бәрін кезекпен байқап, 429 болғанын 10 минутқа тастаймыз
+const SEARCH_MODELS = (Deno.env.get("RESEARCH_SEARCH_MODELS") ?? `${GEM_MODEL},gemini-2.5-flash,gemini-2.5-flash-lite`)
+  .split(",").map((x) => x.trim()).filter(Boolean);
+const dead = new Map<string, number>();
 async function gemini(prompt: string, search: boolean, maxTokens = 2048): Promise<{ text: string; sources: Src[] }> {
-  const key = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GEMINI_API_KEY_2");
-  if (!key) throw new Error("no gemini key");
-  const r = await fetch(GEM(GEM_MODEL) + "?key=" + encodeURIComponent(key), {
+  const keys = ["GEMINI_API_KEY", "GEMINI_API_KEY_2"].map((k) => Deno.env.get(k)).filter(Boolean) as string[];
+  if (!keys.length) throw new Error("no gemini key");
+  const models = search ? SEARCH_MODELS : [GEM_MODEL];
+  for (const model of models) {
+    for (let ki = 0; ki < keys.length; ki++) {
+      const id = `${model}|${ki}|${search}`;
+      if ((dead.get(id) ?? 0) > Date.now()) continue;
+      try {
+        const r = await fetch(GEM(model) + "?key=" + encodeURIComponent(keys[ki]), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            ...(search ? { tools: [{ google_search: {} }] } : {}),
+            generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens },
+          }),
+          signal: AbortSignal.timeout(60000),
+        });
+        if (!r.ok) {
+          const body = (await r.text().catch(() => "")).replace(/\s+/g, " ");
+          console.log("research gemini fail", model, "key" + ki, r.status, body.slice(0, 380));
+          if (r.status === 429 || r.status === 404 || r.status === 400 || r.status === 403) dead.set(id, Date.now() + 10 * 60e3);
+          continue;
+        }
+        const d = await r.json();
+        const c = d.candidates?.[0];
+        const text = (c?.content?.parts || []).map((p: any) => p.text || "").join("").trim();
+        const sources = (c?.groundingMetadata?.groundingChunks || []).map((g: any) => ({ title: String(g.web?.title || ""), url: String(g.web?.uri || "") })).filter((x: Src) => /^https:\/\//.test(x.url));
+        if (!text) { console.log("research gemini empty", model); continue; }
+        if (search) console.log("research search ok", model, "key" + ki, sources.length);
+        return { text, sources };
+      } catch (e) { console.log("research gemini err", model, (e as Error).name); }
+    }
+  }
+  throw new Error("gemini unavailable");
+}
+
+// Резерв: OpenRouter web-плагині (Gemini квотасы бітсе). Кредит керек: әр іздеу бірнеше цент
+async function orSearch(prompt: string): Promise<{ text: string; sources: Src[] }> {
+  const key = Deno.env.get("OPENROUTER_API_KEY");
+  if (!key) throw new Error("no openrouter key");
+  const r = await fetch(ORT, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      ...(search ? { tools: [{ google_search: {} }] } : {}),
-      generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens },
-    }),
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
+    body: JSON.stringify({ model: MODEL, max_tokens: 1500, temperature: 0.3, plugins: [{ id: "web", max_results: 6 }], messages: [{ role: "user", content: prompt }] }),
     signal: AbortSignal.timeout(60000),
   });
-  if (!r.ok) { console.log("research gemini fail", r.status, (await r.text().catch(() => "")).slice(0, 160)); throw new Error("gemini " + r.status); }
+  if (!r.ok) { console.log("research or-search fail", r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)); throw new Error("or " + r.status); }
   const d = await r.json();
-  const c = d.candidates?.[0];
-  const text = (c?.content?.parts || []).map((p: any) => p.text || "").join("").trim();
-  const sources = (c?.groundingMetadata?.groundingChunks || []).map((g: any) => ({ title: String(g.web?.title || ""), url: String(g.web?.uri || "") })).filter((s: Src) => /^https:\/\//.test(s.url));
+  const m = d.choices?.[0]?.message;
+  const text = String(m?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  const sources = (m?.annotations || []).filter((a: any) => a?.type === "url_citation").map((a: any) => ({ title: String(a.url_citation?.title || ""), url: String(a.url_citation?.url || "") })).filter((x: Src) => /^https:\/\//.test(x.url));
+  if (!text) throw new Error("or empty");
+  console.log("research or-search ok", sources.length);
   return { text, sources };
 }
 
@@ -140,13 +181,14 @@ Deno.serve(async (req) => {
   if (!queries.length) queries = [q];
 
   // 2) Іздеу (параллель)
-  const found = await Promise.all(queries.map((x) =>
-    gemini(`Google-да ізде және нақты деректерді жаз (атаулар, сандар, рейтинг, пікірлер, баға, мекенжай, күні). Тек табылғанды жаз, ойдан қоспа.\nІздеу: ${x}`, true)
+  const ask = (x: string) => `Google-да ізде және нақты деректерді жаз (атаулар, сандар, рейтинг, пікірлер, баға, мекенжай, күні). Тек табылғанды жаз, ойдан қоспа.\nІздеу: ${x}`;
+  const found = await Promise.all(queries.slice(0, 4).map((x) =>
+    gemini(ask(x), true).catch(() => orSearch(ask(x)))
       .catch(() => ({ text: "", sources: [] as Src[] }))));
   const sources: Src[] = [];
   const idx = (s: Src) => { let i = sources.findIndex((y) => y.url === s.url); if (i < 0) { sources.push(s); i = sources.length - 1; } return i + 1; };
   const notes = found.map((f, i) => f.text ? `### Іздеу: ${queries[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}` : "").filter(Boolean);
-  if (!notes.length) return json({ error: "Интернеттен ештеңе табылмады не іздеу қызметі жауап бермеді. Сәлден соң қайта көр." }, 502);
+  if (!notes.length) { console.log("research no results", queries.length); return json({ error: "Іздеу қызметінің квотасы әзірге бітті не жауап бермеді. Бірнеше минуттан соң қайта көр." }, 502); }
 
   // 3) Қорытынды
   let reply = "";
@@ -156,5 +198,5 @@ Deno.serve(async (req) => {
   } catch (e) { console.log("research write err", (e as Error).message); }
   if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);
   console.log("research ok", model, queries.length, sources.length, Date.now() - t0, "ms");
-  return json({ reply, sources: sources.slice(0, 20), queries, image, model });
+  return json({ reply, sources: sources.slice(0, 20), queries: queries.slice(0, 4), image, model });
 });
