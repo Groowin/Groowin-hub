@@ -112,7 +112,7 @@ object Routines {
                 val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
                 // Қолданушы бұл арада жауып не басып қойса, қайта шығармаймыз
                 if (nm.activeNotifications.any { it.tag == "routine" && it.id == id.hashCode() })
-                    show(ctx, id, "Жолға шығу: $title", lines + w, open, true)
+                    show(ctx, id, "Жолға шығу: $title", lines + w, open, true, true)
             }
             "news" -> {
                 val topic = o.optString("topic").ifEmpty { "Қазақстан" }
@@ -142,7 +142,7 @@ object Routines {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    private fun show(ctx: Context, id: String, title: String, lines: List<String>, open: Intent, snooze: Boolean) {
+    private fun show(ctx: Context, id: String, title: String, lines: List<String>, open: Intent, snooze: Boolean, quiet: Boolean = false) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CH) == null)
             nm.createNotificationChannel(NotificationChannel(CH, "Күнделікті істер", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) })
@@ -155,7 +155,7 @@ object Routines {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(ctx, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(quiet) // кешегісі жабылмай тұрса да, бүгінгісі дыбыспен шығуы керек
         if (snooze) {
             val pi = PendingIntent.getBroadcast(
                 ctx, 1, Intent(SNOOZE, Uri.parse("groowin-routine://$id"), ctx, RoutineReceiver::class.java).putExtra("id", id),

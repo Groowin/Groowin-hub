@@ -67,6 +67,7 @@ class RoutinesTest {
         // 2GIS орнатылмаған құрылғыда сайты ашылады
         assertEquals("https://2gis.kz/directions/tab/bus/points/%7C51.350000,51.200000", shadowOf(n.contentIntent).savedIntent.dataString)
         assertEquals(1, n.actions.size)
+        assertEquals("дыбыссыз болмауы керек", 0, n.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE)
         assertEquals("келесі күнгі дабыл қойылды", 1, am.scheduledAlarms.size)
         // «10 минуттан соң»: хабарландыру жабылады, қосымша дабыл қойылады, күнделіктісі қалады
         RoutineReceiver().onReceive(ctx, shadowOf(n.actions[0].actionIntent).savedIntent)
