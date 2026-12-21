@@ -1,20 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_item"
-    android:layout_width="match_parent" android:layout_height="68dp" android:padding="3dp">
+    android:layout_width="match_parent" android:layout_height="match_parent" android:padding="3dp">
     <LinearLayout android:id="@+id/w_page" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="12dp">
-        <TextView android:id="@+id/w_ic" android:layout_width="40dp" android:layout_height="40dp"
-            android:background="@drawable/w_ic_bg" android:gravity="center" android:textSize="20sp" />
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="40dp">
+        <FrameLayout android:layout_width="42dp" android:layout_height="42dp" android:background="@drawable/w_ic_bg">
+            <ImageView android:id="@+id/w_ic" android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center" />
+        </FrameLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:orientation="vertical" android:layout_marginStart="10dp" android:layout_marginEnd="8dp">
+            android:orientation="vertical" android:layout_marginStart="12dp">
             <TextView android:id="@+id/w_k" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="#CCFFFFFF" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" />
+                android:textColor="#D9FFFFFF" android:textSize="10sp" android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/w_t" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
+                android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
             <TextView android:id="@+id/w_s" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+                android:textColor="#E6FFFFFF" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
         </LinearLayout>
-        <TextView android:id="@+id/w_n" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#99FFFFFF" android:textSize="10sp" />
     </LinearLayout>
 </FrameLayout>

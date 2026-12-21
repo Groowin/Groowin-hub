@@ -44,6 +44,17 @@ async function allowed(token: string): Promise<boolean> {
 }
 
 
+// Тегін модельдерге минутына 20 сұраныс: лимитке тірелсек, ортақ тоқтау қойып, сәл күтеміз (барлық модельді бос шапқылаудың орнына)
+let minuteUntil = 0;
+async function minuteWait(h: Headers, body: string) {
+  const m = body.match(/X-RateLimit-Reset"\s*:\s*"?(\d{12,})/);
+  const reset = m ? Number(m[1]) : Number(h.get("x-ratelimit-reset") || 0);
+  const until = reset > Date.now() ? reset : Date.now() + 15e3;
+  minuteUntil = Math.max(minuteUntil, until);
+  const w = Math.min(minuteUntil - Date.now(), 20e3);
+  if (w > 0) await new Promise((r) => setTimeout(r, w + 300));
+}
+
 // OpenRouter-де тегін модельдердің тірі тізімі: негізгі модель істен шықса (DEGRADED), келесісіне ауысамыз
 let freeCache: { at: number; ids: string[] } = { at: 0, ids: [] };
 const badModel = new Map<string, number>();
@@ -75,7 +86,7 @@ async function think(system: string, user: string, maxTokens: number): Promise<{
         const r = await fetch(LLM_URL, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
-          body: JSON.stringify({ model, temperature: 0.4, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+          body: JSON.stringify({ model, temperature: 0.4, max_tokens: maxTokens, reasoning: { effort: "low" }, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
           signal: AbortSignal.timeout(50000),
         });
         if (r.ok) {
@@ -84,7 +95,9 @@ async function think(system: string, user: string, maxTokens: number): Promise<{
           if (text) return { text, model };
           console.log("research think empty", model);
         } else {
-          console.log("research think fail", model, r.status, (await r.text().catch(() => "")).slice(0, 160));
+          const eb = (await r.text().catch(() => "")).slice(0, 1000);
+          console.log("research think fail", model, r.status, eb.slice(0, 160));
+          if (r.status === 429 && /per-min/.test(eb)) { await minuteWait(r.headers, eb); continue; }
           if (r.status !== 429 || model === MODEL) badModel.set(model, Date.now() + 5 * 60e3);
         }
       } catch (e) { console.log("research think err", model, (e as Error).name); badModel.set(model, Date.now() + 2 * 60e3); }
@@ -149,7 +162,7 @@ async function orSearch(prompt: string): Promise<{ text: string; sources: Src[] 
         body: JSON.stringify({ model, max_tokens: 1500, temperature: 0.3, plugins: [{ id: "web", max_results: 6 }], messages: [{ role: "user", content: prompt }] }),
         signal: AbortSignal.timeout(50000),
       });
-      if (!r.ok) { console.log("research or-search fail", model, r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); if (r.status !== 429 || model === MODEL) badModel.set(model, Date.now() + 5 * 60e3); continue; }
+      if (!r.ok) { console.log("research or-search fail", model, r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); const eb = ""; if (r.status === 429) { await minuteWait(r.headers, ""); break; } if (model === MODEL) badModel.set(model, Date.now() + 5 * 60e3); continue; }
       const d = await r.json();
       const m = d.choices?.[0]?.message;
       const text = String(m?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
@@ -160,6 +173,46 @@ async function orSearch(prompt: string): Promise<{ text: string; sources: Src[] 
     } catch (e) { console.log("research or-search err", model, (e as Error).name); }
   }
   throw new Error("or-search: no model worked");
+}
+
+// Gemini квотасы бітсе: DuckDuckGo HTML нәтижесі (кілтсіз). Тақырып + үзінді + үздік 2 беттің мәтіні
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const strip = (h: string) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, " ").trim();
+async function ddgSearch(query: string): Promise<{ text: string; sources: Src[] }> {
+  const r = await fetch("https://html.duckduckgo.com/html/", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA, "Accept-Language": "ru,kk;q=0.8,en;q=0.5" },
+    body: "q=" + encodeURIComponent(query) + "&kl=kz-ru",
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!r.ok) { console.log("research ddg fail", r.status); throw new Error("ddg " + r.status); }
+  const html = await r.text();
+  const items: { title: string; url: string; snip: string }[] = [];
+  const heads = [...html.matchAll(/<a[^>]+class="result__a"[^>]*>([\s\S]*?)<\/a>/g)];
+  for (let k = 0; k < heads.length && items.length < 8; k++) {
+    const h = heads[k];
+    const hv = h[0].match(/href="([^"]+)"/);
+    if (!hv) continue;
+    let u = hv[1].replace(/&amp;/g, "&");
+    const g = u.match(/[?&]uddg=([^&]+)/);
+    if (g) u = decodeURIComponent(g[1]);
+    if (u.startsWith("//")) u = "https:" + u;
+    if (!/^https:\/\//.test(u) || /duckduckgo\.com/.test(u)) continue;
+    const seg = html.slice(h.index! + h[0].length, heads[k + 1]?.index ?? html.length);
+    const sn = seg.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/);
+    items.push({ title: strip(h[1]), url: u, snip: strip(sn ? sn[1] : "") });
+  }
+  if (!items.length) { console.log("research ddg empty", html.length); throw new Error("ddg empty"); }
+  const pages = await Promise.all(items.slice(0, 2).map(async (it) => {
+    try {
+      const pr = await fetch(it.url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
+      if (!pr.ok || !/text\/html/.test(pr.headers.get("content-type") || "")) return "";
+      return strip((await pr.text()).slice(0, 200000)).slice(0, 1800);
+    } catch { return ""; }
+  }));
+  console.log("research ddg ok", items.length);
+  const text = items.map((it, i) => `- ${it.title}: ${it.snip}`).join("\n") + pages.map((t, i) => t ? `\n\nБет мәтіні (${items[i].url}):\n${t}` : "").join("");
+  return { text, sources: items.map((it) => ({ title: it.title, url: it.url })) };
 }
 
 const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 3-6 нақты іздеу сұрауына бөл.
@@ -207,7 +260,7 @@ Deno.serve(async (req) => {
     } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
     const ask1 = `Google-да ізде және ең соңғы нақты деректі қысқа жаз (күні, сандар, атаулар). Тек табылғанды жаз, ойдан қоспа. Бүгінгі күн: ${new Date().toISOString().slice(0, 10)}.\nІздеу: ${q}`;
     try {
-      const f = await gemini(ask1, true).catch(() => orSearch(ask1));
+      const f = await gemini(ask1, true).catch(() => ddgSearch(q)).catch(() => orSearch(ask1));
       return json({ reply: f.text.slice(0, 4000), sources: f.sources.slice(0, 8) });
     } catch { return json({ error: "Интернеттен іздей алмадым" }, 502); }
   }
@@ -223,7 +276,7 @@ Deno.serve(async (req) => {
   let image = "";
   let model = "";
   try {
-    const p = await think(PLAN, (before ? "Алдыңғы әңгіме:\n" + before + "\n\n" : "") + "Сұрақ: " + q, 600);
+    const p = await think(PLAN, (before ? "Алдыңғы әңгіме:\n" + before + "\n\n" : "") + "Сұрақ: " + q, 3000);
     model = p.model;
     const m = p.text.match(/\{[\s\S]*\}/);
     const j = m ? JSON.parse(m[0]) : {};
@@ -235,7 +288,7 @@ Deno.serve(async (req) => {
   // 2) Іздеу (параллель)
   const ask = (x: string) => `Google-да ізде және нақты деректерді жаз (атаулар, сандар, рейтинг, пікірлер, баға, мекенжай, күні). Тек табылғанды жаз, ойдан қоспа.\nІздеу: ${x}`;
   const found = await Promise.all(queries.slice(0, 5).map((x) =>
-    gemini(ask(x), true).catch(() => orSearch(ask(x)))
+    gemini(ask(x), true).catch(() => ddgSearch(x)).catch(() => orSearch(ask(x)))
       .catch(() => ({ text: "", sources: [] as Src[] }))));
   const sources: Src[] = [];
   const idx = (s: Src) => { let i = sources.findIndex((y) => y.url === s.url); if (i < 0) { sources.push(s); i = sources.length - 1; } return i + 1; };
@@ -243,11 +296,11 @@ Deno.serve(async (req) => {
   // 2б) Екінші айналым: Nemotron табылғанды қарап, жетпегенін толықтыратын жаңа сұраулар ұсынады
   if (notes.length && Date.now() - t0 < 55000) {
     try {
-      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${queries.join(" | ")}`, 500);
+      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${queries.join(" | ")}`, 2500);
       const m2 = g.text.match(/\{[\s\S]*\}/);
       const more: string[] = ((m2 ? JSON.parse(m2[0]) : {}).queries || []).filter((x: unknown) => typeof x === "string" && x.trim() && !queries.includes(x as string)).slice(0, 3);
       if (more.length) {
-        const f2 = await Promise.all(more.map((x) => gemini(ask(x), true).catch(() => orSearch(ask(x))).catch(() => ({ text: "", sources: [] as Src[] }))));
+        const f2 = await Promise.all(more.map((x) => gemini(ask(x), true).catch(() => ddgSearch(x)).catch(() => orSearch(ask(x))).catch(() => ({ text: "", sources: [] as Src[] }))));
         f2.forEach((f, i) => {
           if (!f.text) return;
           found.push(f); queries.push(more[i]);
@@ -268,7 +321,7 @@ Deno.serve(async (req) => {
   // 3) Қорытынды
   let reply = "";
   try {
-    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 4500);
+    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 9000);
     reply = w.text; model = w.model;
   } catch (e) { console.log("research write err", (e as Error).message); }
   if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);

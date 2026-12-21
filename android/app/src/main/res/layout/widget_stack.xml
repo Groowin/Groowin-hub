@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
     android:layout_width="match_parent" android:layout_height="match_parent">
-    <ListView android:id="@+id/w_stack" android:layout_width="match_parent" android:layout_height="match_parent"
-        android:divider="@null" android:dividerHeight="0dp" android:scrollbars="none" android:overScrollMode="never"
-        android:cacheColorHint="@android:color/transparent" android:listSelector="@android:color/transparent" />
+    <AdapterViewFlipper android:id="@+id/w_stack" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:autoStart="true" android:flipInterval="7000"
+        android:inAnimation="@anim/w_in" android:outAnimation="@anim/w_out" />
     <TextView android:id="@+id/w_empty" android:layout_width="match_parent" android:layout_height="match_parent"
         android:gravity="center" android:text="Groowin" android:textColor="@color/w_ink" android:textSize="16sp" />
+    <ImageView android:id="@+id/w_next" android:layout_width="40dp" android:layout_height="match_parent"
+        android:layout_gravity="end" android:padding="8dp" android:scaleType="centerInside" android:src="@drawable/w_i_next" android:alpha="0.9"
+        android:contentDescription="Келесі" />
 </FrameLayout>
