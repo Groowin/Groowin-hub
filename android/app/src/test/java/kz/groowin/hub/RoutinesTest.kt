@@ -67,7 +67,6 @@ class RoutinesTest {
         // 2GIS орнатылмаған құрылғыда сайты ашылады
         assertEquals("https://2gis.kz/directions/tab/bus/points/%7C51.350000,51.200000", shadowOf(n.contentIntent).savedIntent.dataString)
         assertEquals(1, n.actions.size)
-        assertEquals("дыбыссыз болмауы керек", 0, n.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE)
         assertEquals("келесі күнгі дабыл қойылды", 1, am.scheduledAlarms.size)
         // «10 минуттан соң»: хабарландыру жабылады, қосымша дабыл қойылады, күнделіктісі қалады
         RoutineReceiver().onReceive(ctx, shadowOf(n.actions[0].actionIntent).savedIntent)
@@ -87,6 +86,8 @@ class RoutinesTest {
             Routines.fire(ctx, "r"); Routines.fire(ctx, "w")
             val t = nm.allNotifications.map { it.extras.getCharSequence("android.bigText").toString() }
             assertEquals(2, t.size)
+            // Алғашқы хабарландыру дыбыспен шығады (дыбыссызы — тек ауа райы қосылған жаңарту)
+            assertTrue(nm.allNotifications.all { it.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE == 0 })
             assertTrue(t.toString(), t.any { "2GIS" in it && "10 минуттан кейін" in it })
             assertTrue(t.toString(), t.any { "жүктелмеді" in it })
             // Кейінге қалдырылған ескертуде ескі «10 минуттан кейін шығасың» болмайды
