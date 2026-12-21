@@ -46,9 +46,10 @@ class WidgetPreviewTest {
             Triple("3-running", busy, 360 to 178),
             Triple("4-empty-break", empty, 360 to 260),
             Triple("5-4x1", base, 360 to 80),
-            Triple("6-edge-full", long, 300 to 168),
+            Triple("6-edge-full", long, 300 to 176),
             Triple("7-edge-mid", busy, 300 to 115),
-            Triple("8-edge-compact", base, 250 to 56),
+            Triple("8-edge-tiny", busy, 250 to 52),
+            Triple("9-edge-compact", base, 250 to 68),
         ).forEach { (name, d, wh) ->
             val (w, h) = wh
             shot("$theme-$name", HubWidget.render(ctx, d, size(h)).apply(ctx, FrameLayout(ctx)), w, h)

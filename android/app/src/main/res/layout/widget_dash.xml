@@ -21,9 +21,9 @@
         </FrameLayout>
     </LinearLayout>
     <LinearLayout android:id="@+id/a_root" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.15" android:layout_marginStart="8dp" android:orientation="vertical" android:background="@drawable/w_tile_ochre" android:paddingStart="12dp" android:paddingEnd="10dp" android:paddingTop="8dp" android:paddingBottom="8dp">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Жоспар" android:fontFamily="@font/onest_medium" android:textColor="@color/wd_ochre_a" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" />
+        <TextView android:id="@+id/a_k" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Жоспар" android:fontFamily="@font/onest_medium" android:textColor="@color/wd_ochre_a" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" />
         <TextView android:id="@+id/a_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:fontFamily="@font/geologica_bold" android:textColor="@color/wd_ink" android:maxLines="1" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13sp" android:autoSizeMaxTextSize="34sp" android:autoSizeStepGranularity="1sp" />
-        <TextView android:id="@+id/a_s" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/onest_medium" android:textColor="@color/wd_soft" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" android:includeFontPadding="false" />
+        <TextView android:id="@+id/a_s" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/onest_medium" android:textColor="@color/wd_soft" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
     </LinearLayout>
     </LinearLayout>
     <LinearLayout android:id="@+id/c_root" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/w_tile_blue" android:paddingStart="12dp" android:paddingEnd="10dp">

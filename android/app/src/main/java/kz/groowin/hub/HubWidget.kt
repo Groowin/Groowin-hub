@@ -33,11 +33,12 @@ class HubWidget : AppWidgetProvider() {
         try { update(ctx, mgr, id) } catch (_: Exception) {}
     }
 
-    /** Үш макет; minHeight (dp): осы биіктіктен бастап қолданылады */
+    /** Көлемге сай макет; minHeight (dp): осы биіктіктен бастап қолданылады */
     enum class Size(val layout: Int, val minHeight: Float) {
-        COMPACT(R.layout.widget_compact, 40f),
+        TINY(R.layout.widget_compact, 40f),     // өте төмен: тек таймер мен қадам саны
+        COMPACT(R.layout.widget_compact, 68f),
         MID(R.layout.widget_mid, 115f),
-        FULL(R.layout.widget_dash, 168f),
+        FULL(R.layout.widget_dash, 176f),
     }
 
     /** Виджетте көрсетілетін бүгінгі деректер */
@@ -157,6 +158,12 @@ class HubWidget : AppWidgetProvider() {
             rv.setContentDescription(R.id.a_root, "Жоспар: $value. $sub")
             rv.setOnClickPendingIntent(R.id.a_root, open(ctx, "#plan", 7210))
 
+            if (size == Size.TINY) {
+                rv.setViewVisibility(R.id.a_k, View.GONE)
+                rv.setViewVisibility(R.id.a_s, View.GONE)
+                rv.setViewVisibility(R.id.p_k, View.GONE)
+                rv.setViewVisibility(R.id.p_k_rest, View.GONE)
+            }
             if (size == Size.FULL) {
                 rv.setTextViewText(R.id.h_date, d.date)
                 rv.setOnClickPendingIntent(R.id.h_date, open(ctx, "", 7211))
@@ -164,7 +171,7 @@ class HubWidget : AppWidgetProvider() {
                 rv.setContentDescription(R.id.h_pill, if (d.streak > 0) "English: ${d.streak} күн қатар" else "Groowin English")
                 rv.setOnClickPendingIntent(R.id.h_pill, open(ctx, "english/", 7212))
             }
-            if (size != Size.COMPACT) {
+            if (size == Size.MID || size == Size.FULL) {
                 rv.setTextViewText(R.id.c_k, d.factKicker)
                 rv.setTextViewText(R.id.c_t, d.fact)
                 rv.setContentDescription(R.id.c_root, "${d.factKicker}: ${d.fact}")
@@ -181,7 +188,7 @@ class HubWidget : AppWidgetProvider() {
                 RemoteViews(Size.values().associate { SizeF(180f, it.minHeight) to render(ctx, d, it) })
             } else {
                 val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-                render(ctx, d, if (h <= 0) Size.FULL else Size.values().lastOrNull { h >= it.minHeight } ?: Size.COMPACT)
+                render(ctx, d, if (h <= 0) Size.FULL else Size.values().lastOrNull { h >= it.minHeight } ?: Size.TINY)
             }
             mgr.updateAppWidget(id, rv)
         }
