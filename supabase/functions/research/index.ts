@@ -5,6 +5,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { llm, parseJson } from "../_shared/llm.ts";
 import { cleanText, type Doc, type Fact, host, readable, renumber, standalone, strangeNumbers, toFacts, verifyFacts } from "./text.ts";
+import { findJobs } from "./jobs.ts";
 import { CHECK, FACTS, NOWEB, PICK, PLAN, WRITE } from "./prompts.ts";
 
 const CORS = {
@@ -53,6 +54,11 @@ async function tavily(path: string, body: unknown, ms: number): Promise<any> {
   });
   if (!r.ok) throw new Error(`tavily ${path} ${r.status} ${(await r.text().catch(() => "")).slice(0, 140)}`);
   return r.json();
+}
+// Бір сайттың ішінен іздеу (жұмыс іздеу үшін). Кредит бітсе, бос қайтады: карточкада сайт сілтемесі қалады
+async function site(q: string, domain: string) {
+  const d = await tavily("search", { query: q.slice(0, 380), search_depth: "basic", max_results: 10, include_domains: [domain] }, 9000);
+  return (d.results || []).map((x: any) => ({ title: String(x.title || ""), url: String(x.url || ""), text: String(x.content || "") }));
 }
 async function web(q: string, kz: boolean): Promise<Hit[]> {
   try {
@@ -252,12 +258,18 @@ export async function handle(req: Request): Promise<Response> {
   if (q.length < 3) return json({ error: "Не іздейін? Сұрақты жаз." }, 400);
   const history = (Array.isArray(b?.history) ? b.history : []).filter((m: any) => typeof m?.content === "string").slice(-6).map((m: any) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content.slice(0, 1500) }));
 
-  const quick = !!b?.quick;
+  const quick = !!b?.quick || !!b?.jobs;
   try {
     const { data, error } = await admin.rpc("maestro_hit", { p_k: (quick ? "s:d:" : "r:d:") + dev });
     if (error) throw error;
     if (role !== "admin" && Number(data ?? 0) > (quick ? 80 : LIM_DAY)) return json({ error: quick ? "Бүгінгі жылдам іздеу лимиті бітті" : `Бүгінгі терең зерттеу лимиті бітті (${LIM_DAY}). Таңғы 05:00-де қайта толады.`, limit: true }, 429);
   } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
+
+  // Жұмыс іздеу: чаттағы карточкалар осы деректен құралады, ЖИ арқылы өтпейді (сандар өзгермейді)
+  if (b?.jobs) {
+    const s = (x: unknown) => String(x ?? "").replace(/[<>]/g, "").trim().slice(0, 80);
+    return json({ jobs: await findJobs({ q, city: s(b.jobs.city), region: s(b.jobs.region) }, site) });
+  }
 
   // Жылдам іздеу: Маэстро чатқа жаңалық, баға, соңғы оқиғаны білу үшін шақырады. Қорытуды чаттың өзі жасайды
   if (quick) {

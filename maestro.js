@@ -294,7 +294,25 @@
     if (!r.ok || !d.reply) return { error: d.error || 'Интернеттен іздей алмадым' };
     return { answer: d.reply, sources: (d.sources || []).slice(0, 5).map((x) => x.title || x.url) };
   };
+  /* Жұмыс іздеу: НОБД, Enbek.kz, hh.kz. Толық тізім карточкаға кетеді (_jobs), модельге қысқасы: сандарды өзі көшіріп жазбасын */
+  TOOLS.jobs_search = async (a) => {
+    const q = cut(String((a && a.profession) || ''), 80);
+    if (q.length < 3) return { error: 'profession керек: мамандығын сұра' };
+    const tok = (window.groowinGate && await window.groowinGate.token()) || '';
+    const r = await fetch(RESEARCH, {
+      method: 'POST', signal: AbortSignal.timeout(28000),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device(), 'x-hub-token': tok },
+      body: JSON.stringify({ question: q, jobs: { city: String(a.city || ''), region: String(a.region || '') } }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.jobs) return { error: d.error || 'Вакансия көздері жауап бермеді' };
+    const j = d.jobs, brief = (s) => ({ total: s.total, down: s.down, top: s.items.slice(0, 4).map((x) => [x.title, x.org, x.place, pay(x), x.hours ? x.hours + ' сағат' : '', x.until ? 'мерзімі ' + x.until : ''].filter(Boolean).join('; ')) });
+    return { nobd: brief(j.nobd), enbek: brief(j.enbek), hh: brief(j.hh), note: 'Толық тізім карточка болып жауабыңның астында шығады. Тізімді қайталама.', _jobs: j };
+  };
+  const money = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
+  const pay = (x) => (x.from && x.to && x.from !== x.to ? `${money(x.from)}–${money(x.to)} ₸` : x.from && x.to ? `${money(x.from)} ₸` : x.from ? `${money(x.from)} ₸ бастап` : x.to ? `${money(x.to)} ₸ дейін` : 'Жалақысы жазылмаған');
   const TOOL_LABEL = {
+    jobs_search: (a) => `💼 Жұмыс іздеді: ${cut([a.profession, a.city].filter(Boolean).join(', '), 60)}`,
     web_search: (a) => `🔎 Интернеттен іздеді: «${cut(a.query, 50)}»`,
     phone_calendar: () => '📅 Телефон күнтізбесін қарады',
     weather: (a) => '🌤 Ауа райын қарады' + (a && a.city ? `: ${cut(a.city, 30)}` : ''),
@@ -305,11 +323,12 @@
     my_materials: (a) => '📁 Материалдарды қарады' + (a && a.query ? `: «${cut(a.query, 40)}»` : ''),
     wiki: (a) => `🌐 Уикипедиядан іздеді: «${cut(a.query, 50)}»`,
   };
+  const SLOW = { jobs_search: 28000, web_search: 25000 }; // интернеттен іздейтіндер баяу
   async function runTool(t) {
     const fn = TOOLS[t.name];
     if (!fn) return { name: t.name, result: { error: 'Мұндай құрал жоқ' } };
     try {
-      const res = await Promise.race([fn(t.args || {}), new Promise((_, rj) => setTimeout(() => rj(new Error('уақыт бітті')), 12000))]);
+      const res = await Promise.race([fn(t.args || {}), new Promise((_, rj) => setTimeout(() => rj(new Error('уақыт бітті')), SLOW[t.name] || 12000))]);
       return { name: t.name, result: res };
     } catch (e) { return { name: t.name, result: { error: e.message } }; }
   }
@@ -661,7 +680,91 @@
       + a.places.slice(1, 3).map((x, k) => `<button type="button" class="m-g-open" data-route="${key}:${k + 1}">Мүмкін: ${esc(cut(x.name, 60))}</button>`).join('');
     return `<div class="m-gcard"><span class="m-g-what">${esc(a.to || 'Жол')}<small>${esc([M[a.mode] || '', p ? p.name : ''].filter(Boolean).join(', '))}</small></span><span class="m-g-tail">${tail}</span></div>`;
   }
+  /* Жұмыс карточкасы: әр көз бөлек. Сан мен мерзім тікелей сайттан келеді, модель жазбайды */
+  const JOB_SRC = { nobd: ['НОБД', 'мектеп пен балабақша конкурстары'], enbek: ['Enbek.kz', 'мемлекеттік еңбек биржасы'], hh: ['HeadHunter', 'жекеменшік компаниялар'] };
+  function jobsCard(a) {
+    const d = a.data || {}, url = (u) => (/^https:\/\/([a-z0-9-]+\.)*(nobd\.edu\.kz|enbek\.kz|hh\.kz)\//.test(u || '') ? esc(u) : '');
+    const li = (x) => {
+      const meta = [x.hours ? `${x.hours} сағат жүктеме` : x.src === 'nobd' ? 'сағаты жазылмаған' : '', x.part ? 'толық емес күн' : '', x.temp ? 'уақытша' : '', x.lang].filter(Boolean).join(', ');
+      return `<li><a href="${url(x.url)}" target="_blank" rel="noopener"><b>${esc(x.title)}</b><strong>${esc(pay(x))}</strong><span>${esc([x.org, x.place].filter(Boolean).join(', '))}</span>${meta ? `<span>${esc(meta)}</span>` : ''}${x.until ? `<em>Мерзімі: ${esc(plan.fmtDue ? plan.fmtDue(x.until) : x.until)}</em>` : ''}</a></li>`;
+    };
+    return `<div class="m-jobs">${Object.entries(JOB_SRC).map(([k, [name, about]]) => {
+      const s = d[k] || {}, l = (s.items || []).filter((x) => x && url(x.url)), link = url((d.links || {})[k]);
+      const all = link ? `<a class="m-g-open" href="${link}" target="_blank" rel="noopener">Сайттан қарау</a>` : '';
+      if (!l.length) return `<section class="none"><h4>${name}<small>${s.down ? 'қазір жауап бермеді' : 'маған дәл сәйкесі табылмады'}</small></h4>${all}</section>`;
+      return `<section><h4>${name}<small>${about}, ${s.total} орын</small></h4><ul>${l.slice(0, 3).map(li).join('')}</ul>${l.length > 3 ? `<details><summary>Тағы ${l.length - 3} орын</summary><ul>${l.slice(3).map(li).join('')}</ul></details>` : ''}${all}</section>`;
+    }).join('')}</div>`;
+  }
+
+  /* Кешкі сұрау: бүгінгі істер бітті ме. Телефонда уақыты келгенде хабарлама шығады (Evening.kt), чатта осы карточка */
+  const evening = {
+    asks: () => store.get('groowin-asks', []).filter((x) => x && x.id && x.title && x.at),
+    save(l) {
+      store.set('groowin-asks', l.slice(-40));
+      this.sync();
+    },
+    sync() {
+      const t = iso(new Date());
+      try { if (window.GroowinApp && window.GroowinApp.setEvening) window.GroowinApp.setWidget('asks', JSON.stringify({ l: this.asks().filter((x) => !x.st && x.at.slice(0, 10) >= t).slice(-15).map((x) => ({ id: x.id, title: cut(x.title, 90), at: x.at })) })); } catch (e) {}
+    },
+    track(id, title, at) { this.save([...this.asks().filter((x) => x.id !== id), { id, title, at }]); },
+    drop(id) { this.save(this.asks().filter((x) => x.id !== id)); },
+    time() { try { const A = window.GroowinApp; if (A && A.eveningTime) return A.eveningOn() ? A.eveningTime() : ''; } catch (e) {} return '21:00'; },
+    now: () => { const d = new Date(); return iso(d) + ' ' + d.toTimeString().slice(0, 5); },
+    items() {
+      const n = this.now(), t = n.slice(0, 10), from = iso(new Date(Date.now() - 3 * 864e5));
+      return [
+        ...plan.read().filter((x) => !x.done && x.due === t).map((x) => ({ id: x.id, kind: 't', title: x.task })),
+        ...this.asks().filter((x) => !x.st && x.at.slice(0, 10) === t && x.at <= n).map((x) => ({ id: x.id, kind: 'r', title: x.title })),
+        ...plan.read().filter((x) => !x.done && x.due && x.due < t && x.due >= from).map((x) => ({ id: x.id, kind: 't', title: x.task, late: true })),
+      ].slice(0, 8);
+    },
+    open: () => { const m = [...chat].reverse().find((x) => (x.actions || []).some((a) => a && a.do === 'evening')); return m && iso(new Date(m.at)) === iso(new Date()) && m.actions[0].items.some((x) => !x.st) ? m : null; },
+    ask() {
+      if (busy || this.open()) return;
+      const items = this.items();
+      if (!items.length) return;
+      store.set('groowin-evening', iso(new Date()));
+      const n = firstName(), hi = n ? `${n}, күнің` : 'Күнің';
+      chat.push({ role: 'assistant', local: true, at: Date.now(), content: items.length === 1 ? `${hi} қалай өтті? Мына ісің бітті ме?` : `${hi} қалай өтті? Бүгінгі істеріңді сұрайын, қайсысы бітті?`, actions: [{ do: 'evening', items }] });
+      saveChat(); renderChat();
+    },
+    // Маэстро ашылғанда: уақыты келсе, күніне бір рет өзі сұрайды
+    maybe() { const t = this.time(); if (t && this.now().slice(11) >= t && store.get('groowin-evening', '') !== iso(new Date()) && !interrupted()) this.ask(); },
+    set(m, x, st) {
+      if (x.st) return;
+      const tom = iso(new Date(Date.now() + 864e5));
+      if (x.kind === 't') { if (st === 'done') plan.toggle(x.id, true); else plan.updateTask(x.id, { due: tom }); } else {
+        const old = this.asks().find((y) => y.id === x.id);
+        this.save(this.asks().map((y) => (y.id === x.id ? { ...y, st } : y)));
+        if (st === 'later') {
+          const at = tom + ' ' + (old ? old.at.slice(11) : '18:00'), r = alarms.can() ? alarms.set({ id: 'm' + Date.now(), title: x.title, text: '', at }) : {};
+          if (r.ok) this.track(r.id, x.title, at); else plan.addTask(x.title, tom, '');
+        }
+      }
+      x.st = st;
+      saveChat(); renderChat();
+      const l = m.actions[0].items;
+      if (l.some((y) => !y.st)) return;
+      const names = (s) => l.filter((y) => y.st === s).map((y) => y.title).join('; ');
+      if (deep.on) deep.set(false);
+      if (!busy) say(['Бүгінгі істерім.', names('done') && `Бітті: ${names('done')}.`, names('later') && `Үлгермедім, ертеңге қалдырдым: ${names('later')}.`].filter(Boolean).join(' '));
+    },
+    // Хабарламадағы батырма: #evening=done:id,id немесе #evening=later:id
+    answer(h) {
+      this.ask();
+      const m = this.open(), [st, ids] = h.split(':');
+      if (!m || !/^(done|later)$/.test(st)) return;
+      const want = (ids || '').split(',');
+      m.actions[0].items.filter((x) => !x.st && want.includes(x.id)).forEach((x) => this.set(m, x, st));
+    },
+  };
+  function eveningCard(a, i, m) {
+    return `<ul class="m-eve">${(a.items || []).map((x, k) => `<li class="${x.st || ''}"><span>${esc(x.title)}${x.late ? '<small>кешіккен</small>' : ''}</span>${x.st ? `<em>${x.st === 'done' ? 'Бітті' : 'Ертеңге'}</em>` : `<span class="m-g-tail"><button type="button" class="m-g-go" data-eve="${m.at}:${k}:done">Бітті</button><button type="button" class="m-g-open" data-eve="${m.at}:${k}:later">Ертеңге</button></span>`}</li>`).join('')}</ul>`;
+  }
   function gCard(a, i, m) {
+    if (a && a.do === 'jobs') return jobsCard(a);
+    if (a && a.do === 'evening') return eveningCard(a, i, m);
     if (a && a.do === 'route') return routeCard(a, i, m);
     if (a && a.do === 'remind') { a.key = m.at + ':' + i; return remindCard(a); }
     if (a && a.do === 'email_draft') return mailCard(a, i, m);
@@ -892,6 +995,8 @@
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
       app && window.GroowinApp.setMorning ? row('bell', 'Таңғы шолу' + (window.GroowinApp.morningTime ? ' ' + window.GroowinApp.morningTime() : ''), window.GroowinApp.morningOn() ? 'Күнде осы уақытта хабарлама: ауа райы, бүгінгі жоспар, мереке не тарихи күн' : 'Өшірулі. Қоссаң, күнде таңертең ауа райы, жоспар, мереке хабарланады',
         `${window.GroowinApp.setMorningTime && window.GroowinApp.morningOn() ? `<input type="time" class="conn-time" data-morning-time value="${window.GroowinApp.morningTime()}" aria-label="Хабарлама уақыты">` : ''}<button type="button" class="conn-btn" data-morning>${window.GroowinApp.morningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
+      app && window.GroowinApp.setEvening ? row('bell', 'Кешкі сұрау ' + window.GroowinApp.eveningTime(), window.GroowinApp.eveningOn() ? 'Бүгінгі ісің бітті ме деп Маэстро өзі сұрайды. Іс болмаса, хабарлама келмейді' : 'Өшірулі. Қоссаң, кешке Маэстро бүгінгі істеріңді сұрайды',
+        `${window.GroowinApp.eveningOn() ? `<input type="time" class="conn-time" data-evening-time value="${window.GroowinApp.eveningTime()}" aria-label="Кешкі сұрау уақыты">` : ''}<button type="button" class="conn-btn" data-evening>${window.GroowinApp.eveningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
       app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Жоғары-төмен сырғытсаң, келесі шығады: жоспар, English сөзі, мереке, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Бір ұзын плитка, сырғытсаң ауысады: жоспар, English сөзі, мереке, физика'
         : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',
         window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? '<span class="conn-on conn-ok">✓ қосылды</span>' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
@@ -900,10 +1005,10 @@
   window.groowinRenderConn = renderConn;
   window.groowinCity = () => wx.read();
   document.addEventListener('change', (e) => {
-    const ti = e.target.closest && e.target.closest('[data-morning-time]');
+    const ti = e.target.closest && e.target.closest('[data-morning-time], [data-evening-time]');
     if (!ti || !ti.value) return;
     const [h, m] = ti.value.split(':').map(Number);
-    try { window.GroowinApp.setMorningTime(h, m); } catch (er) {}
+    try { if ('eveningTime' in ti.dataset) window.GroowinApp.setEvening(true, h, m); else window.GroowinApp.setMorningTime(h, m); } catch (er) {}
     renderConn();
   });
   document.addEventListener('click', (e) => {
@@ -916,7 +1021,8 @@
       if (v && v.trim()) wx.setCity(v.trim()).catch((er) => alert(er.message));
       return;
     }
-    if (e.target.closest('[data-morning-time]')) return;
+    if (e.target.closest('[data-morning-time], [data-evening-time]')) return;
+    if (e.target.closest('[data-evening]')) { const [h, m] = window.GroowinApp.eveningTime().split(':').map(Number); window.GroowinApp.setEvening(!window.GroowinApp.eveningOn(), h, m); renderConn(); return; }
     if (e.target.closest('[data-morning]')) { window.GroowinApp.setMorning(!window.GroowinApp.morningOn()); renderConn(); return; }
     if (e.target.closest('[data-calperm]')) { window.GroowinApp.askCalendar(); return; }
     if (e.target.closest('[data-pinw]')) { window.GroowinApp.pinWidget(); let n = 0; const t = setInterval(() => { renderConn(); if (++n > 30 || window.GroowinApp.hasWidget()) clearInterval(t); }, 1500); return; }
@@ -1070,7 +1176,7 @@
         const at = String(a.at).replace('T', ' ').slice(0, 16);
         if (alarms.can()) {
           const r = alarms.set({ id: 'm' + Date.now() + Math.random().toString(36).slice(2, 5), title: cut(a.title || a.text || 'Ескерткіш', 120), text: cut(a.text || '', 300), at });
-          if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; a.exact = r.exact; } else { a.state = 'err'; a.err = r.error || 'Қойылмады'; }
+          if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; a.exact = r.exact; if (a.ask !== false) evening.track(r.id, cut(a.title || a.text || 'Ескерткіш', 120), at); } else { a.state = 'err'; a.err = r.error || 'Қойылмады'; }
         } else {
           const t = plan.addTask(`⏰ ${a.title || a.text} (${at.slice(11)})`, at.slice(0, 10), '');
           a.state = t ? 'plan' : 'err'; a.err = t ? '' : 'Қойылмады';
@@ -1099,9 +1205,10 @@
 
   // Жіберілетін тарих: соңғы 16 хабарлама, ұзын жауаптар қысқартылады (модельге контекст көп қалады)
   function actNote(m) {
-    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'route'));
+    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'route' || a.do === 'jobs'));
     if (!acts.length) return '';
     return '\n[ЖҮЙЕ ЖАЗБАСЫ, қолданушы көрмейді: ' + acts.map((a) => {
+      if (a.do === 'jobs') { const d = a.data || {}; return 'вакансия карточкасы көрсетілді: ' + Object.keys(JOB_SRC).map((k) => { const s = d[k] || {}; return `${JOB_SRC[k][0]} ${s.total || 0}` + (s.items || []).slice(0, 4).map((x, n) => ` (${n + 1}) ${x.title}, ${x.org}, ${pay(x)}${x.hours ? ', ' + x.hours + ' сағат' : ''}${x.until ? ', мерзімі ' + x.until : ''}`).join(';'); }).join(' | '); }
       if (a.do === 'route') return `жол «${a.to}» — ` + ((a.places || []).length ? `2GIS-те ашатын батырма көрсетілді (${a.places[0].name})` : 'мекенжай табылмады, 2GIS іздеу батырмасы көрсетілді');
       if (a.do === 'email_draft') return `хат жобасы «${a.subject || ''}» — Gmail-да ашатын батырма көрсетілді`;
       if (a.do === 'remind' && a.cal === 'intent') return `ескерткіш «${a.title || a.text}» ${a.at} — хабарландыру қойылды; күнтізбеге қосу үшін телефон күнтізбесінің терезесі ашылды, қолданушы «Сақтау» басуы керек (расталмаған)`;
@@ -1192,6 +1299,7 @@
       // Агент циклі: Маэстро құрал шақырса, нәтижесін беріп қайта сұраймыз (ең көбі 3 айналым)
       const extra = [];
       const steps = [];
+      const found = []; // табылған вакансиялар: карточкаға тікелей кетеді
       let d;
       for (let round = 0; round < 4; round++) {
         const r = await fetch(ENDPOINT, {
@@ -1211,13 +1319,15 @@
         if (el) el.textContent = steps[steps.length - 1] + '…';
         thinkNote = steps[steps.length - 1];
         const res = await Promise.all(calls.map(runTool));
+        res.forEach((x) => { if (x.result && x.result._jobs) { found.push(x.result._jobs); delete x.result._jobs; } });
         extra.push({ role: 'assistant', content: JSON.stringify({ reply: d.reply, actions: calls }) });
         extra.push({ role: 'user', content: 'ҚҰРАЛ НӘТИЖЕСІ (қолданушы көрмейді, сен оқы):\n' + JSON.stringify(res).slice(0, 6000) + '\nЕнді осыған сүйеніп қолданушыға толық жауап бер (дереккөзін көрсет). Тағы дерек керек болса ғана тағы құрал шақыр.' });
       }
       thinkNote = '';
       const next = Array.isArray(d.next) ? d.next : [];
       if (d.cut) next.unshift('Жалғастыр');
-      let acts = (d.actions || []).filter((a) => !(a && a.do === 'tool'));
+      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|evening)$/.test(a.do)));
+      acts.push(...found.slice(-2).map((data) => ({ do: 'jobs', data })));
       // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
       if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
       msg = { role: 'assistant', content: d.reply, actions: acts, next, steps, at: Date.now() };
@@ -1263,6 +1373,13 @@
       const [at, i, k] = rt.dataset.route.split(':');
       const m = chat.find((x) => String(x.at) === at), p = ((m && m.actions && m.actions[Number(i)]) || {}).places;
       if (p && p[Number(k)]) window.groowinRoutines.route(p[Number(k)], m.actions[Number(i)].mode);
+      return;
+    }
+    const ev = e.target.closest('[data-eve]');
+    if (ev) {
+      const [at, k, st] = ev.dataset.eve.split(':');
+      const m = chat.find((x) => String(x.at) === at);
+      if (m) evening.set(m, m.actions[0].items[Number(k)], st);
       return;
     }
     const fo = e.target.closest('[data-fix-open]');
@@ -1323,6 +1440,7 @@
     const ao = e.target.closest('[data-alarm-off]');
     if (ao) {
       window.GroowinApp.cancelAlarm(ao.dataset.alarmOff);
+      evening.drop(ao.dataset.alarmOff);
       chat.forEach((m) => (m.actions || []).forEach((a) => { if (a && a.aid === ao.dataset.alarmOff) a.state = 'off'; }));
       saveChat(); renderChat(); return;
     }
@@ -1529,6 +1647,7 @@
       reveal(true);
     }
     tab(t || dlg.dataset.tab || 'chat');
+    evening.maybe();
   }
 
   function finish() {
@@ -1547,7 +1666,7 @@
     reveal(false).then(() => { clearTimeout(t); finish(); });
   }
   // Хабарлама не виджет #job=, #plan т.б. ашса, popstate те келеді: ол «Артқа» емес, терезені жаппаймыз
-  addEventListener('popstate', () => { if (dlg.open && !/^#(job=|maestro|plan|deep|day|routine=)/.test(location.hash)) closeMaestro(false, true); });
+  addEventListener('popstate', () => { if (dlg.open && !/^#(job=|maestro|plan|deep|day|routine=|evening)/.test(location.hash)) closeMaestro(false, true); });
   window.groowinMaestro = { open: openMaestro, close: closeMaestro, say: (t) => { openMaestro('chat'); say(t); } };
 
   fab.addEventListener('click', () => openMaestro());
@@ -1599,6 +1718,12 @@
       if (h !== '#day' && window.groowinRoutines) window.groowinRoutines.show(h.slice(9));
       return;
     }
+    if (h === '#evening' || h.startsWith('#evening=')) {
+      history.replaceState(null, '', location.pathname + location.search);
+      openMaestro('chat');
+      evening.answer(decodeURIComponent(h.slice(9)));
+      return;
+    }
     let q = '';
     if (h.startsWith('#maestro=')) { try { q = decodeURIComponent(h.slice(9)).trim().slice(0, 1200); } catch (e) {} }
     if (h !== '#maestro' && h !== '#plan' && h !== '#deep' && !q) return;
@@ -1609,6 +1734,7 @@
     if (q) setTimeout(() => say(q), 350);
   }
   window.addEventListener('hashchange', hashOpen);
+  evening.sync();
   hashOpen();
   pushGeo();
 

@@ -340,7 +340,7 @@
     if (!window.GroowinApp || !window.GroowinApp.setReminders) return;
     const titles = Object.fromEntries(api.projects().map((p) => [p.id, p.title]));
     const json = JSON.stringify(api.read().filter((t) => !t.done && t.due).slice(0, 100)
-      .map((t) => ({ task: t.task, due: t.due, project: titles[t.proj] || '' })));
+      .map((t) => ({ id: t.id, task: t.task, due: t.due, project: titles[t.proj] || '' })));
     if (json === remSent) return;
     remSent = json;
     try { window.GroowinApp.setReminders(json); } catch (e) {}

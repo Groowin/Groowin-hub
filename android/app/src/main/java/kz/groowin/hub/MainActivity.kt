@@ -199,6 +199,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun morningTime(): String = "%02d:%02d".format(Morning.hour(this@MainActivity), Morning.minute(this@MainActivity))
         @JavascriptInterface fun setMorningTime(h: Int, m: Int) { Morning.setTime(this@MainActivity, h, m) }
 
+        /** Кешкі сұрау: «бүгінгі ісің бітті ме?» (Evening.kt) */
+        @JavascriptInterface fun eveningOn(): Boolean = Evening.on(this@MainActivity)
+        @JavascriptInterface fun eveningTime(): String = Evening.time(this@MainActivity)
+        @JavascriptInterface fun setEvening(on: Boolean, h: Int, m: Int) { Evening.set(this@MainActivity, on, h, m) }
+
         /** «Күнделікті»: қайталанатын істер (routines.js) */
         @JavascriptInterface fun setRoutines(json: String): String = Routines.set(this@MainActivity, json)
         @JavascriptInterface fun routines(): String = Routines.raw(this@MainActivity)
@@ -296,7 +301,7 @@ class MainActivity : Activity() {
             ApkInstaller.cleanup(this)
             Updates.schedule(this)
             Reminders.schedule(this)
-            Morning.schedule(this); Jobs.schedule(this)
+            Morning.schedule(this); Evening.schedule(this); Jobs.schedule(this)
             Alarms.scheduleAll(this); Routines.scheduleAll(this)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
