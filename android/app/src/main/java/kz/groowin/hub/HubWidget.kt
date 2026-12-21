@@ -295,11 +295,13 @@ class HubStackService : RemoteViewsService() {
             v.setTextViewText(R.id.w_n, "${pos + 1}/${items.size}")
             v.setTextViewText(R.id.w_t, p.title)
             v.setTextViewText(R.id.w_s, p.sub)
-            val long = p.title.length > 40
-            val tSize = if (big) (if (long) 18f else 24f) else (if (long) 12f else 15f)
+            val n = p.title.length
+            val tSize = if (big) (if (n <= 30) 28f else if (n <= 60) 22f else 18f) else (if (n <= 28) 17f else if (n <= 45) 14f else 12f)
             v.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_SP, tSize)
-            v.setInt(R.id.w_t, "setMaxLines", if (big) 4 else if (long) 3 else 2)
-            v.setViewVisibility(R.id.w_s, if ((long && !big) || p.sub.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
+            v.setInt(R.id.w_t, "setMaxLines", if (big) 4 else if (n > 45) 3 else 2)
+            // Төмен виджетте ұзын тақырыптың астына кіші жолды сыйғызбаймыз
+            val subOk = p.sub.isNotEmpty() && (if (big) (hDp >= 150 || n <= 30) else n <= 28)
+            v.setViewVisibility(R.id.w_s, if (subOk) android.view.View.VISIBLE else android.view.View.GONE)
             if (p.pomoEnd > 0) {
                 v.setViewVisibility(R.id.w_t, android.view.View.GONE)
                 v.setViewVisibility(R.id.w_chr, android.view.View.VISIBLE)
