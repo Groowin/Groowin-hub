@@ -29,12 +29,17 @@
     if (x.kind === 'route' && !to) return null;
     return {
       id: /^[a-z0-9]{3,24}$/.test(x.id || '') ? x.id : 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      kind: x.kind, title: String(x.title || '').trim().slice(0, 80) || (x.kind === 'route' ? to.name.split(',')[0] : x.kind === 'news' ? String(x.topic || 'Қазақстан') : KIND[x.kind].name),
+      kind: x.kind, title: String(x.title || '').trim().slice(0, 80) || (x.kind === 'route' ? shortName(to.name) : x.kind === 'news' ? String(x.topic || 'Қазақстан') : KIND[x.kind].name),
       time: x.time.padStart(5, '0'), days: days.length ? days : KIND[x.kind].days, on: x.on !== false,
       ...(x.kind === 'route' ? { to, mode: MODE[x.mode] ? x.mode : 'bus', before: Math.max(0, Math.min(120, Number(x.before) || 0)) } : {}),
       ...(x.kind === 'news' ? { topic: String(x.topic || 'Қазақстан').trim().slice(0, 60) } : {}),
       ...(x.kind === 'todo' ? { text: String(x.text || '').trim().slice(0, 300) } : {}),
     };
+  }
+  // «107, улица Ескалиева, Уральск» → «улица Ескалиева 107»
+  function shortName(n) {
+    const p = String(n || '').split(',').map((s) => s.trim()).filter(Boolean);
+    return p.length > 1 && /^\d+\S{0,4}$/.test(p[0]) ? `${p[1]} ${p[0]}` : p.length > 1 && /^\d+\S{0,4}$/.test(p[1]) ? `${p[0]} ${p[1]}` : p[0] || 'Жол';
   }
   const parse = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
   const read = () => parse(localStorage.getItem(KEY)).map(clean).filter(Boolean);
@@ -115,6 +120,7 @@
     if (!window.GroowinApp) return '<p class="rt-note">Хабарландыру телефондағы Groowin қосымшасында келеді. Мұнда қойған іс телефонға көшпейді.</p>';
     if (!A) return '<p class="rt-note">Хабарландыру келуі үшін қосымшаны жаңарт: Профиль → жаңарту.</p>';
     if (status.notif === false) return '<p class="rt-note rt-warn">Хабарландыруға рұқсат жоқ, сондықтан ештеңе келмейді. <button type="button" class="conn-link" data-r-notif>Рұқсат беру</button></p>';
+    if (status.exact === false) return '<p class="rt-note">Телефон дәл дабылға рұқсат бермеген: хабарландыру бірнеше минут кешігуі мүмкін. Баптау → Қолданбалар → Groowin → «Дабылдар мен еске салғыштар».</p>';
     return '';
   }
   function renderList() {

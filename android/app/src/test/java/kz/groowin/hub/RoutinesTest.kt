@@ -74,6 +74,29 @@ class RoutinesTest {
         assertEquals(2, am.scheduledAlarms.size)
     }
 
+    /** Желі істемесе де «жолға шығу» хабарландыруы келуі керек */
+    @Test
+    fun routeNotifiesWithoutNetwork() {
+        ctx.getSharedPreferences("groowin", Context.MODE_PRIVATE).edit().putString("w_geo", """{"lat":999,"lon":999,"city":"X"}""").apply()
+        val old = System.getProperty("https.proxyHost"); val port = System.getProperty("https.proxyPort")
+        System.setProperty("https.proxyHost", "127.0.0.1"); System.setProperty("https.proxyPort", "9")
+        try {
+            val r = item("r", "route", "07:40").put("before", 10).put("to", JSONObject().put("lat", 51.2).put("lon", 51.35))
+            Routines.set(ctx, JSONArray(listOf(r, item("w", "weather", "07:00"))).toString())
+            Routines.fire(ctx, "r"); Routines.fire(ctx, "w")
+            val t = nm.allNotifications.map { it.extras.getCharSequence("android.bigText").toString() }
+            assertEquals(2, t.size)
+            assertTrue(t.toString(), t.any { "2GIS" in it && "10 минуттан кейін" in it })
+            assertTrue(t.toString(), t.any { "жүктелмеді" in it })
+            // Кейінге қалдырылған ескертуде ескі «10 минуттан кейін шығасың» болмайды
+            Routines.fire(ctx, "r", false, true)
+            assertFalse(nm.allNotifications.any { "минуттан кейін" in it.extras.getCharSequence("android.bigText").toString() })
+        } finally {
+            if (old == null) System.clearProperty("https.proxyHost") else System.setProperty("https.proxyHost", old)
+            if (port == null) System.clearProperty("https.proxyPort") else System.setProperty("https.proxyPort", port)
+        }
+    }
+
     @Test
     fun routeUses2gisAppWhenInstalled() {
         val f = android.content.IntentFilter(Intent.ACTION_VIEW).apply { addCategory(Intent.CATEGORY_DEFAULT); addDataScheme("dgis") }

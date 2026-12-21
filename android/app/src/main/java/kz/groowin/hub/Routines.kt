@@ -94,7 +94,7 @@ object Routines {
     fun scheduleAll(ctx: Context) = read(ctx).forEach { schedule(ctx, it) }
 
     /** Дабыл келді: хабарландыру шығарып, келесісін қоямыз. Желі сұрауы болуы мүмкін, сондықтан фондық ағында */
-    fun fire(ctx: Context, id: String, again: Boolean = true) {
+    fun fire(ctx: Context, id: String, again: Boolean = true, snoozed: Boolean = false) {
         val o = read(ctx).firstOrNull { it.optString("id") == id } ?: return
         if (again) schedule(ctx, o)
         val title = o.optString("title").take(80)
@@ -103,10 +103,16 @@ object Routines {
                 val to = o.optJSONObject("to") ?: return
                 val before = o.optInt("before", 0)
                 val lines = mutableListOf<String>()
-                if (before > 0) lines.add("$before минуттан кейін шығасың (${o.optString("time")})")
-                Morning.weather(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE))?.let { lines.add(it) }
+                if (before > 0 && !snoozed) lines.add("$before минуттан кейін шығасың (${o.optString("time")})")
                 lines.add("Басып қалсаң, 2GIS жолды сызып береді")
-                show(ctx, id, "Жолға шығу: $title", lines, routeIntent(ctx, to.optDouble("lat"), to.optDouble("lon"), o.optString("mode")), true)
+                val open = routeIntent(ctx, to.optDouble("lat"), to.optDouble("lon"), o.optString("mode"))
+                // Алдымен хабарландыру: желі баяу болса да, уақытында шығады. Ауа райы кейін дыбыссыз қосылады
+                show(ctx, id, "Жолға шығу: $title", lines, open, true)
+                val w = Morning.weather(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)) ?: return
+                val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+                // Қолданушы бұл арада жауып не басып қойса, қайта шығармаймыз
+                if (nm.activeNotifications.any { it.tag == "routine" && it.id == id.hashCode() })
+                    show(ctx, id, "Жолға шығу: $title", lines + w, open, true)
             }
             "news" -> {
                 val topic = o.optString("topic").ifEmpty { "Қазақстан" }
@@ -149,6 +155,7 @@ object Routines {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(ctx, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
         if (snooze) {
             val pi = PendingIntent.getBroadcast(
                 ctx, 1, Intent(SNOOZE, Uri.parse("groowin-routine://$id"), ctx, RoutineReceiver::class.java).putExtra("id", id),
@@ -228,7 +235,7 @@ class RoutineReceiver : BroadcastReceiver() {
             Routines.ACTION -> {
                 val pr = goAsync()
                 Thread {
-                    try { if (id != null) Routines.fire(ctx, id, !i.getBooleanExtra("once", false)) } catch (e: Exception) {}
+                    try { if (id != null) { val once = i.getBooleanExtra("once", false); Routines.fire(ctx, id, !once, once) } } catch (e: Exception) {}
                     pr?.finish()
                 }.start()
             }

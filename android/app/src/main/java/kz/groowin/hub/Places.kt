@@ -21,7 +21,7 @@ object Places {
         val g = Geocoder(ctx, Locale("ru", "KZ"))
         val near = try { g.getFromLocationName("$q, $city", 5, lat - 0.4, lon - 0.6, lat + 0.4, lon + 0.6) } catch (e: Exception) { null }
         var list = near.orEmpty().filter(::precise)
-        if (list.isEmpty()) list = (try { g.getFromLocationName(q, 5) } catch (e: Exception) { null }).orEmpty().filter(::precise)
+        if (list.isEmpty()) list = (try { g.getFromLocationName(q, 5) } catch (e: Exception) { null }).orEmpty().filter { precise(it) && it.countryCode == "KZ" }
         list.distinctBy { it.getAddressLine(0) }.take(4).forEach {
             out.put(JSONObject().put("name", it.getAddressLine(0) ?: it.featureName).put("lat", it.latitude).put("lon", it.longitude))
         }
