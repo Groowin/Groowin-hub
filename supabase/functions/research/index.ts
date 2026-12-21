@@ -162,6 +162,19 @@ Deno.serve(async (req) => {
   if (q.length < 3) return json({ error: "Не іздейін? Сұрақты жаз." }, 400);
   const before = Array.isArray(b?.history) ? b.history.slice(-4).map((m: any) => `${m.role === "user" ? "Қолданушы" : "Маэстро"}: ${String(m.content || "").slice(0, 600)}`).join("\n") : "";
 
+  // Жылдам іздеу (quick): Маэстро жаңалық, баға, соңғы оқиғаны білу үшін. Жоспарсыз, бір сұраныс, жеке лимит.
+  if (b?.quick) {
+    try {
+      const { data, error } = await admin.rpc("maestro_hit", { p_k: "s:d:" + dev });
+      if (error) throw error;
+      if (Number(data ?? 0) > 80) return json({ error: "Бүгінгі жылдам іздеу лимиті бітті", limit: true }, 429);
+    } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
+    const ask1 = `Google-да ізде және ең соңғы нақты деректі қысқа жаз (күні, сандар, атаулар). Тек табылғанды жаз, ойдан қоспа. Бүгінгі күн: ${new Date().toISOString().slice(0, 10)}.\nІздеу: ${q}`;
+    try {
+      const f = await gemini(ask1, true).catch(() => orSearch(ask1));
+      return json({ reply: f.text.slice(0, 4000), sources: f.sources.slice(0, 8) });
+    } catch { return json({ error: "Интернеттен іздей алмадым" }, 502); }
+  }
   try {
     const { data, error } = await admin.rpc("maestro_hit", { p_k: "r:d:" + dev });
     if (error) throw error;

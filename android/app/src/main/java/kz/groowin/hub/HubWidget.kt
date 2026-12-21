@@ -8,47 +8,29 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
-import android.util.SizeF
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
 /**
- * Үй экранының виджеті: төрт плитка (Маэстро, Жоспар, English, Терең зерттеу).
- * Кең түрінде (4x2) жоғарыда күн, бүгінгі қадам саны және келесі қадам тұрады.
+ * Үй экранының виджеті: бір плитка, ішінде бір функция. Саусақпен сырғытса, келесі плитка шығады
+ * (StackView): жоспар, English күн сөзі, English қатары, бүгінгі мереке не тарихи күн, физика фактісі.
+ * Плитканы басса, хабтың сол бөлімі ашылады.
  * Деректер: «Жобаларым» тізімі (Reminders сақтаған "plan") және English прогресі (хаб беретін "w_en").
- * Плитка басылса, хабтың сол бөлімі ашылады.
  */
 class HubWidget : AppWidgetProvider() {
-    /** Жоғарғы блокты түртсе, келесі карточка шығады */
-    override fun onReceive(ctx: Context, intent: Intent) {
-        if (intent.action == NEXT) {
-            val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            sp.edit().putInt("w_idx", sp.getInt("w_idx", 0) + 1).apply()
-            refresh(ctx)
-            return
-        }
-        super.onReceive(ctx, intent)
-    }
-
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         ids.forEach { update(ctx, mgr, it) }
-    }
-
-    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) {
-        update(ctx, mgr, id)
     }
 
     companion object {
         private const val HOME = "https://groowin.github.io/Groowin-hub/"
         private const val PREFS = "groowin"
-        const val NEXT = "kz.groowin.hub.WIDGET_NEXT"
 
         private val DAYS = arrayOf("Жексенбі", "Дүйсенбі", "Сейсенбі", "Сәрсенбі", "Бейсенбі", "Жұма", "Сенбі")
         private val MONTHS = arrayOf("қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан")
-        // Күн сайын бір дерек: физика фактілері (виджет карточкасы)
         private val FACTS = arrayOf(
             "Жарық Күннен Жерге шамамен 8 минут 20 секундта жетеді.",
             "Дыбыс ауада 20 °C-та шамамен 343 м/с жылдамдықпен таралады.",
@@ -75,17 +57,21 @@ class HubWidget : AppWidgetProvider() {
         fun refresh(ctx: Context) {
             try {
                 val mgr = AppWidgetManager.getInstance(ctx)
-                mgr.getAppWidgetIds(ComponentName(ctx, HubWidget::class.java)).forEach { update(ctx, mgr, it) }
+                val ids = mgr.getAppWidgetIds(ComponentName(ctx, HubWidget::class.java))
+                ids.forEach { update(ctx, mgr, it) }
+                if (ids.isNotEmpty()) mgr.notifyAppWidgetViewDataChanged(ids, R.id.w_stack)
             } catch (_: Exception) {}
         }
 
-        private data class Info(val today: Int, val late: Int, val next: String?, val streak: Int, val enToday: Int, val word: Pair<String, String>?)
+        data class Page(val kicker: String, val title: String, val sub: String, val bg: Int, val path: String)
 
         private fun day(c: Calendar) = "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
 
-        private fun info(ctx: Context): Info {
+        /** Бүгінгі деректерден бет-плиткалар тізімі */
+        fun pages(ctx: Context): List<Page> {
             val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val t = day(Calendar.getInstance())
+            val cal = Calendar.getInstance()
+            val t = day(cal)
             var today = 0; var late = 0
             var next: Pair<String, String>? = null
             val list = try { JSONArray(sp.getString("plan", "[]")) } catch (_: Exception) { JSONArray() }
@@ -97,106 +83,88 @@ class HubWidget : AppWidgetProvider() {
                 if (next == null || due < next.first) next = due to task
             }
             val en = try { JSONObject(sp.getString("w_en", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-            // English күні өтіп кетсе, бүгінгі сан нөлге түседі
             val enToday = if (en.optString("day") == t) en.optInt("today") else 0
-            // English: хаб алдағы 7 күннің сөзін береді, күнге қарап таңдаймыз
-            var word: Pair<String, String>? = null
+            val streak = en.optInt("streak")
+            val out = mutableListOf<Page>()
+
+            // 1) Жоспар
+            val head = "${DAYS[cal.get(Calendar.DAY_OF_WEEK) - 1]}, ${cal.get(Calendar.DAY_OF_MONTH)} ${MONTHS[cal.get(Calendar.MONTH)]}"
+            if (today + late > 0) {
+                val title = when {
+                    late > 0 && today > 0 -> "Бүгін $today қадам, $late кешікті"
+                    late > 0 -> "$late қадам кешікті"
+                    else -> "Бүгін $today қадам"
+                }
+                out.add(Page(head, title, next?.let { "Келесі: ${it.second}" } ?: "Жоспарыңды аш", R.drawable.w_pg_plan, "#plan"))
+            } else {
+                out.add(Page(head, "Бүгін жоспар бос", "Маэстроға күн жоспарын құрғыз", R.drawable.w_pg_plan, "#plan"))
+            }
+
+            // 2) English күн сөзі
             try {
                 val ws = en.optJSONArray("words")
                 val from = en.optString("from")
                 if (ws != null && ws.length() > 0 && from.isNotEmpty()) {
                     val off = java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(from), java.time.LocalDate.now()).toInt()
                     val o = ws.getJSONObject(((off % ws.length()) + ws.length()) % ws.length())
-                    word = o.getString("en") to o.getString("kk")
+                    out.add(Page("English · күн сөзі", o.getString("en"), o.getString("kk"), R.drawable.w_pg_en, "english/"))
                 }
             } catch (_: Exception) {}
-            return Info(today, late, next?.second, en.optInt("streak"), enToday, word)
-        }
 
-        private fun open(ctx: Context, path: String, code: Int): PendingIntent {
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse(HOME + path), ctx, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            return PendingIntent.getActivity(ctx, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        }
+            // 3) English қатары
+            if (streak > 0) out.add(Page("English · қатар", "$streak күн қатар", if (enToday > 0) "Бүгінгі жұмыс бітті ✓" else "Бүгін 5 минут жетеді", R.drawable.w_pg_streak, "english/"))
 
-        private data class Card(val title: String, val sub: String)
+            // 4) Мереке не тарихи күн
+            val k = "%02d-%02d".format(cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+            Morning.HOLIDAYS[k]?.let { out.add(Page("Бүгін мереке", it, head, R.drawable.w_pg_day, "#maestro=" + Uri.encode("Бүгінгі мереке туралы айтып бер"))) }
+            Morning.HISTORY[k]?.let { out.add(Page("Тарихта бүгін", it, "Маэстродан сұра", R.drawable.w_pg_day, "#maestro=" + Uri.encode("Бүгін тарихта не болған? $it"))) }
 
-        private fun head(): String {
-            val c = Calendar.getInstance()
-            val h = c.get(Calendar.HOUR_OF_DAY)
-            val hi = when { h < 5 -> "Қайырлы түн"; h < 12 -> "Қайырлы таң"; h < 18 -> "Қайырлы күн"; else -> "Қайырлы кеш" }
-            return "$hi · ${DAYS[c.get(Calendar.DAY_OF_WEEK) - 1]}, ${c.get(Calendar.DAY_OF_MONTH)} ${MONTHS[c.get(Calendar.MONTH)]}"
-        }
-
-        /** Бүгінгі деректерден карточкалар тізімі: жоспар, English сөзі, English қатары, физика фактісі */
-        private fun cards(d: Info): List<Card> {
-            val out = mutableListOf<Card>()
-            val due = d.today + d.late
-            if (due > 0 || d.next != null) {
-                val t = when {
-                    d.late > 0 && d.today > 0 -> "Бүгін ${d.today} қадам, ${d.late} кешікті"
-                    d.late > 0 -> "${d.late} қадам кешікті"
-                    d.today > 0 -> "Бүгін ${d.today} қадам"
-                    else -> "Жақын қадам"
-                }
-                out.add(Card(t, d.next?.let { "Келесі: $it" } ?: "Жоспарыңды аш"))
-            }
-            d.word?.let { out.add(Card("${it.first} — ${it.second}", "Күн сөзі · English")) }
-            if (d.streak > 0) out.add(Card("${d.streak} күн қатар", if (d.enToday > 0) "English: бүгінгі жұмыс бітті ✓" else "English: бүгін 5 минут жетеді"))
-            val day = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-            out.add(Card("Білесің бе?", FACTS[day % FACTS.size]))
-            if (due == 0) out.add(0, Card("Бүгін жоспар бос", "Маэстроға жоспар құрғыз"))
+            // 5) Физика фактісі
+            out.add(Page("Білесің бе?", FACTS[cal.get(Calendar.DAY_OF_YEAR) % FACTS.size], "Физика", R.drawable.w_pg_fact, "#maestro"))
             return out
         }
 
-        private fun views(ctx: Context, layout: Int, d: Info, wide: Boolean): RemoteViews {
-            val v = RemoteViews(ctx.packageName, layout)
-            val due = d.today + d.late
-            v.setTextViewText(R.id.w_sub_maestro, "Сұрақ қой")
-            v.setTextViewText(R.id.w_sub_plan, when {
-                d.late > 0 -> "${d.late} кешікті"
-                d.today > 0 -> "Бүгін ${d.today}"
-                else -> "Бүгін бос"
-            })
-            v.setTextViewText(R.id.w_sub_en, when {
-                d.enToday > 0 && d.streak > 0 -> "${d.streak} күн қатар ✓"
-                d.streak > 0 -> "${d.streak} күн · бүгін әлі"
-                else -> "5 минут"
-            })
-            v.setTextViewText(R.id.w_sub_deep, if (wide) "Интернеттен ізде" else "Ізде")
-            if (wide) {
-                val list = cards(d)
-                val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                // Өзі 2 сағат сайын ауысады, түртсе бірден келесіге өтеді
-                val slot = (System.currentTimeMillis() / (2 * 3600 * 1000L)).toInt()
-                val c = list[((slot + sp.getInt("w_idx", 0)) % list.size + list.size) % list.size]
-                v.setTextViewText(R.id.w_head, head())
-                v.setTextViewText(R.id.w_status, c.title)
-                v.setTextViewText(R.id.w_next, c.sub)
-                val next = Intent(ctx, HubWidget::class.java).setAction(NEXT)
-                v.setOnClickPendingIntent(R.id.w_top, PendingIntent.getBroadcast(ctx, 7105, next, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            }
-            v.setOnClickPendingIntent(R.id.w_go_maestro, open(ctx, "#maestro", 7101))
-            v.setOnClickPendingIntent(R.id.w_go_plan, open(ctx, "#plan", 7102))
-            v.setOnClickPendingIntent(R.id.w_go_en, open(ctx, "english/", 7103))
-            v.setOnClickPendingIntent(R.id.w_go_deep, open(ctx, "#deep", 7104))
-            return v
-        }
-
         fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
-            val d = info(ctx)
-            val small = views(ctx, R.layout.widget_small, d, false)
-            val row = views(ctx, R.layout.widget_row, d, false)
-            val wide = views(ctx, R.layout.widget_wide, d, true)
-            val rv = if (Build.VERSION.SDK_INT >= 31) {
-                RemoteViews(mapOf(SizeF(100f, 100f) to small, SizeF(230f, 60f) to row, SizeF(230f, 150f) to wide))
-            } else {
-                val o = mgr.getAppWidgetOptions(id)
-                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
-                if (w < 230) small else if (h < 150) row else wide
-            }
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_stack)
+            val svc = Intent(ctx, HubStackService::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+            rv.setRemoteAdapter(R.id.w_stack, svc)
+            rv.setEmptyView(R.id.w_stack, R.id.w_empty)
+            val tpl = Intent(Intent.ACTION_VIEW).setClass(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val fl = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            rv.setPendingIntentTemplate(R.id.w_stack, PendingIntent.getActivity(ctx, 7100, tpl, fl))
             mgr.updateAppWidget(id, rv)
         }
+
+        fun url(path: String) = HOME + path
+    }
+}
+
+/** StackView беттерін береді: әр бет өз түсімен */
+class HubStackService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = Factory(applicationContext)
+
+    private class Factory(val ctx: Context) : RemoteViewsFactory {
+        private var items: List<HubWidget.Companion.Page> = emptyList()
+        override fun onCreate() { items = HubWidget.pages(ctx) }
+        override fun onDataSetChanged() { items = HubWidget.pages(ctx) }
+        override fun onDestroy() {}
+        override fun getCount() = items.size
+        override fun getViewAt(pos: Int): RemoteViews {
+            val p = items[pos]
+            val v = RemoteViews(ctx.packageName, R.layout.w_page)
+            v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
+            v.setTextViewText(R.id.w_k, p.kicker)
+            v.setTextViewText(R.id.w_t, p.title)
+            v.setTextViewText(R.id.w_s, p.sub)
+            v.setOnClickFillInIntent(R.id.w_page, Intent().setData(Uri.parse(HubWidget.url(p.path))))
+            return v
+        }
+        override fun getLoadingView(): RemoteViews? = null
+        override fun getViewTypeCount() = 1
+        override fun getItemId(position: Int) = position.toLong()
+        override fun hasStableIds() = false
     }
 }

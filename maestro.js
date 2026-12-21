@@ -139,6 +139,13 @@
   /* ---------- Ауа райы (Open-Meteo, кілтсіз) ---------- */
   const WX_KEY = 'groowin-weather';
   const WMO = (c) => c === 0 ? 'ашық ☀️' : c <= 2 ? 'аздап бұлтты 🌤' : c === 3 ? 'бұлтты ☁️' : c <= 48 ? 'тұман 🌫' : c <= 57 ? 'сіркіреме 🌦' : c <= 67 ? 'жаңбыр 🌧' : c <= 77 ? 'қар ❄️' : c <= 82 ? 'нөсер жаңбыр 🌧' : c <= 86 ? 'қар жауады 🌨' : 'найзағай ⛈';
+  // Таңғы хабарлама (Android) ауа райын осы қала бойынша алады
+  function pushGeo() {
+    try {
+      const g = wx.read();
+      if (window.GroowinApp && window.GroowinApp.setWidget && g.lat) window.GroowinApp.setWidget('geo', JSON.stringify({ lat: g.lat, lon: g.lon, city: g.city }));
+    } catch (e) {}
+  }
   const wx = {
     // Әдепкі қала: Орал (профильден не Маэстроға айтып ауыстыруға болады)
     read: () => { const w = store.get(WX_KEY, {}); return w.lat ? w : { city: 'Орал', lat: 51.2333, lon: 51.3667, country: 'Қазақстан', ...w }; },
@@ -152,6 +159,7 @@
     async setCity(city) {
       const g = await wx.geo(cut(city, 60));
       store.set(WX_KEY, { ...g });
+      pushGeo();
       await wx.load(true);
       renderConn();
       return g;
@@ -255,10 +263,6 @@
     if (!(window.GroowinApp && window.GroowinApp.calEvents)) return null;
     try { return JSON.parse(window.GroowinApp.calEvents(from, to)); } catch (e) { return null; }
   }
-  TOOLS.calendar_check = async () => {
-    if (!(window.GroowinApp && window.GroowinApp.calDebug)) return { error: 'Тек Groowin қосымшасында' };
-    try { return JSON.parse(window.GroowinApp.calDebug()); } catch (e) { return { error: e.message }; }
-  };
   TOOLS.weather = async (a) => {
     let g = wx.read();
     if (a && a.city) g = await wx.geo(cut(a.city, 60));
@@ -288,12 +292,26 @@
     if (!G || !G.has('docs')) return { error: 'Drive-ты оқу қосылмаған: Профиль → Қосылымдар → Google Drive → «Қосу»' };
     return G.driveRead(a && a.id);
   };
+  TOOLS.web_search = async (a) => {
+    const q = cut(String((a && a.query) || ''), 300);
+    if (q.length < 3) return { error: 'query керек' };
+    const tok = (window.groowinGate && await window.groowinGate.token()) || '';
+    const r = await fetch(RESEARCH, {
+      method: 'POST',
+      signal: AbortSignal.timeout(45000),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device(), 'x-hub-token': tok },
+      body: JSON.stringify({ question: q, quick: true }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.reply) return { error: d.error || 'Интернеттен іздей алмадым' };
+    return { answer: d.reply, sources: (d.sources || []).slice(0, 5).map((x) => x.title || x.url) };
+  };
   const TOOL_LABEL = {
+    web_search: (a) => `🔎 Интернеттен іздеді: «${cut(a.query, 50)}»`,
     drive_find: (a) => '📂 Drive-тан іздеді' + (a && a.query ? `: «${cut(a.query, 40)}»` : ''),
     drive_read: () => '📄 Drive файлын оқыды',
     gmail_inbox: () => '✉️ Gmail-ды қарап шықты',
     phone_calendar: () => '📅 Телефон күнтізбесін қарады',
-    calendar_check: () => '🩺 Күнтізбе баптауын тексерді',
     weather: (a) => '🌤 Ауа райын қарады' + (a && a.city ? `: ${cut(a.city, 30)}` : ''),
     library_search: (a) => `📚 Кітапханадан іздеді: «${cut(a.query, 50)}»`,
     library_list: () => '📚 Кітапхана тізімін қарады',
@@ -434,6 +452,7 @@
     lines.push(`\nGROOWIN АККАУНТ: ${acc ? 'кірген, платформа құралдары (library_search, library_list, my_lessons, my_planner, my_materials) жұмыс істейді' : 'кірмеген: платформа құралдары қате береді, керек болса профильден кіруді ұсын'}. Уикипедия: ${conn.on('wiki') ? 'қосулы (wiki құралы)' : 'өшірулі'}.`);
     lines.push(window.groowinGoogle && window.groowinGoogle.has('mail') ? '\nGMAIL: қосулы (тек оқу). Хаттар туралы сұраса gmail_inbox құралын шақыр.' : '\nGMAIL: оқуға қосылмаған. Хаттарды қарау сұралса: Профиль → Қосылымдар → Gmail → «Қосу» де.');
     lines.push('\nСУРЕТ: actions ішіне {"do":"images","query":"<АҒЫЛШЫНША 2-4 нақты сөз: x-ray tube, refraction prism, red fox>","n":4} қоссаң, жауап астында ашық лицензиялы суреттер (Wikimedia Commons, Openverse) шығады. Физика құбылысын, құралды, жануарды, орынды, ағылшын сөзін түсіндіргенде немесе «сурет тап/көрсет» десе қос. Жалпы сөзді нақтыла («толқын» емес «ocean wave» не «sound wave diagram»). Автор, лицензия жазба.');
+    lines.push('\nИНТЕРНЕТ: web_search {"query":"<іздеу сөзі, қажет болса орысша/ағылшынша>"} құралы бар. Жаңалық, соңғы оқиға, баға, курс, спорт нәтижесі, ауа-райынан тыс «қазір не болып жатыр», сен сенімсіз фактілер, 2025-2026 жылдарғы кез келген мәлімет сұралса, ОЛ ТУРАЛЫ ӨЗІҢ БІЛЕМІН ДЕП ОЙДАН ЖАУАП БЕРМЕ: алдымен web_search шақыр, сосын нәтижемен жауап бер. Жаңалықты күнімен айт. Қазақстанның мерекесі, салты, тарихи күні туралы сұраса, бүгінгі күнге байланыстысын айт.');
     lines.push('\nDRIVE құралдары: drive_find {"query":"<файл атауы не ішіндегі сөз, бос болса соңғылары>"} (Google Drive файлдары: id, атауы, түрі), drive_read {"id":"<drive_find id>"} (Docs, Sheets, Slides мәтіні). Оқығанды қысқа қорытып бер.');
     lines.push(window.groowinGoogle && window.groowinGoogle.has('docs') ? '\nDRIVE: оқуға қосулы. Файлдар туралы сұраса drive_find, сосын drive_read құралын шақыр.' : '\nDRIVE: оқуға қосылмаған. Drive-тағы файлды қарау сұралса: Профиль → Қосылымдар → Google Drive → «Қосу» де.');
     lines.push('\nGOOGLE: calendar_add (күнтізбеге оқиға) және drive_save (құжат) әрекеттері әрқашан жұмыс істейді: қолданушыға батырма шығады, бір басумен Google Calendar-ға қосады не құжатты файл етіп сақтайды. Керек болса батыл қос.');
@@ -877,12 +896,14 @@
       row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
       row('board', 'Groowin платформасы', acc ? 'Кітапхана (оқулықтар, беттерімен), ҚМЖ, жоспарлағыш, материалдар' : 'Жоғарыда аккаунтқа кірсең, Маэстро кітапхана мен ҚМЖ-ларыңды көреді', acc ? on : '<span class="conn-off">кіру керек</span>'),
       row('cal', 'Күнтізбе', !app ? 'Оқиға Google Calendar-да дайын тұрып ашылады'
-        : calOk ? 'Маэстро телефон күнтізбесін көреді және оған жазады (Google-мен синхрон) · <button type="button" class="conn-link" data-caldiag>Тексеру</button>'
+        : calOk ? 'Маэстро телефон күнтізбесін көреді және оған жазады (Google-мен синхрон)'
         : permDenied.calendar ? 'Рұқсат берілмеді. Баптаудан «Күнтізбе» рұқсатын қос' : 'Қоссаң, телефон бір рет рұқсат сұрайды',
-        !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>') + '<li id="cal-diag" class="conn-diag" hidden></li>',
+        !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>'),
       row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
-      app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Жоғарғы жолын түртсең, келесі дерек шығады: қадам, күн сөзі, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Маэстро, Жоспар, English және Терең плиткалары бір виджетте'
+      app && window.GroowinApp.setMorning ? row('bell', 'Таңғы шолу 06:10', window.GroowinApp.morningOn() ? 'Күнде таңертең хабарлама: ауа райы, бүгінгі жоспар, мереке не тарихи күн' : 'Өшірулі. Қоссаң, күнде таңертең ауа райы, жоспар, мереке хабарланады',
+        `<button type="button" class="conn-btn" data-morning>${window.GroowinApp.morningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
+      app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Сырғытсаң, келесі плитка шығады: жоспар, English сөзі, мереке, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Бір плитка, сырғытсаң ауысады: жоспар, English сөзі, мереке, физика'
         : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',
         window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? on : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
       row('gmail', 'Gmail', G && G.has('mail') ? 'Маэстро хаттарыңды санаттайды (жарнама, маңызды) және хат дайындайды. Тек оқиды, ештеңе жібермейді, өшірмейді'
@@ -894,27 +915,6 @@
     ].join('');
   }
   window.groowinRenderConn = renderConn;
-  // Телефон күнтізбесінің күйі: неге Google-да көрінбейтінін табу үшін
-  function calDiag() {
-    const box = document.getElementById('cal-diag');
-    if (!box) return;
-    let d;
-    try { d = JSON.parse(window.GroowinApp.calDebug()); } catch (e) { d = { error: e.message }; }
-    const L = [];
-    if (d.error) L.push('⚠ ' + esc(d.error));
-    if (!d.write) L.push('⚠ Күнтізбеге рұқсат әлі берілмеген: Маэстро ұсынған оқиғаны бір рет «Күнтізбеге қосу» бас.');
-    if (d.masterSync === false) L.push('⚠ Телефонда авто-синхрон өшірулі: оқиғалар Google-ға жетпейді. <button type="button" class="conn-link" data-syncset>Қосу</button>');
-    (d.calendars || []).forEach((c) => {
-      const ch = c.id === d.chosen;
-      L.push(`${ch ? '➜ ' : ''}<b>${esc(c.name || '—')}</b> <small>${esc(c.type)}${c.visible ? '' : ' · жасырын'}${c.access < 500 ? ' · тек оқу' : ''}${c.autoSync === false ? ' · ⚠ синхрон өшірулі' : ''}</small>`);
-    });
-    if (d.calendars && !d.calendars.length) L.push('⚠ Телефонда бірде-бір күнтізбе жоқ: Google аккаунтын телефонға қос.');
-    const ST = { synced: 'Google-да бар ✓', pending: 'Google-ға әлі жетпеді', master_off: '⚠ авто-синхрон өшірулі', cal_sync_off: '⚠ күнтізбе синхроны өшірулі', local: 'тек телефонда', gone: '⚠ жойылған' };
-    (d.events || []).forEach((e) => L.push(`📅 ${esc(e.title || '?')} · ${esc(e.start || '')} — ${ST[e.state] || esc(e.state)}`));
-    box.innerHTML = L.map((x) => `<p>${x}</p>`).join('') || '<p>Ақпарат жоқ</p>';
-    box.hidden = false;
-  }
-  document.addEventListener('click', (e) => { if (e.target.closest('#cal-diag [data-syncset]')) window.GroowinApp.openSyncSettings(); });
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-conn-toggle]');
     if (t) { conn.toggle(t.dataset.connToggle); renderConn(); return; }
@@ -925,7 +925,7 @@
       if (v && v.trim()) wx.setCity(v.trim()).catch((er) => alert(er.message));
       return;
     }
-    if (e.target.closest('[data-caldiag]')) { calDiag(); return; }
+    if (e.target.closest('[data-morning]')) { window.GroowinApp.setMorning(!window.GroowinApp.morningOn()); renderConn(); return; }
     if (e.target.closest('[data-calperm]')) { window.GroowinApp.askCalendar(); return; }
     if (e.target.closest('[data-gmail]')) {
       window.groowinGoogle.connect('mail').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Gmail-ды оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Gmail қосылмады: ' + er.message));
@@ -1545,6 +1545,7 @@
   }
   window.addEventListener('hashchange', hashOpen);
   hashOpen();
+  pushGeo();
 
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); dlg.open ? closeMaestro() : openMaestro(); }

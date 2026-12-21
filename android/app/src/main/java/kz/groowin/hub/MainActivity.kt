@@ -189,6 +189,10 @@ class MainActivity : Activity() {
             HubWidget.refresh(this@MainActivity)
         }
 
+        /** Таңғы шолу (06:10): қосулы ма / қосу-өшіру */
+        @JavascriptInterface fun morningOn(): Boolean = Morning.on(this@MainActivity)
+        @JavascriptInterface fun setMorning(v: Boolean) { Morning.setOn(this@MainActivity, v) }
+
         /** Еске салғыш: орындалмаған, мерзімі бар қадамдар (plans.js) */
         @JavascriptInterface fun setReminders(json: String) {
             Reminders.set(this@MainActivity, json)
@@ -263,6 +267,7 @@ class MainActivity : Activity() {
             ApkInstaller.cleanup(this)
             Updates.schedule(this)
             Reminders.schedule(this)
+            Morning.schedule(this)
             Alarms.scheduleAll(this)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
