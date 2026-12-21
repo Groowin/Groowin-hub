@@ -6,7 +6,7 @@
         android:cacheColorHint="@android:color/transparent" android:listSelector="@android:color/transparent" />
     <TextView android:id="@+id/w_empty" android:layout_width="match_parent" android:layout_height="match_parent"
         android:gravity="center" android:text="Groowin" android:textColor="@color/w_ink" android:textSize="16sp" />
-    <ImageView android:id="@+id/w_next" android:layout_width="40dp" android:layout_height="match_parent"
+    <ImageView android:id="@+id/w_next" android:layout_width="48dp" android:layout_height="match_parent"
         android:layout_gravity="end" android:padding="8dp" android:scaleType="centerInside" android:src="@drawable/w_i_next" android:alpha="0.9"
         android:contentDescription="Келесі" />
 </FrameLayout>

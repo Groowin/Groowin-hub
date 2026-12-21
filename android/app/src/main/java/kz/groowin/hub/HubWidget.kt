@@ -25,6 +25,12 @@ class HubWidget : AppWidgetProvider() {
         ids.forEach { update(ctx, mgr, it) }
     }
 
+    /** Виджет көлемі өзгергенде (4x1 ↔ 4x2) карточкалар қайта салынады */
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: android.os.Bundle?) {
+        super.onAppWidgetOptionsChanged(ctx, mgr, id, opts)
+        try { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_stack) } catch (_: Exception) {}
+    }
+
     override fun onReceive(ctx: Context, intent: Intent) {
         super.onReceive(ctx, intent)
         if (intent.action == ACTION_NEXT) {
@@ -279,17 +285,21 @@ class HubStackService : RemoteViewsService() {
         override fun getCount() = items.size
         override fun getViewAt(pos: Int): RemoteViews {
             val p = items[pos]
-            val v = RemoteViews(ctx.packageName, R.layout.w_page)
+            // Виджет биік болса (4x2 және одан үлкен), үлкен әріпті карточка; төмен болса, ықшам
+            val big = hDp >= 110
+            val v = RemoteViews(ctx.packageName, if (big) R.layout.w_page_l else R.layout.w_page)
             if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_item, hDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
             v.setImageViewResource(R.id.w_ic, p.ic)
             v.setTextViewText(R.id.w_k, p.kicker)
+            v.setTextViewText(R.id.w_n, "${pos + 1}/${items.size}")
             v.setTextViewText(R.id.w_t, p.title)
             v.setTextViewText(R.id.w_s, p.sub)
             val long = p.title.length > 40
-            v.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_SP, if (long) 12f else 15f)
-            v.setInt(R.id.w_t, "setMaxLines", if (long) 3 else 2)
-            v.setViewVisibility(R.id.w_s, if (long || p.sub.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
+            val tSize = if (big) (if (long) 17f else 22f) else (if (long) 12f else 15f)
+            v.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_SP, tSize)
+            v.setInt(R.id.w_t, "setMaxLines", if (big) 4 else if (long) 3 else 2)
+            v.setViewVisibility(R.id.w_s, if ((long && !big) || p.sub.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
             if (p.pomoEnd > 0) {
                 v.setViewVisibility(R.id.w_t, android.view.View.GONE)
                 v.setViewVisibility(R.id.w_chr, android.view.View.VISIBLE)
@@ -299,11 +309,12 @@ class HubStackService : RemoteViewsService() {
                 v.setViewVisibility(R.id.w_t, android.view.View.VISIBLE)
                 v.setViewVisibility(R.id.w_chr, android.view.View.GONE)
             }
+            v.setContentDescription(R.id.w_page, listOf(p.kicker, p.title, p.sub).filter { it.isNotEmpty() }.joinToString(". "))
             v.setOnClickFillInIntent(R.id.w_page, Intent().setData(Uri.parse(HubWidget.url(p.path))))
             return v
         }
         override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount() = 1
+        override fun getViewTypeCount() = 2
         override fun getItemId(position: Int) = position.toLong()
         override fun hasStableIds() = false
     }
