@@ -38,11 +38,21 @@ class WidgetPreviewTest {
         val busy = base.copy(pomo = "work", pomoEnd = System.currentTimeMillis() + 24 * 60_000L + 59_000L, pomoDone = 1)
         val empty = base.copy(planCount = 0, late = 0, next = "", streak = 0, pomo = "break", pomoEnd = System.currentTimeMillis() + 4 * 60_000L)
 
-        shot("$theme-1-4x2", HubWidget.render(ctx, base, false).apply(ctx, FrameLayout(ctx)), 360, 178)
-        shot("$theme-2-4x2-small-long", HubWidget.render(ctx, long, false).apply(ctx, FrameLayout(ctx)), 300, 140)
-        shot("$theme-3-4x2-running", HubWidget.render(ctx, busy, false).apply(ctx, FrameLayout(ctx)), 360, 178)
-        shot("$theme-4-4x3-empty-break", HubWidget.render(ctx, empty, false).apply(ctx, FrameLayout(ctx)), 360, 260)
-        shot("$theme-5-4x1", HubWidget.render(ctx, base, true).apply(ctx, FrameLayout(ctx)), 360, 80)
+        // Өлшемге қарай макетті лаунчер сияқты таңдаймыз
+        fun size(h: Int) = HubWidget.Size.values().last { h >= it.minHeight }
+        listOf(
+            Triple("1-4x2", base, 360 to 178),
+            Triple("2-small-long", long, 300 to 140),
+            Triple("3-running", busy, 360 to 178),
+            Triple("4-empty-break", empty, 360 to 260),
+            Triple("5-4x1", base, 360 to 80),
+            Triple("6-edge-full", long, 300 to 168),
+            Triple("7-edge-mid", busy, 300 to 115),
+            Triple("8-edge-compact", base, 250 to 56),
+        ).forEach { (name, d, wh) ->
+            val (w, h) = wh
+            shot("$theme-$name", HubWidget.render(ctx, d, size(h)).apply(ctx, FrameLayout(ctx)), w, h)
+        }
     }
 
     private fun shot(name: String, view: View, wDp: Int, hDp: Int) {

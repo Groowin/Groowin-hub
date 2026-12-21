@@ -33,6 +33,13 @@ class HubWidget : AppWidgetProvider() {
         try { update(ctx, mgr, id) } catch (_: Exception) {}
     }
 
+    /** Үш макет; minHeight (dp): осы биіктіктен бастап қолданылады */
+    enum class Size(val layout: Int, val minHeight: Float) {
+        COMPACT(R.layout.widget_compact, 40f),
+        MID(R.layout.widget_mid, 115f),
+        FULL(R.layout.widget_dash, 168f),
+    }
+
     /** Виджетте көрсетілетін бүгінгі деректер */
     data class Data(
         val date: String,
@@ -111,15 +118,17 @@ class HubWidget : AppWidgetProvider() {
             )
         }
 
-        /** Бір макетті деректермен толтыру. compact = төмен (4x1) виджет */
-        fun render(ctx: Context, d: Data, compact: Boolean): RemoteViews {
-            val rv = RemoteViews(ctx.packageName, if (compact) R.layout.widget_compact else R.layout.widget_dash)
+        /** Бір макетті деректермен толтыру (көлемге сай үш макет) */
+        fun render(ctx: Context, d: Data, size: Size): RemoteViews {
+            val rv = RemoteViews(ctx.packageName, size.layout)
 
             // Помодоро
             val running = d.pomo != "idle"
             val rest = d.pomo == "break"
             rv.setInt(R.id.p_root, "setBackgroundResource", if (rest) R.drawable.w_tile_green else R.drawable.w_tile_coral)
-            rv.setTextViewText(R.id.p_k, when { !running -> "Помодоро"; rest -> "Үзіліс"; else -> "Жұмыс · ${d.pomoDone + 1}" })
+            rv.setTextViewText(R.id.p_k, if (running) "Жұмыс · ${d.pomoDone + 1}" else "Помодоро")
+            rv.setViewVisibility(R.id.p_k, if (rest) View.GONE else View.VISIBLE)
+            rv.setViewVisibility(R.id.p_k_rest, if (rest) View.VISIBLE else View.GONE)
             if (running) {
                 rv.setViewVisibility(R.id.p_t, View.GONE)
                 rv.setViewVisibility(R.id.p_chr, View.VISIBLE)
@@ -130,7 +139,7 @@ class HubWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.p_t, View.VISIBLE)
                 rv.setTextViewText(R.id.p_t, "25:00")
             }
-            rv.setImageViewResource(R.id.p_go, if (running) R.drawable.w_i_stop else R.drawable.w_i_play)
+            rv.setImageViewResource(R.id.p_go, when { rest -> R.drawable.w_i_stop_rest; running -> R.drawable.w_i_stop; else -> R.drawable.w_i_play })
             rv.setContentDescription(R.id.p_root, if (running) "Помодоро жүріп жатыр. Тоқтату үшін бас" else "Помодороны бастау")
             rv.setOnClickPendingIntent(R.id.p_root, PendingIntent.getBroadcast(ctx, 9203,
                 Intent(ctx, PomoReceiver::class.java).setAction(Pomodoro.ACTION_TOGGLE),
@@ -148,12 +157,14 @@ class HubWidget : AppWidgetProvider() {
             rv.setContentDescription(R.id.a_root, "Жоспар: $value. $sub")
             rv.setOnClickPendingIntent(R.id.a_root, open(ctx, "#plan", 7210))
 
-            if (!compact) {
+            if (size == Size.FULL) {
                 rv.setTextViewText(R.id.h_date, d.date)
                 rv.setOnClickPendingIntent(R.id.h_date, open(ctx, "", 7211))
                 rv.setTextViewText(R.id.h_streak, if (d.streak > 0) "${d.streak} күн" else "English")
                 rv.setContentDescription(R.id.h_pill, if (d.streak > 0) "English: ${d.streak} күн қатар" else "Groowin English")
                 rv.setOnClickPendingIntent(R.id.h_pill, open(ctx, "english/", 7212))
+            }
+            if (size != Size.COMPACT) {
                 rv.setTextViewText(R.id.c_k, d.factKicker)
                 rv.setTextViewText(R.id.c_t, d.fact)
                 rv.setContentDescription(R.id.c_root, "${d.factKicker}: ${d.fact}")
@@ -167,10 +178,10 @@ class HubWidget : AppWidgetProvider() {
             val d = data(ctx)
             val rv = if (Build.VERSION.SDK_INT >= 31) {
                 // Android 12+: лаунчер нақты көлемге қарай өзі таңдайды
-                RemoteViews(mapOf(SizeF(180f, 40f) to render(ctx, d, true), SizeF(180f, 130f) to render(ctx, d, false)))
+                RemoteViews(Size.values().associate { SizeF(180f, it.minHeight) to render(ctx, d, it) })
             } else {
                 val h = mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
-                render(ctx, d, h in 1..129)
+                render(ctx, d, if (h <= 0) Size.FULL else Size.values().lastOrNull { h >= it.minHeight } ?: Size.COMPACT)
             }
             mgr.updateAppWidget(id, rv)
         }

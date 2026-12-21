@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Орта (аласа 4x2): тақырыпсыз, помодоро мен жоспар, астында факт -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:baselineAligned="false" android:background="@drawable/w_card" android:padding="8dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.65" android:layout_marginTop="0dp" android:orientation="horizontal" android:baselineAligned="false">
+    <LinearLayout android:id="@+id/p_root" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:background="@drawable/w_tile_coral" android:paddingStart="12dp" android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/p_k" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:fontFamily="@font/onest_medium" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="@color/wd_coral_a" />
+            <TextView android:id="@+id/p_k_rest" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:visibility="gone" android:text="Үзіліс" android:fontFamily="@font/onest_medium" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="@color/wd_green_a" />
+            <ImageView android:id="@+id/p_go" android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/w_i_play" android:importantForAccessibility="no" />
+        </LinearLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <TextView android:id="@+id/p_t" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:fontFamily="@font/geologica_bold" android:textColor="@color/wd_ink" android:maxLines="1" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="44sp" android:autoSizeStepGranularity="1sp" />
+            <Chronometer android:id="@+id/p_chr" android:visibility="gone" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:fontFamily="@font/geologica_bold" android:textColor="@color/wd_ink" android:maxLines="1" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="14sp" android:autoSizeMaxTextSize="44sp" android:autoSizeStepGranularity="1sp" />
+        </FrameLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/a_root" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.2" android:layout_marginStart="8dp" android:orientation="vertical" android:background="@drawable/w_tile_ochre" android:paddingStart="12dp" android:paddingEnd="10dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Жоспар" android:fontFamily="@font/onest_medium" android:textColor="@color/wd_ochre_a" android:textSize="12sp" android:maxLines="1" android:includeFontPadding="false" />
+        <TextView android:id="@+id/a_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:fontFamily="@font/geologica_bold" android:textColor="@color/wd_ink" android:maxLines="1" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="13sp" android:autoSizeMaxTextSize="26sp" android:autoSizeStepGranularity="1sp" />
+        <TextView android:id="@+id/a_s" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/onest_medium" android:textColor="@color/wd_soft" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/c_root" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/w_tile_blue" android:paddingStart="12dp" android:paddingEnd="10dp">
+        <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/w_i_bulb" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="10dp" android:paddingTop="4dp" android:paddingBottom="4dp">
+            <TextView android:id="@+id/c_k" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+            <TextView android:id="@+id/c_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:fontFamily="@font/onest_medium" android:textColor="@color/wd_ink" android:maxLines="3" android:ellipsize="end" android:includeFontPadding="false" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
