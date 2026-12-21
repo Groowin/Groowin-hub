@@ -67,7 +67,6 @@
             </intent-filter>
         </receiver>
         <!-- Үй экранының виджеті: төрт плитка -->
-        <service android:name=".HubStackService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <receiver android:name=".HubWidget" android:exported="false" android:label="Groowin">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

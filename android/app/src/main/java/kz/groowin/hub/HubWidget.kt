@@ -9,14 +9,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.RemoteViews
-import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 
 /**
  * Үй экранының виджеті: бір ұзын көлденең плитка, ішінде бір функция. Саусақпен сырғытса, келесі шығады
- * (ListView: әр карточка виджет биіктігіндей, сырғытады; оң жиегіндегі «›» келесіге жылжытады): жоспар, English күн сөзі, English қатары, бүгінгі мереке не тарихи күн, физика фактісі.
+ * (ViewFlipper: бір уақытта бір карточка, 15 сек сайын не «›» басқанда төменнен көтеріліп ауысады): жоспар, English күн сөзі, English қатары, бүгінгі мереке не тарихи күн, физика фактісі.
  * Плитканы басса, хабтың сол бөлімі ашылады.
  * Деректер: «Жобаларым» тізімі (Reminders сақтаған "plan") және English прогресі (хаб беретін "w_en").
  */
@@ -28,7 +27,7 @@ class HubWidget : AppWidgetProvider() {
     /** Виджет көлемі өзгергенде (4x1 ↔ 4x2) карточкалар қайта салынады */
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: android.os.Bundle?) {
         super.onAppWidgetOptionsChanged(ctx, mgr, id, opts)
-        try { mgr.notifyAppWidgetViewDataChanged(id, R.id.w_stack) } catch (_: Exception) {}
+        try { update(ctx, mgr, id) } catch (_: Exception) {}
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
@@ -38,7 +37,7 @@ class HubWidget : AppWidgetProvider() {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, HubWidget::class.java))
                 val rv = RemoteViews(ctx.packageName, R.layout.widget_stack)
-                rv.showNext(R.id.w_stack)   // StackView келесі карточкаға анимациямен ауысады
+                rv.showNext(R.id.w_flip)   // ViewFlipper келесі карточкаға анимациямен ауысады
                 mgr.partiallyUpdateAppWidget(ids, rv)
             } catch (_: Exception) {}
         }
@@ -159,7 +158,6 @@ class HubWidget : AppWidgetProvider() {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, HubWidget::class.java))
                 ids.forEach { update(ctx, mgr, it) }
-                if (ids.isNotEmpty()) mgr.notifyAppWidgetViewDataChanged(ids, R.id.w_stack)
             } catch (_: Exception) {}
         }
 
@@ -240,54 +238,30 @@ class HubWidget : AppWidgetProvider() {
 
         fun update(ctx: Context, mgr: AppWidgetManager, id: Int) {
             val rv = RemoteViews(ctx.packageName, R.layout.widget_stack)
-            val svc = Intent(ctx, HubStackService::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
-            rv.setRemoteAdapter(R.id.w_stack, svc)
-            rv.setEmptyView(R.id.w_stack, R.id.w_empty)
-            val tpl = Intent(Intent.ACTION_VIEW).setClass(ctx, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val fl = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            rv.setPendingIntentTemplate(R.id.w_stack, PendingIntent.getActivity(ctx, 7100, tpl, fl))
+            // Виджет биіктігі (dp): биік болса үлкен карточка, төмен болса ықшам
+            var hDp = 70
+            try {
+                val o = mgr.getAppWidgetOptions(id)
+                val port = ctx.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val h = o.getInt(if (port) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                if (h >= 40) hDp = h
+            } catch (_: Exception) {}
+            val items = pages(ctx)
+            rv.removeAllViews(R.id.w_flip)
+            items.forEachIndexed { i, p -> rv.addView(R.id.w_flip, page(ctx, p, i, items.size, hDp)) }
             val nx = PendingIntent.getBroadcast(ctx, 7101, Intent(ctx, HubWidget::class.java).setAction(ACTION_NEXT), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             rv.setOnClickPendingIntent(R.id.w_next, nx)
             mgr.updateAppWidget(id, rv)
         }
 
-        fun url(path: String) = HOME + path
-    }
-}
-
-/** Виджет карточкаларын береді: әр карточка виджет биіктігіндей, өз түсімен */
-class HubStackService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        Factory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
-
-    private class Factory(val ctx: Context, val wid: Int) : RemoteViewsFactory {
-        private var items: List<HubWidget.Companion.Page> = emptyList()
-        private var hDp = 68
-        private fun load() {
-            items = HubWidget.pages(ctx)
-            try {
-                val o = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(wid)
-                val port = ctx.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                val h = o.getInt(if (port) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-                if (h >= 40) hDp = h
-            } catch (_: Exception) {}
-        }
-        override fun onCreate() { load() }
-        override fun onDataSetChanged() { load() }
-        override fun onDestroy() {}
-        override fun getCount() = items.size
-        override fun getViewAt(pos: Int): RemoteViews {
-            val p = items[pos]
-            // Виджет биік болса (4x2 және одан үлкен), үлкен әріпті карточка; төмен болса, ықшам
+        /** Бір карточка: үлкен не ықшам, өз түсімен, басса хабтың сол бөлімі ашылады */
+        private fun page(ctx: Context, p: Page, pos: Int, total: Int, hDp: Int): RemoteViews {
             val big = hDp >= 100
             val v = RemoteViews(ctx.packageName, if (big) R.layout.w_page_l else R.layout.w_page)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
             v.setImageViewResource(R.id.w_ic, p.ic)
             v.setTextViewText(R.id.w_k, p.kicker)
-            v.setTextViewText(R.id.w_n, "${pos + 1}/${items.size}")
+            v.setTextViewText(R.id.w_n, "${pos + 1}/$total")
             v.setTextViewText(R.id.w_t, p.title)
             v.setTextViewText(R.id.w_s, p.sub)
             val n = p.title.length
@@ -302,7 +276,6 @@ class HubStackService : RemoteViewsService() {
                 v.setTextViewTextSize(R.id.w_chr, sp, 52f * k)
             }
             v.setInt(R.id.w_t, "setMaxLines", if (big) (if (hDp >= 150) 5 else 3) else if (n > 45) 3 else 2)
-            // Төмен виджетте ұзын тақырыптың астына кіші жолды сыйғызбаймыз
             val subOk = p.sub.isNotEmpty() && (if (big) (hDp >= 150 || n <= 30) else n <= 28)
             v.setViewVisibility(R.id.w_s, if (subOk) android.view.View.VISIBLE else android.view.View.GONE)
             if (p.pomoEnd > 0) {
@@ -315,12 +288,12 @@ class HubStackService : RemoteViewsService() {
                 v.setViewVisibility(R.id.w_chr, android.view.View.GONE)
             }
             v.setContentDescription(R.id.w_page, listOf(p.kicker, p.title, p.sub).filter { it.isNotEmpty() }.joinToString(". "))
-            v.setOnClickFillInIntent(R.id.w_page, Intent().setData(Uri.parse(HubWidget.url(p.path))))
+            val open = Intent(Intent.ACTION_VIEW, Uri.parse(url(p.path))).setClass(ctx, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            v.setOnClickPendingIntent(R.id.w_page, PendingIntent.getActivity(ctx, 7200 + pos, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return v
         }
-        override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount() = 2
-        override fun getItemId(position: Int) = position.toLong()
-        override fun hasStableIds() = false
+
+        fun url(path: String) = HOME + path
     }
 }
