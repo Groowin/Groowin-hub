@@ -15,7 +15,9 @@ const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 15);
-const ORT = "https://openrouter.ai/api/v1/chat/completions";
+// Күшті модель: Маэстроның MAESTRO_URL/KEY/MODEL баптауы (Nemotron), болмаса OpenRouter
+const LLM_URL = Deno.env.get("MAESTRO_URL") ?? "https://openrouter.ai/api/v1/chat/completions";
+const llmKey = () => Deno.env.get("MAESTRO_KEY") || Deno.env.get("OPENROUTER_API_KEY") || "";
 const MODEL = Deno.env.get("RESEARCH_MODEL") ?? Deno.env.get("MAESTRO_MODEL") ?? "nvidia/nemotron-3-ultra-550b-a55b:free";
 const GEM_MODEL = Deno.env.get("RESEARCH_SEARCH_MODEL") ?? Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 const GEM = (m: string) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`;
@@ -43,10 +45,11 @@ async function allowed(token: string): Promise<boolean> {
 
 // Күшті модель: алдымен OpenRouter (Nemotron Ultra), болмаса Gemini (іздеусіз)
 async function think(system: string, user: string, maxTokens: number): Promise<{ text: string; model: string }> {
-  const key = Deno.env.get("OPENROUTER_API_KEY");
+  const key = llmKey();
+  if (!key) console.log("research think: no LLM key (MAESTRO_KEY / OPENROUTER_API_KEY)");
   if (key) {
     try {
-      const r = await fetch(ORT, {
+      const r = await fetch(LLM_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
         body: JSON.stringify({ model: MODEL, temperature: 0.4, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
@@ -66,7 +69,7 @@ async function think(system: string, user: string, maxTokens: number): Promise<{
 
 type Src = { title: string; url: string };
 // Іздеу квотасы модель мен кілт бойынша бөлек: бәрін кезекпен байқап, 429 болғанын 10 минутқа тастаймыз
-const SEARCH_MODELS = (Deno.env.get("RESEARCH_SEARCH_MODELS") ?? `${GEM_MODEL},gemini-2.5-flash,gemini-2.5-flash-lite`)
+const SEARCH_MODELS = (Deno.env.get("RESEARCH_SEARCH_MODELS") ?? GEM_MODEL)
   .split(",").map((x) => x.trim()).filter(Boolean);
 const dead = new Map<string, number>();
 async function gemini(prompt: string, search: boolean, maxTokens = 2048): Promise<{ text: string; sources: Src[] }> {
@@ -109,9 +112,9 @@ async function gemini(prompt: string, search: boolean, maxTokens = 2048): Promis
 
 // Резерв: OpenRouter web-плагині (Gemini квотасы бітсе). Кредит керек: әр іздеу бірнеше цент
 async function orSearch(prompt: string): Promise<{ text: string; sources: Src[] }> {
-  const key = Deno.env.get("OPENROUTER_API_KEY");
-  if (!key) throw new Error("no openrouter key");
-  const r = await fetch(ORT, {
+  const key = llmKey();
+  if (!key) { console.log("research or-search: no LLM key"); throw new Error("no llm key"); }
+  const r = await fetch(LLM_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
     body: JSON.stringify({ model: MODEL, max_tokens: 1500, temperature: 0.3, plugins: [{ id: "web", max_results: 6 }], messages: [{ role: "user", content: prompt }] }),
@@ -188,7 +191,14 @@ Deno.serve(async (req) => {
   const sources: Src[] = [];
   const idx = (s: Src) => { let i = sources.findIndex((y) => y.url === s.url); if (i < 0) { sources.push(s); i = sources.length - 1; } return i + 1; };
   const notes = found.map((f, i) => f.text ? `### Іздеу: ${queries[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}` : "").filter(Boolean);
-  if (!notes.length) { console.log("research no results", queries.length); return json({ error: "Іздеу қызметінің квотасы әзірге бітті не жауап бермеді. Бірнеше минуттан соң қайта көр." }, 502); }
+  // Интернет іздеуі жұмыс істемесе де жауапсыз қалдырмаймыз: жалпы білімнен жауап береміз, бірақ ашық айтамыз
+  if (!notes.length) {
+    console.log("research no results", queries.length);
+    try {
+      const w = await think("Сен Маэстросың. Қазақша, нақты, қысқа жауап бер. Интернетке қолжетімсіз: тек сенімді білгеніңді жаз, нақты баға, рейтинг, мекенжай, пікір сандарын ойдан шығарма, білмесең «тексеру керек» де.", q, 1500);
+      return json({ reply: "⚠ Интернеттен іздей алмадым, сондықтан жауап жалпы білімнен. Нақты деректі (баға, пікір, мекенжай) тексер.\n\n" + w.text, sources: [], queries: [], image, model: w.model });
+    } catch { return json({ error: "Іздеу қызметі әзірге жауап бермейді. Бірнеше минуттан соң қайта көр." }, 502); }
+  }
 
   // 3) Қорытынды
   let reply = "";

@@ -882,9 +882,9 @@
         !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>') + '<li id="cal-diag" class="conn-diag" hidden></li>',
       row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
-      app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Маэстро, Жоспар, English және Терең плиткалары бір виджетте'
+      app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Жоғарғы жолын түртсең, келесі дерек шығады: қадам, күн сөзі, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Маэстро, Жоспар, English және Терең плиткалары бір виджетте'
         : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',
-        window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
+        window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? on : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
       row('gmail', 'Gmail', G && G.has('mail') ? 'Маэстро хаттарыңды санаттайды (жарнама, маңызды) және хат дайындайды. Тек оқиды, ештеңе жібермейді, өшірмейді'
         : 'Қоссаң, Маэстро кіріс хаттарды қарап, қайсысы жарнама, қайсысы маңызды екенін айтады (тек оқиды)',
         G && G.has('mail') ? on : `<button type="button" class="conn-btn" data-gmail>${G && G.linkedTo('mail') ? 'Жаңарту' : 'Қосу'}</button>`),
@@ -935,7 +935,7 @@
       window.groowinGoogle.connect('docs').then((how) => { if (how === 'browser') alert('Браузерде Google рұқсатын бер (Drive-ты оқу). Сосын Groowin-ге қайт.'); }).catch((er) => alert('Drive қосылмады: ' + er.message));
       return;
     }
-    if (e.target.closest('[data-pinw]')) { window.GroowinApp.pinWidget(); return; }
+    if (e.target.closest('[data-pinw]')) { window.GroowinApp.pinWidget(); setTimeout(renderConn, 3000); setTimeout(renderConn, 8000); return; }
     if (e.target.closest('[data-appset]')) { window.GroowinApp.appSettings(); return; }
     const g = e.target.closest('[data-conn-g]');
     if (g) {

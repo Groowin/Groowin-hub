@@ -39,7 +39,8 @@
     const app = window.GroowinApp;
     if (!app || !app.setWidget) return;
     const n = new Date(), day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-    try { app.setWidget('en', JSON.stringify({ streak: streak(), today: todayCount(), day })); } catch (e) {}
+    const words = Array.from({ length: 7 }, (_, i) => { const w = ALL[(dayNum() + i) % ALL.length]; return { en: w.en, kk: w.kk }; });
+    try { app.setWidget('en', JSON.stringify({ streak: streak(), today: todayCount(), day, from: day, words })); } catch (e) {}
   }
   setTimeout(toWidget, 2000);
   const todayCount = () => S.days[dayNum()] || 0;

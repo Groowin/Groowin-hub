@@ -168,6 +168,10 @@ class MainActivity : Activity() {
         @JavascriptInterface fun canPinWidget(): Boolean = try {
             android.appwidget.AppWidgetManager.getInstance(this@MainActivity).isRequestPinAppWidgetSupported
         } catch (e: Exception) { false }
+        @JavascriptInterface fun hasWidget(): Boolean = try {
+            android.appwidget.AppWidgetManager.getInstance(this@MainActivity)
+                .getAppWidgetIds(android.content.ComponentName(this@MainActivity, HubWidget::class.java)).isNotEmpty()
+        } catch (e: Exception) { false }
         @JavascriptInterface fun pinWidget() {
             runOnUiThread {
                 try {
