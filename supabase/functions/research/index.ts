@@ -79,43 +79,50 @@ async function candidates(): Promise<string[]> {
   return [MODEL, ...freeCache.ids.filter((x) => x !== MODEL)].filter((m) => (badModel.get(m) ?? 0) < Date.now()).slice(0, 5);
 }
 
-// Күшті модель: алдымен OpenRouter (Nemotron Ultra), болмаса Gemini (іздеусіз)
-async function think(system: string, user: string, maxTokens: number): Promise<{ text: string; model: string }> {
+// Күшті модель: алдымен Nemotron (MODEL), сәтсіз/баяу болса Groq/Cerebras/Mistral, содан басқа тегін модельдер, соңында Gemini.
+// until: жалпы мерзім (мс). Ол өтсе, ұзақ күтпей лақтырады, сонда зерттеу тұрып қалмайды.
+async function think(system: string, user: string, maxTokens: number, until = Infinity, tmo = 25000): Promise<{ text: string; model: string }> {
+  const left = () => until - Date.now();
+  const cap = (x: number) => Math.max(3000, Math.min(x, left() - 1500));
+  const msgs = [{ role: "system", content: system }, { role: "user", content: user }];
   const key = llmKey();
   if (!key) console.log("research think: no LLM key (MAESTRO_KEY / OPENROUTER_API_KEY)");
-  if (key) {
-    for (const model of await candidates()) {
-      try {
-        const r = await fetch(LLM_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
-          body: JSON.stringify({ model, temperature: 0.4, max_tokens: maxTokens, reasoning: { effort: "low" }, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
-          signal: AbortSignal.timeout(50000),
-        });
-        if (r.ok) {
-          const d = await r.json();
-          const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-          if (text) return { text, model };
-          console.log("research think empty", model);
-        } else {
-          const eb = (await r.text().catch(() => "")).slice(0, 1000);
-          console.log("research think fail", model, r.status, eb.slice(0, 160));
-          if (r.status === 429 && /per-min/.test(eb)) { await minuteWait(r.headers, eb); continue; }
-          if (r.status !== 429 || model === MODEL) badModel.set(model, Date.now() + 5 * 60e3);
-        }
-      } catch (e) { console.log("research think err", model, (e as Error).name); badModel.set(model, Date.now() + 2 * 60e3); }
-    }
-  }
-  // Басқа провайдерлер (Маэстро кілттері): Groq, Cerebras, Mistral
+  const orTry = async (model: string, t: number): Promise<{ text: string; model: string } | null> => {
+    try {
+      const r = await fetch(LLM_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
+        body: JSON.stringify({ model, temperature: 0.4, max_tokens: maxTokens, reasoning: { effort: "low" }, messages: msgs }),
+        signal: AbortSignal.timeout(t),
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+        if (text) return { text, model };
+        console.log("research think empty", model);
+      } else {
+        const eb = (await r.text().catch(() => "")).slice(0, 1000);
+        console.log("research think fail", model, r.status, eb.slice(0, 160));
+        if (r.status === 429 && /per-min/.test(eb)) { await minuteWait(r.headers, eb); return null; }
+        if (r.status !== 429 || model === MODEL) badModel.set(model, Date.now() + 5 * 60e3);
+      }
+    } catch (e) { console.log("research think err", model, (e as Error).name); badModel.set(model, Date.now() + 2 * 60e3); }
+    return null;
+  };
+  const cands = key ? await candidates() : [];
+  // 1) Негізгі модель (Nemotron)
+  if (cands[0] && left() > 6000) { const o = await orTry(cands[0], cap(tmo)); if (o) return o; }
+  // 2) Жылдам провайдерлер (Маэстро кілттері)
   for (const p of EXTRA) {
+    if (left() < 6000) break;
     const k = Deno.env.get(p.key);
     if (!k || (badModel.get(p.name) ?? 0) > Date.now()) continue;
     try {
       const r = await fetch(p.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + k },
-        body: JSON.stringify({ model: p.model, temperature: 0.4, max_tokens: Math.min(maxTokens, 8000), messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
-        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify({ model: p.model, temperature: 0.4, max_tokens: Math.min(maxTokens, 8000), messages: msgs }),
+        signal: AbortSignal.timeout(cap(35000)),
       });
       if (!r.ok) { console.log("research think fail", p.name, r.status, (await r.text().catch(() => "")).slice(0, 120)); badModel.set(p.name, Date.now() + 3 * 60e3); continue; }
       const d = await r.json();
@@ -123,6 +130,13 @@ async function think(system: string, user: string, maxTokens: number): Promise<{
       if (text) return { text, model: p.name + "/" + p.model };
     } catch (e) { console.log("research think err", p.name, (e as Error).name); badModel.set(p.name, Date.now() + 2 * 60e3); }
   }
+  // 3) Басқа тегін модельдер: екіден артық байқамаймыз
+  for (const model of cands.slice(1, 3)) {
+    if (left() < 8000) break;
+    const o = await orTry(model, cap(15000)); if (o) return o;
+  }
+  // 4) Gemini (іздеусіз)
+  if (left() < 8000) throw new Error("deadline");
   const out = await gemini(system + "\n\n" + user, false, maxTokens);
   return { text: out.text, model: GEM_MODEL };
 }
@@ -376,8 +390,14 @@ Deno.serve(async (req) => {
     if (pb?.poll) {
       const id = String(pb.poll);
       if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "job қате" }, 400);
-      const { data } = await admin.from("maestro_jobs").select("status,result,question").eq("id", id).eq("device", dev).maybeSingle();
+      const { data } = await admin.from("maestro_jobs").select("status,result,question,created_at").eq("id", id).eq("device", dev).maybeSingle();
       if (!data) return json({ error: "job табылмады" }, 404);
+      // Функция тоқтап қалса, тапсырма мәңгі «running» болмасын: 3,5 минуттан соң қате деп белгілейміз
+      if (data.status === "running" && Date.now() - new Date(data.created_at).getTime() > 210e3) {
+        const res = { error: "Зерттеу ұзаққа созылып тоқтап қалды. Қайта көр." };
+        await admin.from("maestro_jobs").update({ status: "error", result: res, finished_at: new Date().toISOString() }).eq("id", id).eq("status", "running");
+        return json({ status: "error", question: data.question, result: res });
+      }
       return json({ status: data.status, question: data.question, result: data.status === "done" || data.status === "error" ? data.result : null });
     }
   }
@@ -417,7 +437,7 @@ Deno.serve(async (req) => {
   let model = "";
   const targ = { jobs: "", place: "", wiki: "" };
   try {
-    const p = await think(PLAN, (before ? "Алдыңғы әңгіме:\n" + before + "\n\n" : "") + "Сұрақ: " + q, 3000);
+    const p = await think(PLAN, (before ? "Алдыңғы әңгіме:\n" + before + "\n\n" : "") + "Сұрақ: " + q, 3000, t0 + 28000, 18000);
     model = p.model;
     const m = p.text.match(/\{[\s\S]*\}/);
     const j = m ? JSON.parse(m[0]) : {};
@@ -443,9 +463,9 @@ Deno.serve(async (req) => {
   const note = (label: string, f: { text: string; sources: Src[] }) => `### Іздеу: ${label}\nДереккөздер: ${f.sources.filter(okSrc).slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}`;
   const notes = found.map((f, i) => (f.text ? note(labels[i], f) : "")).filter(Boolean);
   // 2б) Екінші айналым: модель табылғанды қарап, жетпегенін толықтыратын жаңа сұраулар ұсынады
-  if (notes.length && Date.now() - t0 < 80000) {
+  if (notes.length && Date.now() - t0 < 55000) {
     try {
-      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${labels.join(" | ")}`, 2500);
+      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${labels.join(" | ")}`, 2500, t0 + 80000, 15000);
       const m2 = g.text.match(/\{[\s\S]*\}/);
       const more: string[] = ((m2 ? JSON.parse(m2[0]) : {}).queries || []).filter((x: unknown) => typeof x === "string" && x.trim() && !labels.includes(x as string)).slice(0, 3);
       if (more.length) {
@@ -463,7 +483,7 @@ Deno.serve(async (req) => {
   if (!notes.length) {
     console.log("research no results", queries.length);
     try {
-      const w = await think("Сен Маэстросың. Қазақша, нақты, қысқа жауап бер. Интернетке қолжетімсіз: тек сенімді білгеніңді жаз, нақты баға, рейтинг, мекенжай, пікір сандарын ойдан шығарма, білмесең «тексеру керек» де.", q, 4000);
+      const w = await think("Сен Маэстросың. Қазақша, нақты, қысқа жауап бер. Интернетке қолжетімсіз: тек сенімді білгеніңді жаз, нақты баға, рейтинг, мекенжай, пікір сандарын ойдан шығарма, білмесең «тексеру керек» де.", q, 4000, t0 + 125000);
       return { status: 200, body: { reply: "⚠ Іздеу қызметтері жауап бермеді (Google квотасы бітті), сондықтан жауап жалпы білімнен, интернеттен тексерілмеген. Нақты деректі (баға, пікір, мекенжай, жалақы) тексер.\n\n" + w.text, sources: [], queries: [], image, model: w.model } };
     } catch { return { status: 502, body: { error: "Іздеу қызметі әзірге жауап бермейді. Бірнеше минуттан соң қайта көр." } }; }
   }
@@ -471,7 +491,7 @@ Deno.serve(async (req) => {
   // 3) Қорытынды
   let reply = "";
   try {
-    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 9000);
+    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 9000, t0 + 128000, 45000);
     reply = w.text; model = w.model;
   } catch (e) { console.log("research write err", (e as Error).message); }
   if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);

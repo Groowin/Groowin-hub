@@ -1193,7 +1193,7 @@
           const jp = rp ? await rp.json().catch(() => ({})) : {};
           if (jp.status === 'done' || jp.status === 'error') { d = jp.result || {}; break; }
         }
-        try { if (A && d) { if (document.visibilityState === 'hidden' && A.jobDone) A.jobDone(j0.job, question); else if (A.unwatchJob) A.unwatchJob(j0.job); } } catch (e) {}
+        try { if (A && d) { if (document.visibilityState === 'hidden' && A.jobDone) A.jobDone(j0.job, question); else if (A.unwatchJob) A.unwatchJob(j0.job); } else if (A && A.unwatchJob) A.unwatchJob(j0.job); } catch (e) {}
         thinkNote = '';
         if (!d || !d.reply) throw new Error((d && d.error) || (A && A.watchJob ? 'Әлі аяқталмады. Дайын болғанда хабарлама келеді.' : 'Зерттеу болмады. Сәлден соң қайта көр.'));
         msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: j0.job, next: ['Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };

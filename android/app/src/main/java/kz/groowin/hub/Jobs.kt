@@ -24,7 +24,7 @@ object Jobs {
     private const val CH = "groowin_jobs"
     private const val API = "https://okgphzubuldtdzsfqkap.supabase.co/functions/v1/research"
     private const val EVERY = 3 * 60_000L
-    private const val MAX_AGE = 30 * 60_000L
+    private const val MAX_AGE = 8 * 60_000L
 
     private fun load(ctx: Context): JSONArray =
         try { JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("jobs", "[]")) } catch (_: Exception) { JSONArray() }
@@ -90,7 +90,12 @@ object Jobs {
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
             val id = o.optString("id"); val q = o.optString("q")
-            if (System.currentTimeMillis() - o.optLong("at") > MAX_AGE) continue
+            if (System.currentTimeMillis() - o.optLong("at") > MAX_AGE) {
+                // Тым ұзаққа созылды: «зерттеп жатыр» хабарламасы мәңгі тұрып қалмасын
+                try { ctx.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode()) } catch (_: Exception) {}
+                notify(ctx, id, "Зерттеу аяқталмады", "Қайта көріп көр: $q")
+                continue
+            }
             val st = try { poll(id, o.optString("dev")) } catch (_: Exception) { null }
             when (st) {
                 "done" -> notify(ctx, id, "Терең зерттеу дайын", q.ifEmpty { "Жауапты көру үшін бас" })
