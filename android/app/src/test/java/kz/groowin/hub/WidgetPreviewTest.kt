@@ -34,7 +34,7 @@ class WidgetPreviewTest {
             .putString("w_en", """{"day":"$today","today":4,"streak":12}""")
             .apply()
         val base = HubWidget.data(ctx)
-        val long = base.copy(factKicker = "Астрономия", fact = "Галактикамыз Құс жолында жүздеген миллиард жұлдыз бар екені есептелген, Күн соның бірі.")
+        val long = base.copy(factKicker = "Астрономия", fact = Facts.ALL.map { it.substringAfter("|") }.filter { it.length <= 80 }.maxBy { it.length })
         val busy = base.copy(pomo = "work", pomoEnd = System.currentTimeMillis() + 24 * 60_000L + 59_000L, pomoDone = 1)
         val empty = base.copy(planCount = 0, late = 0, next = "", streak = 0, pomo = "break", pomoEnd = System.currentTimeMillis() + 4 * 60_000L)
 

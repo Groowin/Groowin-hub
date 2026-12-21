@@ -163,6 +163,7 @@ class HubWidget : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.a_s, View.GONE)
                 rv.setViewVisibility(R.id.p_k, View.GONE)
                 rv.setViewVisibility(R.id.p_k_rest, View.GONE)
+                rv.setViewVisibility(R.id.p_go, View.GONE)
             }
             if (size == Size.FULL) {
                 rv.setTextViewText(R.id.h_date, d.date)
