@@ -192,6 +192,8 @@ class MainActivity : Activity() {
         /** Таңғы шолу (06:10): қосулы ма / қосу-өшіру */
         @JavascriptInterface fun morningOn(): Boolean = Morning.on(this@MainActivity)
         @JavascriptInterface fun setMorning(v: Boolean) { Morning.setOn(this@MainActivity, v) }
+        @JavascriptInterface fun watchJob(id: String, dev: String, q: String) { Jobs.watch(this@MainActivity, id, dev, q) }
+        @JavascriptInterface fun unwatchJob(id: String) { Jobs.unwatch(this@MainActivity, id) }
         @JavascriptInterface fun morningTime(): String = "%02d:%02d".format(Morning.hour(this@MainActivity), Morning.minute(this@MainActivity))
         @JavascriptInterface fun setMorningTime(h: Int, m: Int) { Morning.setTime(this@MainActivity, h, m) }
 
@@ -239,6 +241,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        // Виджеттегі «Помодоро» картасы: қосымшаны ашпай, таймерді қосып/тоқтатып, бірден жабамыз
+        if (intent?.data?.fragment == "pomo") {
+            Pomodoro.toggle(this); finish(); overridePendingTransition(0, 0); return
+        }
         web = WebView(this)
         setContentView(web)
         with(web.settings) {
@@ -269,7 +275,7 @@ class MainActivity : Activity() {
             ApkInstaller.cleanup(this)
             Updates.schedule(this)
             Reminders.schedule(this)
-            Morning.schedule(this)
+            Morning.schedule(this); Jobs.schedule(this)
             Alarms.scheduleAll(this)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -297,6 +303,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
         setIntent(i)
+        if (i.data?.fragment == "pomo") { Pomodoro.toggle(this); moveTaskToBack(true); return }
         if (i.data != null && ::web.isInitialized) web.loadUrl(startUrl(i))
     }
 
@@ -335,6 +342,6 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        web.saveState(out)
+        if (::web.isInitialized) web.saveState(out)
     }
 }

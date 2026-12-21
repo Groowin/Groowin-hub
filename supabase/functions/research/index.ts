@@ -14,6 +14,7 @@ const CORS = {
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 15);
 // Күшті модель: Маэстроның MAESTRO_URL/KEY/MODEL баптауы (Nemotron), болмаса OpenRouter
 const LLM_URL = Deno.env.get("MAESTRO_URL") ?? "https://openrouter.ai/api/v1/chat/completions";
@@ -243,6 +244,17 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST керек" }, 405);
   const dev = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!/^[A-Za-z0-9-]{16,64}$/.test(dev)) return json({ error: "Құрылғы белгісі қате" }, 401);
+  // Фондық тапсырма күйі: құрылғы белгісі + жасырын job id жеткілікті (телефон қосымшасы хабарлама үшін сұрайды)
+  if (req.headers.get("content-type")?.includes("json")) {
+    const pb = await req.clone().json().catch(() => null);
+    if (pb?.poll) {
+      const id = String(pb.poll);
+      if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "job қате" }, 400);
+      const { data } = await admin.from("maestro_jobs").select("status,result,question").eq("id", id).eq("device", dev).maybeSingle();
+      if (!data) return json({ error: "job табылмады" }, 404);
+      return json({ status: data.status, question: data.question, result: data.status === "done" || data.status === "error" ? data.result : null });
+    }
+  }
   if (!(await allowed((req.headers.get("x-hub-token") ?? "").trim()))) return json({ error: "Терең зерттеу тек Groowin-ге рұқсаты бар адамдарға ашық. Аккаунтқа кір.", signin: true }, 401);
 
   let b: any;
@@ -270,6 +282,7 @@ Deno.serve(async (req) => {
     if (Number(data ?? 0) > LIM_DAY) return json({ error: `Бүгінгі терең зерттеу лимиті бітті (${LIM_DAY}). Таңғы 05:00-де қайта толады.`, limit: true }, 429);
   } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
 
+  const runDeep = async (): Promise<{ status: number; body: Record<string, unknown> }> => {
   const t0 = Date.now();
   // 1) Жоспар
   let queries: string[] = [];
@@ -314,8 +327,8 @@ Deno.serve(async (req) => {
     console.log("research no results", queries.length);
     try {
       const w = await think("Сен Маэстросың. Қазақша, нақты, қысқа жауап бер. Интернетке қолжетімсіз: тек сенімді білгеніңді жаз, нақты баға, рейтинг, мекенжай, пікір сандарын ойдан шығарма, білмесең «тексеру керек» де.", q, 4000);
-      return json({ reply: "⚠ Интернеттен іздей алмадым, сондықтан жауап жалпы білімнен. Нақты деректі (баға, пікір, мекенжай) тексер.\n\n" + w.text, sources: [], queries: [], image, model: w.model });
-    } catch { return json({ error: "Іздеу қызметі әзірге жауап бермейді. Бірнеше минуттан соң қайта көр." }, 502); }
+      return { status: 200, body: { reply: "⚠ Интернеттен іздей алмадым, сондықтан жауап жалпы білімнен. Нақты деректі (баға, пікір, мекенжай) тексер.\n\n" + w.text, sources: [], queries: [], image, model: w.model } };
+    } catch { return { status: 502, body: { error: "Іздеу қызметі әзірге жауап бермейді. Бірнеше минуттан соң қайта көр." } }; }
   }
 
   // 3) Қорытынды
@@ -326,5 +339,22 @@ Deno.serve(async (req) => {
   } catch (e) { console.log("research write err", (e as Error).message); }
   if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);
   console.log("research ok", model, queries.length, sources.length, Date.now() - t0, "ms");
-  return json({ reply, sources: sources.slice(0, 20), queries: queries.slice(0, 8), image, model });
+  return { status: 200, body: { reply, sources: sources.slice(0, 20), queries: queries.slice(0, 8), image, model } };
+  };
+
+  if (b?.bg) {
+    const { data: job, error: je } = await admin.from("maestro_jobs").insert({ device: dev, question: q }).select("id").single();
+    if (je || !job) return json({ error: "Фондық тапсырма құрылмады" }, 503);
+    admin.from("maestro_jobs").delete().lt("created_at", new Date(Date.now() - 3 * 864e5).toISOString()).then(() => {}, () => {});
+    const work = runDeep().then(async (r) => {
+      await admin.from("maestro_jobs").update({ status: r.status === 200 ? "done" : "error", result: r.body, finished_at: new Date().toISOString() }).eq("id", job.id);
+    }).catch(async (e) => {
+      console.log("research bg err", (e as Error).message);
+      await admin.from("maestro_jobs").update({ status: "error", result: { error: "Зерттеу аяқталмады" }, finished_at: new Date().toISOString() }).eq("id", job.id);
+    });
+    if (typeof EdgeRuntime !== "undefined" && EdgeRuntime) EdgeRuntime.waitUntil(work); else await work;
+    return json({ job: job.id });
+  }
+  const r = await runDeep();
+  return json(r.body, r.status);
 });
