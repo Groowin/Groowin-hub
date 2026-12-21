@@ -2,10 +2,8 @@
 // Кілттер Secrets-те тұрады, қолданушы кілт енгізбейді. Хабарлама мәтіні сақталмайды,
 // тек күніне неше сұрау болғаны саналады (maestro_hit, күн Алматы уақытымен 05:00-де басталады).
 //
-// Жаңа модель қосу (мысалы Newmatron): Secrets-ке үшеуін сал, ол тізбектің басына шығады:
-//   MAESTRO_URL   = OpenAI-ға үйлесімді /chat/completions мекенжайы
-//   MAESTRO_KEY   = кілт
-//   MAESTRO_MODEL = модель аты
+// MAESTRO_URL / MAESTRO_KEY / MAESTRO_MODEL (Nemotron) тек «Терең зерттеу» функциясына (research) арналған.
+// Қарапайым чатқа Nemotron кірмейді. Чатқа қосқың келсе, Secrets-ке MAESTRO_IN_CHAT=1 сал.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const CORS = {
@@ -27,7 +25,7 @@ const MIS = "https://api.mistral.ai/v1/chat/completions";
 const ORT = "https://openrouter.ai/api/v1/chat/completions";
 
 type P = { name: string; url: string; key: string; model: string };
-const CUSTOM: P[] = Deno.env.get("MAESTRO_URL") && Deno.env.get("MAESTRO_MODEL")
+const CUSTOM: P[] = Deno.env.get("MAESTRO_URL") && Deno.env.get("MAESTRO_MODEL") && Deno.env.get("MAESTRO_IN_CHAT") === "1"
   ? [{ name: "custom", url: Deno.env.get("MAESTRO_URL")!, key: "MAESTRO_KEY", model: Deno.env.get("MAESTRO_MODEL")! }]
   : [];
 // Тексерілді (2026-12): қазақшаны ең дұрыс Gemini Flash-Lite жазады, Groq gpt-oss-120b екінші.
