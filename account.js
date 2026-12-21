@@ -35,26 +35,10 @@
   }
   // Қатені supabase кітапханасынан бұрын өзіміз аламыз, адрес таза қалады
   if (urlError) history.replaceState(null, '', location.pathname);
-  // Google-дан жаңа қайтқан токен: тек осы ғана қабылданады (сессияда жатқан ескі токен емес)
-  const freshToken = new URLSearchParams(location.hash.slice(1)).get('provider_token');
-  if (freshToken || urlError) document.addEventListener('DOMContentLoaded', () => {
-    if (freshToken && window.groowinGoogle) { const l = linking(); window.groowinGoogle.save(freshToken, 3600); if (l) openConn(); }
-    if (urlError) authFailed(urlError);
-  });
+  if (urlError) document.addEventListener('DOMContentLoaded', () => authFailed(urlError));
   function authFailed(e) {
-    if (window.groowinGoogle && localStorage.getItem('groowin-google-want')) { window.groowinGoogle.failed(e.code, e.desc); openConn(); return; }
     if (!dlg.open) dlg.showModal();
     say('Google арқылы кіру аяқталмады: ' + (/access_denied/.test(e.code) ? 'рұқсат берілмеді.' : (e.desc || e.code).slice(0, 160)), 'err');
-  }
-  // «Қосу» профильден басталды ма (чаттағы әрекет болса, оған maestro.js өзі қайтады)
-  const linking = () => !!localStorage.getItem('groowin-google-want') && !localStorage.getItem('groowin-google-pending');
-  // Нәтиже көрінетін жер: Профиль → Қосылымдар
-  function openConn() {
-    if (document.documentElement.classList.contains('gate-lock')) return;
-    if (!dlg.open) dlg.showModal();
-    if (window.groowinRenderConn) window.groowinRenderConn();
-    const s = document.querySelector('#conn-list .conn-ghelp') || document.querySelector('#conn-list .conn-row:last-child');
-    if (s) s.scrollIntoView({ block: 'center' });
   }
   let sb = null;
   let user = null;
@@ -236,30 +220,8 @@
     say('Шықтың. Деректер осы құрылғыда қалады.', 'ok');
   });
 
-  /* ---------- Google қосылымы (Calendar, Drive) ---------- */
-  // Google рұқсат сұрайды. Қайтқанда provider_token келеді, оны google.js сақтайды.
-  // again: рұқсат бұрын берілген, тек мерзімін жаңартамыз. Онда келісім терезесі қайта көрсетілмейді
-  async function connectGoogle(scopes, again) {
-    await load();
-    const base = location.origin + location.pathname;
-    const queryParams = { include_granted_scopes: 'true', access_type: 'online' };
-    if (!again) queryParams.prompt = 'consent';
-    // Хабқа кірген аккаунт алдын ала таңдалады: басқасын таңдаса, хабтың өзі басқа аккаунтқа ауысып кетер еді
-    if (user && user.email) queryParams.login_hint = user.email;
-    const opts = { scopes, queryParams };
-    if (native) {
-      const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { ...opts, redirectTo: base + '?app-auth=1', skipBrowserRedirect: true } });
-      if (error) throw error;
-      native.openAuth(data.url);
-      return 'browser';
-    }
-    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { ...opts, redirectTo: base } });
-    if (error) throw error;
-    return 'redirect';
-  }
   // Маэстро платформа деректерін (кітапхана, ҚМЖ, жоспарлағыш) осы клиент арқылы оқиды: RLS тек өз деректерін береді
   window.groowinAccount = {
-    connectGoogle,
     google,
     async signOut() { await load(); try { await push(); } catch (e) {} await sb.auth.signOut(); },
     user: () => user,
@@ -281,11 +243,9 @@
     history.replaceState(null, '', location.pathname + location.search);
     try {
       await load();
-      const l = linking();
-      if (h.get('provider_token') && window.groowinGoogle) window.groowinGoogle.save(h.get('provider_token'), 3600);
       const { error } = await sb.auth.setSession({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token') });
       if (error) throw error;
-      if (l) openConn(); else if (dlg.open) dlg.close();
+      if (dlg.open) dlg.close();
     } catch (e) {
       if (!dlg.open) dlg.showModal();
       say('Кіру аяқталмады. Қайта көр.', 'err');

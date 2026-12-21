@@ -199,6 +199,25 @@ class MainActivity : Activity() {
         @JavascriptInterface fun morningTime(): String = "%02d:%02d".format(Morning.hour(this@MainActivity), Morning.minute(this@MainActivity))
         @JavascriptInterface fun setMorningTime(h: Int, m: Int) { Morning.setTime(this@MainActivity, h, m) }
 
+        /** «Күнделікті»: қайталанатын істер (routines.js) */
+        @JavascriptInterface fun setRoutines(json: String): String = Routines.set(this@MainActivity, json)
+        @JavascriptInterface fun routines(): String = Routines.raw(this@MainActivity)
+        @JavascriptInterface fun routineStatus(): String = Routines.status(this@MainActivity)
+        @JavascriptInterface fun routineNews(): String = Routines.lastNews(this@MainActivity)
+        /** «Сынап көру»: хабарландыруды қазір шығару */
+        @JavascriptInterface fun routineTest(id: String) { Thread { try { Routines.fire(this@MainActivity, id, false) } catch (_: Exception) {} }.start() }
+        /** Жолды 2GIS-те сызып ашу. mode: bus | car | walk */
+        @JavascriptInterface fun openRoute(lat: Double, lon: Double, mode: String) {
+            runOnUiThread { try { startActivity(Routines.routeIntent(this@MainActivity, lat, lon, mode)) } catch (_: Exception) {} }
+        }
+        /** Мекенжай → координата. Жауабы: window.__geo(id, [{name, lat, lon}]) */
+        @JavascriptInterface fun geocode(id: String, q: String, city: String, lat: Double, lon: Double) {
+            Thread {
+                val r = try { Places.find(this@MainActivity, q.take(200), city.take(80), lat, lon).toString() } catch (_: Exception) { "[]" }
+                runOnUiThread { web.evaluateJavascript("window.__geo && window.__geo(${org.json.JSONObject.quote(id)}, $r)", null) }
+            }.start()
+        }
+
         /** Еске салғыш: орындалмаған, мерзімі бар қадамдар (plans.js) */
         @JavascriptInterface fun setReminders(json: String) {
             Reminders.set(this@MainActivity, json)
@@ -278,7 +297,7 @@ class MainActivity : Activity() {
             Updates.schedule(this)
             Reminders.schedule(this)
             Morning.schedule(this); Jobs.schedule(this)
-            Alarms.scheduleAll(this)
+            Alarms.scheduleAll(this); Routines.scheduleAll(this)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)

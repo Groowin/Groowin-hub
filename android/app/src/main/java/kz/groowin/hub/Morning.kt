@@ -110,7 +110,7 @@ object Morning {
     }
 
     /** Ауа райы жолы; желі жоқ болса null */
-    private fun weather(sp: android.content.SharedPreferences): String? {
+    fun weather(sp: android.content.SharedPreferences): String? {
         var lat = 51.2333; var lon = 51.3667; var city = "Орал"
         try {
             val g = JSONObject(sp.getString("w_geo", "") ?: "")
