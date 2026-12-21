@@ -43,25 +43,52 @@ async function allowed(token: string): Promise<boolean> {
   return true;
 }
 
+
+// OpenRouter-де тегін модельдердің тірі тізімі: негізгі модель істен шықса (DEGRADED), келесісіне ауысамыз
+let freeCache: { at: number; ids: string[] } = { at: 0, ids: [] };
+const badModel = new Map<string, number>();
+async function candidates(): Promise<string[]> {
+  if (Date.now() - freeCache.at > 30 * 60e3) {
+    try {
+      const base = LLM_URL.replace(/\/chat\/completions.*$/, "");
+      const r = await fetch(base + "/models", { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        const d = await r.json();
+        const ids = (d.data || [])
+          .filter((m: any) => String(m.id).endsWith(":free") && /text/.test(String(m.architecture?.modality || "text")) && !/image|audio|video|embed|guard|safety/i.test(String(m.id)))
+          .sort((a: any, b: any) => (b.context_length || 0) - (a.context_length || 0))
+          .map((m: any) => String(m.id)).slice(0, 12);
+        freeCache = { at: Date.now(), ids };
+      }
+    } catch { /* тізімсіз де жалғасады */ }
+  }
+  return [MODEL, ...freeCache.ids.filter((x) => x !== MODEL)].filter((m) => (badModel.get(m) ?? 0) < Date.now()).slice(0, 5);
+}
+
 // Күшті модель: алдымен OpenRouter (Nemotron Ultra), болмаса Gemini (іздеусіз)
 async function think(system: string, user: string, maxTokens: number): Promise<{ text: string; model: string }> {
   const key = llmKey();
   if (!key) console.log("research think: no LLM key (MAESTRO_KEY / OPENROUTER_API_KEY)");
   if (key) {
-    try {
-      const r = await fetch(LLM_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
-        body: JSON.stringify({ model: MODEL, temperature: 0.4, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
-        signal: AbortSignal.timeout(70000),
-      });
-      if (r.ok) {
-        const d = await r.json();
-        const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-        if (text) return { text, model: MODEL };
-        console.log("research think empty", MODEL);
-      } else console.log("research think fail", MODEL, r.status, (await r.text().catch(() => "")).slice(0, 160));
-    } catch (e) { console.log("research think err", (e as Error).name); }
+    for (const model of await candidates()) {
+      try {
+        const r = await fetch(LLM_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
+          body: JSON.stringify({ model, temperature: 0.4, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+          signal: AbortSignal.timeout(50000),
+        });
+        if (r.ok) {
+          const d = await r.json();
+          const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+          if (text) return { text, model };
+          console.log("research think empty", model);
+        } else {
+          console.log("research think fail", model, r.status, (await r.text().catch(() => "")).slice(0, 160));
+          if (r.status !== 429 || model === MODEL) badModel.set(model, Date.now() + 5 * 60e3);
+        }
+      } catch (e) { console.log("research think err", model, (e as Error).name); badModel.set(model, Date.now() + 2 * 60e3); }
+    }
   }
   const out = await gemini(system + "\n\n" + user, false, maxTokens);
   return { text: out.text, model: GEM_MODEL };
@@ -114,20 +141,25 @@ async function gemini(prompt: string, search: boolean, maxTokens = 2048): Promis
 async function orSearch(prompt: string): Promise<{ text: string; sources: Src[] }> {
   const key = llmKey();
   if (!key) { console.log("research or-search: no LLM key"); throw new Error("no llm key"); }
-  const r = await fetch(LLM_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 1500, temperature: 0.3, plugins: [{ id: "web", max_results: 6 }], messages: [{ role: "user", content: prompt }] }),
-    signal: AbortSignal.timeout(60000),
-  });
-  if (!r.ok) { console.log("research or-search fail", r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300)); throw new Error("or " + r.status); }
-  const d = await r.json();
-  const m = d.choices?.[0]?.message;
-  const text = String(m?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-  const sources = (m?.annotations || []).filter((a: any) => a?.type === "url_citation").map((a: any) => ({ title: String(a.url_citation?.title || ""), url: String(a.url_citation?.url || "") })).filter((x: Src) => /^https:\/\//.test(x.url));
-  if (!text) throw new Error("or empty");
-  console.log("research or-search ok", sources.length);
-  return { text, sources };
+  for (const model of await candidates()) {
+    try {
+      const r = await fetch(LLM_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + key, "X-Title": "Groowin Maestro" },
+        body: JSON.stringify({ model, max_tokens: 1500, temperature: 0.3, plugins: [{ id: "web", max_results: 6 }], messages: [{ role: "user", content: prompt }] }),
+        signal: AbortSignal.timeout(50000),
+      });
+      if (!r.ok) { console.log("research or-search fail", model, r.status, (await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200)); if (r.status !== 429 || model === MODEL) badModel.set(model, Date.now() + 5 * 60e3); continue; }
+      const d = await r.json();
+      const m = d.choices?.[0]?.message;
+      const text = String(m?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      const sources = (m?.annotations || []).filter((a: any) => a?.type === "url_citation").map((a: any) => ({ title: String(a.url_citation?.title || ""), url: String(a.url_citation?.url || "") })).filter((x: Src) => /^https:\/\//.test(x.url));
+      if (!text) continue;
+      console.log("research or-search ok", model, sources.length);
+      return { text, sources };
+    } catch (e) { console.log("research or-search err", model, (e as Error).name); }
+  }
+  throw new Error("or-search: no model worked");
 }
 
 const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 3-6 нақты іздеу сұрауына бөл.
@@ -141,12 +173,16 @@ const PLAN = `Сен зерттеуші-агентсің. Қолданушыны
 Сурет көрсету пайдалы болса (зат, құбылыс, жануар, орын, құрылғы, сызба), "image" өрісіне ағылшынша 2-4 сөздік сурет іздеу сұрауын жаз, болмаса "".
 ТЕК JSON қайтар: {"queries":["...","..."],"image":"..."}`;
 
+const GAP = `Сен зерттеуші-агентсің. Төменде сұрақ пен әзірге табылған деректер бар. Не жетіспейтінін анықта: қайшылық, тексерілмеген сан, көрінбеген қырлар, басқа дереккөздер (Instagram, 2GIS, Threads, Reddit, ресми сайт). Соған 2-3 жаңа, ӨЗГЕ іздеу сұрауын жаз (бұрынғыны қайталама). Жетеді деп есептесең, бос тізім бер.
+ТЕК JSON қайтар: {"queries":["..."]}`;
+
 const WRITE = `Сен Маэстросың: Groowin хабының ақылды зерттеуші-агенті. Төменде қолданушының сұрағы мен интернеттен табылған деректер (нөмірленген дереккөздерімен) бар.
 Қазақша, нақты, құрылымды есеп жаз:
 - Басында бір-екі сөйлеммен негізгі жауап.
 - Сосын тізім: әр нәрсе бір жолда, **атауы** — нақты дерек (рейтинг, пікір саны, баға, мекенжай, не жақсы/не жаман), соңында дереккөз нөмірі [2].
 - Деректер бір-біріне қайшы болса, айт. Табылмағанын ойдан шығарма, «табылмады» де.
 - Сілтемелерді мәтінге жазба, тек [n] нөмірін қой: тізім төменде өзі шығады.
+- Толық және терең жаз: кемінде 6-10 тармақ, әрқайсысында нақты сан, дереккөз. Соңында қысқа салыстырмалы қорытынды («не таңдау керек, неге»).
 - Соңында бір жолмен: келесі не істеуге болады.`;
 
 Deno.serve(async (req) => {
@@ -198,12 +234,28 @@ Deno.serve(async (req) => {
 
   // 2) Іздеу (параллель)
   const ask = (x: string) => `Google-да ізде және нақты деректерді жаз (атаулар, сандар, рейтинг, пікірлер, баға, мекенжай, күні). Тек табылғанды жаз, ойдан қоспа.\nІздеу: ${x}`;
-  const found = await Promise.all(queries.slice(0, 4).map((x) =>
+  const found = await Promise.all(queries.slice(0, 5).map((x) =>
     gemini(ask(x), true).catch(() => orSearch(ask(x)))
       .catch(() => ({ text: "", sources: [] as Src[] }))));
   const sources: Src[] = [];
   const idx = (s: Src) => { let i = sources.findIndex((y) => y.url === s.url); if (i < 0) { sources.push(s); i = sources.length - 1; } return i + 1; };
   const notes = found.map((f, i) => f.text ? `### Іздеу: ${queries[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}` : "").filter(Boolean);
+  // 2б) Екінші айналым: Nemotron табылғанды қарап, жетпегенін толықтыратын жаңа сұраулар ұсынады
+  if (notes.length && Date.now() - t0 < 55000) {
+    try {
+      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${queries.join(" | ")}`, 500);
+      const m2 = g.text.match(/\{[\s\S]*\}/);
+      const more: string[] = ((m2 ? JSON.parse(m2[0]) : {}).queries || []).filter((x: unknown) => typeof x === "string" && x.trim() && !queries.includes(x as string)).slice(0, 3);
+      if (more.length) {
+        const f2 = await Promise.all(more.map((x) => gemini(ask(x), true).catch(() => orSearch(ask(x))).catch(() => ({ text: "", sources: [] as Src[] }))));
+        f2.forEach((f, i) => {
+          if (!f.text) return;
+          found.push(f); queries.push(more[i]);
+          notes.push(`### Іздеу: ${more[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}`);
+        });
+      }
+    } catch (e) { console.log("research gap err", (e as Error).message); }
+  }
   // Интернет іздеуі жұмыс істемесе де жауапсыз қалдырмаймыз: жалпы білімнен жауап береміз, бірақ ашық айтамыз
   if (!notes.length) {
     console.log("research no results", queries.length);
@@ -216,10 +268,10 @@ Deno.serve(async (req) => {
   // 3) Қорытынды
   let reply = "";
   try {
-    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 3000);
+    const w = await think(WRITE, `Сұрақ: ${q}\n\nТАБЫЛҒАН ДЕРЕКТЕР:\n${notes.join("\n\n")}`, 4500);
     reply = w.text; model = w.model;
   } catch (e) { console.log("research write err", (e as Error).message); }
   if (!reply) reply = found.map((f) => f.text).filter(Boolean).join("\n\n").slice(0, 6000);
   console.log("research ok", model, queries.length, sources.length, Date.now() - t0, "ms");
-  return json({ reply, sources: sources.slice(0, 20), queries: queries.slice(0, 4), image, model });
+  return json({ reply, sources: sources.slice(0, 20), queries: queries.slice(0, 8), image, model });
 });
