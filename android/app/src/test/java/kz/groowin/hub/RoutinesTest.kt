@@ -101,6 +101,7 @@ class RoutinesTest {
         assertEquals(1, l.size)
         assertEquals("Оралда жаңа мектеп ашылды", l[0].getString("t"))
         assertEquals("Inform.kz", l[0].getString("s"))
+        assertTrue(Routines.newsUrl("Орал").contains(java.net.URLEncoder.encode("Уральск", "UTF-8")))
     }
 
     @Test

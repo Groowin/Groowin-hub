@@ -1487,6 +1487,7 @@
     if (!dlg.open) {
       dlg.classList.remove('closing');
       dlg.showModal();
+      dlg.tabIndex = -1; dlg.focus({ preventScroll: true }); // бірінші батырманың айналасында артық жиек шықпасын
       document.documentElement.classList.add('m-open');
       // Телефондағы «Артқа» Маэстроны жабады
       if (!(history.state && history.state.maestro)) history.pushState({ maestro: 1 }, '');

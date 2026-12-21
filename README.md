@@ -75,3 +75,13 @@ Releases → `latest` → `Groowin.apk`.
 - Жариялау: функцияның `index.ts` файлы бір жол ғана, GitHub-тағы нақты коммиттен импорттайды:
   `import "https://raw.githubusercontent.com/Groowin/Groowin-hub/<коммит>/supabase/functions/research/index.ts";`
   Кері қайтару үшін алдыңғы коммиттің нөмірін қоясың.
+
+## «Күнделікті» бөлімі
+
+`routines.js` (Маэстро ішіндегі қойынды) мен `Routines.kt` (телефон жағы). Түрлері: жолға шығу, жаңалық, ауа райы, өз ісі.
+Тізім `groowin-routines` кілтінде, көшірмесі телефонның SharedPreferences-інде тұрады.
+
+- Жол: 2GIS-ке тек барар нүкте беріледі, басталуы — қолданушы тұрған жер. Кілт керек емес.
+- Мекенжай: қосымшада Android Geocoder, сайтта OpenStreetMap Nominatim.
+- Жаңалық: Google News RSS, телефонның өзі жүктейді.
+- Қай автобус қашан келетінін хабарландырудың ішінде көрсету үшін 2GIS Public Transport API кілті керек. Әзірге жоқ.

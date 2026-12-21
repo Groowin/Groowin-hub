@@ -171,10 +171,18 @@ object Routines {
 
     /* ---------- Жаңалықтар ---------- */
 
-    fun newsUrl(topic: String) = "https://news.google.com/rss/search?q=" + URLEncoder.encode("$topic when:2d", "UTF-8") + "&hl=ru&gl=KZ&ceid=KZ:ru"
+    // Дайын тақырыптар: қысқа сөзбен іздесе, Ресей жаңалығы не басқа мағына араласады («орал» орысша етістік)
+    private val QUERY = mapOf("Орал" to "Уральск", "Білім" to "образование Казахстан", "Ғылым" to "наука Казахстан",
+        "Технология" to "технология Казахстан", "Спорт" to "спорт Казахстан")
 
-    private fun news(topic: String): List<JSONObject> {
-        val con = URL(newsUrl(topic)).openConnection() as HttpURLConnection
+    fun newsUrl(topic: String, days: Int = 2) = "https://news.google.com/rss/search?q=" +
+        URLEncoder.encode("${QUERY[topic] ?: topic} when:${days}d", "UTF-8") + "&hl=ru&gl=RU&ceid=RU:ru"
+
+    /** Соңғы 2 күн; сирек тақырып болса, соңғы 7 күн */
+    private fun news(topic: String): List<JSONObject> = load(newsUrl(topic)).ifEmpty { load(newsUrl(topic, 7)) }
+
+    private fun load(url: String): List<JSONObject> {
+        val con = URL(url).openConnection() as HttpURLConnection
         con.connectTimeout = 8000; con.readTimeout = 8000
         return con.inputStream.use { parseNews(it) }
     }
