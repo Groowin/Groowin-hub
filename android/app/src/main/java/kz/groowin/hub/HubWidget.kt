@@ -16,7 +16,7 @@ import java.util.Calendar
 
 /**
  * Үй экранының виджеті: бір ұзын көлденең плитка, ішінде бір функция. Саусақпен сырғытса, келесі шығады
- * (AdapterViewFlipper: бір карточка, 7 секунд сайын төмен қарай ауысады, оң жақ жиегін бассаң, келесі шығады): жоспар, English күн сөзі, English қатары, бүгінгі мереке не тарихи күн, физика фактісі.
+ * (ListView: әр карточка виджет биіктігіндей, сырғытады; оң жиегіндегі «›» келесіге жылжытады): жоспар, English күн сөзі, English қатары, бүгінгі мереке не тарихи күн, физика фактісі.
  * Плитканы басса, хабтың сол бөлімі ашылады.
  * Деректер: «Жобаларым» тізімі (Reminders сақтаған "plan") және English прогресі (хаб беретін "w_en").
  */
@@ -31,8 +31,12 @@ class HubWidget : AppWidgetProvider() {
             try {
                 val mgr = AppWidgetManager.getInstance(ctx)
                 val ids = mgr.getAppWidgetIds(ComponentName(ctx, HubWidget::class.java))
+                val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val n = pages(ctx).size.coerceAtLeast(1)
+                val idx = (sp.getInt("w_idx", 0) + 1) % n
+                sp.edit().putInt("w_idx", idx).apply()
                 val rv = RemoteViews(ctx.packageName, R.layout.widget_stack)
-                rv.showNext(R.id.w_stack)
+                rv.setScrollPosition(R.id.w_stack, idx)
                 mgr.partiallyUpdateAppWidget(ids, rv)
             } catch (_: Exception) {}
         }
@@ -252,19 +256,31 @@ class HubWidget : AppWidgetProvider() {
     }
 }
 
-/** StackView беттерін береді: әр бет өз түсімен */
+/** Виджет карточкаларын береді: әр карточка виджет биіктігіндей, өз түсімен */
 class HubStackService : RemoteViewsService() {
-    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = Factory(applicationContext)
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
+        Factory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
 
-    private class Factory(val ctx: Context) : RemoteViewsFactory {
+    private class Factory(val ctx: Context, val wid: Int) : RemoteViewsFactory {
         private var items: List<HubWidget.Companion.Page> = emptyList()
-        override fun onCreate() { items = HubWidget.pages(ctx) }
-        override fun onDataSetChanged() { items = HubWidget.pages(ctx) }
+        private var hDp = 68
+        private fun load() {
+            items = HubWidget.pages(ctx)
+            try {
+                val o = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(wid)
+                val port = ctx.resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val h = o.getInt(if (port) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                if (h >= 40) hDp = h
+            } catch (_: Exception) {}
+        }
+        override fun onCreate() { load() }
+        override fun onDataSetChanged() { load() }
         override fun onDestroy() {}
         override fun getCount() = items.size
         override fun getViewAt(pos: Int): RemoteViews {
             val p = items[pos]
             val v = RemoteViews(ctx.packageName, R.layout.w_page)
+            if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_item, hDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
             v.setImageViewResource(R.id.w_ic, p.ic)
             v.setTextViewText(R.id.w_k, p.kicker)

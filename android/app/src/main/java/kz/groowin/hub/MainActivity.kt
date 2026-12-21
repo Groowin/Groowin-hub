@@ -84,7 +84,8 @@ class MainActivity : Activity() {
         /** APK жүктеу: тек Groowin реполарынан */
         @JavascriptInterface fun openExternal(url: String) {
             // GitHub релиздері және Маэстро жасаған Google құжаты/оқиғасы
-            val ok = url.startsWith("https://github.com/Groowin/") || Regex("^https://(docs|drive|calendar|www)\\.google\\.com/").containsMatchIn(url)
+            val ok = url.startsWith("https://github.com/Groowin/") || Regex("^https://(docs|drive|calendar|www)\\.google\\.com/").containsMatchIn(url) ||
+                Regex("^https://([a-z0-9-]+\\.)*(2gis\\.(kz|ru|com)|instagram\\.com|threads\\.(net|com)|youtube\\.com|youtu\\.be|tiktok\\.com|t\\.me|reddit\\.com|wikipedia\\.org)/").containsMatchIn(url)
             if (ok) runOnUiThread { openOutside(Uri.parse(url)) }
         }
 
@@ -193,6 +194,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun morningOn(): Boolean = Morning.on(this@MainActivity)
         @JavascriptInterface fun setMorning(v: Boolean) { Morning.setOn(this@MainActivity, v) }
         @JavascriptInterface fun watchJob(id: String, dev: String, q: String) { Jobs.watch(this@MainActivity, id, dev, q) }
+        @JavascriptInterface fun jobDone(id: String, q: String) { Jobs.done(this@MainActivity, id, q) }
         @JavascriptInterface fun unwatchJob(id: String) { Jobs.unwatch(this@MainActivity, id) }
         @JavascriptInterface fun morningTime(): String = "%02d:%02d".format(Morning.hour(this@MainActivity), Morning.minute(this@MainActivity))
         @JavascriptInterface fun setMorningTime(h: Int, m: Int) { Morning.setTime(this@MainActivity, h, m) }
@@ -313,7 +315,24 @@ class MainActivity : Activity() {
         return true
     }
 
+    /** Сілтемені мүмкін болса өз қосымшасында ашамыз (2GIS, Instagram, Threads, YouTube...), болмаса браузерде */
     private fun openOutside(uri: Uri): Boolean {
+        val h = (uri.host ?: "").lowercase()
+        val pkgs = when {
+            h.contains("2gis") -> listOf("ru.dublgis.dgismobile")
+            h.endsWith("threads.net") || h.endsWith("threads.com") -> listOf("com.instagram.barcelona")
+            h.endsWith("instagram.com") -> listOf("com.instagram.android")
+            h.endsWith("youtube.com") || h == "youtu.be" -> listOf("com.google.android.youtube")
+            h.endsWith("tiktok.com") -> listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+            h.endsWith("t.me") || h.endsWith("telegram.me") -> listOf("org.telegram.messenger")
+            h.endsWith("reddit.com") -> listOf("com.reddit.frontpage")
+            h.endsWith("kaspi.kz") -> listOf("kz.kaspi.mobile")
+            h.endsWith("wikipedia.org") -> listOf("org.wikipedia")
+            else -> emptyList()
+        }
+        for (pk in pkgs) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(pk)); return true } catch (e: ActivityNotFoundException) {}
+        }
         try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (e: ActivityNotFoundException) {}
         return true
     }

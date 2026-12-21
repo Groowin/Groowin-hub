@@ -1193,7 +1193,7 @@
           const jp = rp ? await rp.json().catch(() => ({})) : {};
           if (jp.status === 'done' || jp.status === 'error') { d = jp.result || {}; break; }
         }
-        try { if (A && A.unwatchJob && d) A.unwatchJob(j0.job); } catch (e) {}
+        try { if (A && d) { if (document.visibilityState === 'hidden' && A.jobDone) A.jobDone(j0.job, question); else if (A.unwatchJob) A.unwatchJob(j0.job); } } catch (e) {}
         thinkNote = '';
         if (!d || !d.reply) throw new Error((d && d.error) || (A && A.watchJob ? 'Әлі аяқталмады. Дайын болғанда хабарлама келеді.' : 'Зерттеу болмады. Сәлден соң қайта көр.'));
         msg = { role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.queries || []).map((x) => 'Іздеді: ' + x), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: j0.job, next: ['Толығырақ айтшы', 'Тағы ізде'], at: Date.now() };
@@ -1471,7 +1471,19 @@
   $('m-att').addEventListener('click', (e) => { if (e.target.closest('[data-attx]')) { att = null; renderAtt(); } });
 
   const input = $('m-input');
-  $('m-deep').addEventListener('click', () => { deep.set(!deep.on); $('m-input').focus(); });
+  // Терең зерттеу алғаш қосылғанда: күндік лимит туралы ескерту (админге шек жоқ), «қайта көрсетпе» белгісімен
+  function deepNote() {
+    if (store.get('groowin-deepnote', false) === true || dlg.querySelector('.m-deep-note')) return;
+    const adm = !!(window.groowinGate && window.groowinGate.role && window.groowinGate.role() === 'admin');
+    const box = document.createElement('div');
+    box.className = 'm-deep-note';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', 'Терең зерттеу');
+    box.innerHTML = `<div class="m-dn-card"><b>Терең зерттеу</b><p>${adm ? 'Админ ретінде сенде шек жоқ.' : 'Күніне 20 терең сұрау бар. Лимит таңертең қайта толады.'} Әр сұрау 1-2 минутқа созылуы мүмкін, қосымша жабылса да хабарлама келеді.</p><label><input type="checkbox"> Қайта көрсетпе</label><button class="btn" type="button">Түсінікті</button></div>`;
+    box.querySelector('button').addEventListener('click', () => { if (box.querySelector('input').checked) store.set('groowin-deepnote', true); box.remove(); });
+    dlg.appendChild(box);
+  }
+  $('m-deep').addEventListener('click', () => { deep.set(!deep.on); if (deep.on) deepNote(); $('m-input').focus(); });
   $('m-form').addEventListener('submit', (e) => { e.preventDefault(); const v = input.value; input.value = ''; grow(); say(v); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('m-form').requestSubmit(); }

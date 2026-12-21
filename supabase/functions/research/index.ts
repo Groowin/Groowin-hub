@@ -15,7 +15,7 @@ const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
-const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 15);
+const LIM_DAY = Number(Deno.env.get("RESEARCH_LIMIT_DEVICE") ?? 20);
 // Күшті модель: Маэстроның MAESTRO_URL/KEY/MODEL баптауы (Nemotron), болмаса OpenRouter
 const LLM_URL = Deno.env.get("MAESTRO_URL") ?? "https://openrouter.ai/api/v1/chat/completions";
 const llmKey = () => Deno.env.get("MAESTRO_KEY") || Deno.env.get("OPENROUTER_API_KEY") || "";
@@ -26,10 +26,11 @@ const GEM = (m: string) => `https://generativelanguage.googleapis.com/v1beta/mod
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const AUTH_URL = "https://bllkkofusnxwuynuvvnn.supabase.co/auth/v1/user";
 const AUTH_KEY = "sb_publishable_Snu16I4gPs3EFSrYfjUl0g_6pdvuIRi";
-const okTok = new Map<string, number>();
-async function allowed(token: string): Promise<boolean> {
+const okTok = new Map<string, { until: number; role: string }>();
+async function allowed(token: string): Promise<false | string> {
   if (!token || token.length > 32000) return false;
-  if ((okTok.get(token) ?? 0) > Date.now()) return true;
+  const hit = okTok.get(token);
+  if (hit && hit.until > Date.now()) return hit.role;
   const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!r || !r.ok) return false;
   const u = await r.json();
@@ -37,11 +38,12 @@ async function allowed(token: string): Promise<boolean> {
   const all = [u?.email, ...(Array.isArray(u?.identities) ? u.identities.filter((i: any) => i?.identity_data?.email_verified !== false).map((i: any) => i?.identity_data?.email ?? i?.email) : [])];
   const emails = [...new Set(all.map((e) => String(e || "").trim().toLowerCase()).filter((e) => e.includes("@")))];
   if (!emails.length) return false;
-  const { data } = await admin.from("hub_access").select("email").in("email", emails).limit(1);
+  const { data } = await admin.from("hub_access").select("email,role").in("email", emails).limit(10);
   if (!data?.length) return false;
-  okTok.set(token, Date.now() + 10 * 60e3);
+  const role = data.some((x: any) => x.role === "admin") ? "admin" : "user";
+  okTok.set(token, { until: Date.now() + 10 * 60e3, role });
   if (okTok.size > 500) okTok.delete(okTok.keys().next().value!);
-  return true;
+  return role;
 }
 
 
@@ -104,9 +106,31 @@ async function think(system: string, user: string, maxTokens: number): Promise<{
       } catch (e) { console.log("research think err", model, (e as Error).name); badModel.set(model, Date.now() + 2 * 60e3); }
     }
   }
+  // Басқа провайдерлер (Маэстро кілттері): Groq, Cerebras, Mistral
+  for (const p of EXTRA) {
+    const k = Deno.env.get(p.key);
+    if (!k || (badModel.get(p.name) ?? 0) > Date.now()) continue;
+    try {
+      const r = await fetch(p.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + k },
+        body: JSON.stringify({ model: p.model, temperature: 0.4, max_tokens: Math.min(maxTokens, 8000), messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!r.ok) { console.log("research think fail", p.name, r.status, (await r.text().catch(() => "")).slice(0, 120)); badModel.set(p.name, Date.now() + 3 * 60e3); continue; }
+      const d = await r.json();
+      const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      if (text) return { text, model: p.name + "/" + p.model };
+    } catch (e) { console.log("research think err", p.name, (e as Error).name); badModel.set(p.name, Date.now() + 2 * 60e3); }
+  }
   const out = await gemini(system + "\n\n" + user, false, maxTokens);
   return { text: out.text, model: GEM_MODEL };
 }
+const EXTRA = [
+  { name: "groq", url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", model: "openai/gpt-oss-120b" },
+  { name: "cerebras", url: "https://api.cerebras.ai/v1/chat/completions", key: "CEREBRAS_API_KEY", model: Deno.env.get("CEREBRAS_MODEL") ?? "gpt-oss-120b" },
+  { name: "mistral", url: "https://api.mistral.ai/v1/chat/completions", key: "MISTRAL_API_KEY", model: Deno.env.get("MISTRAL_MODEL") ?? "mistral-small-latest" },
+];
 
 type Src = { title: string; url: string };
 // Іздеу квотасы модель мен кілт бойынша бөлек: бәрін кезекпен байқап, 429 болғанын 10 минутқа тастаймыз
@@ -216,7 +240,7 @@ async function ddgSearch(query: string): Promise<{ text: string; sources: Src[] 
   return { text, sources: items.map((it) => ({ title: it.title, url: it.url })) };
 }
 
-const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 3-6 нақты іздеу сұрауына бөл.
+const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 5-8 нақты іздеу сұрауына бөл.
 Сұраулар әртүрлі қырын қамтысын (тізім, пікірлер/рейтинг, баға, мекенжай, ресми сайт, жаңалық). Қазақстан туралы болса, орысша да сұрау қос.
 Тақырыпқа сай дереккөздерді таңда да, сұрауға қос:
 - орын, кафе, қызмет, дүкен: "2gis отзывы <қала>", "site:instagram.com", "site:threads.net";
@@ -237,6 +261,8 @@ const WRITE = `Сен Маэстросың: Groowin хабының ақылды 
 - Деректер бір-біріне қайшы болса, айт. Табылмағанын ойдан шығарма, «табылмады» де.
 - Сілтемелерді мәтінге жазба, тек [n] нөмірін қой: тізім төменде өзі шығады.
 - Толық және терең жаз: кемінде 6-10 тармақ, әрқайсысында нақты сан, дереккөз. Соңында қысқа салыстырмалы қорытынды («не таңдау керек, неге»).
+- Дереккөздерді салыстыр: 2ГИС пен Instagram/Threads/TikTok/Reddit пікірлерін бөлек атап, олар бір-біріне сәйкес пе, жоқ па, айт. Бір ғана дереккөзге сүйенген дерекке «бір дереккөз» деп белгі қой.
+- Тізімді рейтингпен немесе пікір санымен реттеп, ең жақсысын бірінші қой.
 - Соңында бір жолмен: келесі не істеуге болады.`;
 
 Deno.serve(async (req) => {
@@ -255,7 +281,8 @@ Deno.serve(async (req) => {
       return json({ status: data.status, question: data.question, result: data.status === "done" || data.status === "error" ? data.result : null });
     }
   }
-  if (!(await allowed((req.headers.get("x-hub-token") ?? "").trim()))) return json({ error: "Терең зерттеу тек Groowin-ге рұқсаты бар адамдарға ашық. Аккаунтқа кір.", signin: true }, 401);
+  const role = await allowed((req.headers.get("x-hub-token") ?? "").trim());
+  if (!role) return json({ error: "Терең зерттеу тек Groowin-ге рұқсаты бар адамдарға ашық. Аккаунтқа кір.", signin: true }, 401);
 
   let b: any;
   try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
@@ -268,7 +295,7 @@ Deno.serve(async (req) => {
     try {
       const { data, error } = await admin.rpc("maestro_hit", { p_k: "s:d:" + dev });
       if (error) throw error;
-      if (Number(data ?? 0) > 80) return json({ error: "Бүгінгі жылдам іздеу лимиті бітті", limit: true }, 429);
+      if (role !== "admin" && Number(data ?? 0) > 80) return json({ error: "Бүгінгі жылдам іздеу лимиті бітті", limit: true }, 429);
     } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
     const ask1 = `Google-да ізде және ең соңғы нақты деректі қысқа жаз (күні, сандар, атаулар). Тек табылғанды жаз, ойдан қоспа. Бүгінгі күн: ${new Date().toISOString().slice(0, 10)}.\nІздеу: ${q}`;
     try {
@@ -279,7 +306,7 @@ Deno.serve(async (req) => {
   try {
     const { data, error } = await admin.rpc("maestro_hit", { p_k: "r:d:" + dev });
     if (error) throw error;
-    if (Number(data ?? 0) > LIM_DAY) return json({ error: `Бүгінгі терең зерттеу лимиті бітті (${LIM_DAY}). Таңғы 05:00-де қайта толады.`, limit: true }, 429);
+    if (role !== "admin" && Number(data ?? 0) > LIM_DAY) return json({ error: `Бүгінгі терең зерттеу лимиті бітті (${LIM_DAY}). Таңғы 05:00-де қайта толады.`, limit: true }, 429);
   } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
 
   const runDeep = async (): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -293,21 +320,33 @@ Deno.serve(async (req) => {
     model = p.model;
     const m = p.text.match(/\{[\s\S]*\}/);
     const j = m ? JSON.parse(m[0]) : {};
-    queries = (Array.isArray(j.queries) ? j.queries : []).filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 6);
+    queries = (Array.isArray(j.queries) ? j.queries : []).filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 8);
     if (typeof j.image === "string") image = j.image.trim().slice(0, 80);
   } catch (e) { console.log("research plan err", (e as Error).message); }
   if (!queries.length) queries = [q];
+  // Әлеуметтік желі мен пікір дереккөздері: модель ұмытса да қосылады (Instagram, Threads, TikTok, Reddit, 2GIS, YouTube)
+  const short = q.replace(/\s+/g, " ").slice(0, 120);
+  const have = (re: RegExp) => queries.some((x) => re.test(x));
+  const social = [
+    !have(/instagram/i) ? `site:instagram.com ${short}` : "",
+    !have(/threads/i) ? `site:threads.net ${short}` : "",
+    !have(/tiktok/i) ? `site:tiktok.com ${short}` : "",
+    !have(/reddit/i) ? `site:reddit.com ${short}` : "",
+    !have(/2gis|2гис/i) ? `2gis отзывы ${short}` : "",
+    !have(/youtube/i) ? `site:youtube.com ${short}` : "",
+  ].filter(Boolean);
+  for (const x of social) if (queries.length < 9) queries.push(x);
 
   // 2) Іздеу (параллель)
   const ask = (x: string) => `Google-да ізде және нақты деректерді жаз (атаулар, сандар, рейтинг, пікірлер, баға, мекенжай, күні). Тек табылғанды жаз, ойдан қоспа.\nІздеу: ${x}`;
-  const found = await Promise.all(queries.slice(0, 5).map((x) =>
+  const found = await Promise.all(queries.slice(0, 9).map((x) =>
     gemini(ask(x), true).catch(() => ddgSearch(x)).catch(() => orSearch(ask(x)))
       .catch(() => ({ text: "", sources: [] as Src[] }))));
   const sources: Src[] = [];
   const idx = (s: Src) => { let i = sources.findIndex((y) => y.url === s.url); if (i < 0) { sources.push(s); i = sources.length - 1; } return i + 1; };
   const notes = found.map((f, i) => f.text ? `### Іздеу: ${queries[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}` : "").filter(Boolean);
   // 2б) Екінші айналым: Nemotron табылғанды қарап, жетпегенін толықтыратын жаңа сұраулар ұсынады
-  if (notes.length && Date.now() - t0 < 55000) {
+  if (notes.length && Date.now() - t0 < 80000) {
     try {
       const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${queries.join(" | ")}`, 2500);
       const m2 = g.text.match(/\{[\s\S]*\}/);

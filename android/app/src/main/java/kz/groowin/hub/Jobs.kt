@@ -40,9 +40,34 @@ object Jobs {
         a.put(JSONObject().put("id", id).put("dev", dev).put("q", q.take(120)).put("at", System.currentTimeMillis()))
         save(ctx, a)
         schedule(ctx)
+        progress(ctx, id, q)
+    }
+
+    /** «Зерттеп жатырмын» хабарламасы: дайын болғанда сол id-мен ауыстырылады */
+    private fun progress(ctx: Context, id: String, q: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (!nm.areNotificationsEnabled()) return
+        if (nm.getNotificationChannel(CH) == null)
+            nm.createNotificationChannel(NotificationChannel(CH, "Фондық зерттеу", NotificationManager.IMPORTANCE_HIGH))
+        val n = Notification.Builder(ctx, CH)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("Маэстро зерттеп жатыр")
+            .setContentText(q.ifEmpty { "Интернеттен іздеп, салыстырып жатыр" })
+            .setOngoing(true)
+            .setProgress(0, 0, true)
+            .setOnlyAlertOnce(true)
+            .build()
+        nm.notify(id.hashCode(), n)
+    }
+
+    /** Қосымша ашық, бірақ экран сөніп/жасырын тұрғанда жауап келсе: хабарлама шығарамыз */
+    fun done(ctx: Context, id: String, q: String) {
+        unwatch(ctx, id)
+        notify(ctx, id, "Терең зерттеу дайын", q.ifEmpty { "Жауапты көру үшін бас" })
     }
 
     fun unwatch(ctx: Context, id: String) {
+        try { ctx.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode()) } catch (_: Exception) {}
         val a = load(ctx); val b = JSONArray()
         for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; if (o.optString("id") != id) b.put(o) }
         save(ctx, b)
