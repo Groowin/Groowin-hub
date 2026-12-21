@@ -1,0 +1,36 @@
+name: Виджет алдын ала көрінісі
+on:
+  push:
+    branches: [claude/stoic-euler-7oncrx]
+    paths: ['android/**', '.github/workflows/widget-preview.yml']
+  workflow_dispatch:
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Виджетті суретке түсіру
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --no-daemon 2>&1 | tee test.log
+      - name: Суреттер мен логты шығару (алдын ала релиз)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          cp android/app/build/widget-preview/*.png out/ 2>/dev/null || true
+          tail -c 200000 android/test.log > out/test.log || true
+          cat android/app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -c 200000 > out/results.xml || true
+          gh release delete widget-preview --yes --cleanup-tag || true
+          gh release create widget-preview out/* --prerelease --latest=false --title "Widget preview" --notes "build ${{ github.run_number }} ${{ github.sha }}" --target ${{ github.sha }}

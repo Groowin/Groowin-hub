@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wd_card">#1A1A18</color>
+    <color name="wd_line">#26F2EEE6</color>
+    <color name="wd_ink">#F2EEE6</color>
+    <color name="wd_soft">#B5AFA3</color>
+    <color name="wd_coral">#4A2A22</color>
+    <color name="wd_coral_a">#F0937A</color>
+    <color name="wd_ochre">#4A3D22</color>
+    <color name="wd_ochre_a">#E8B04A</color>
+    <color name="wd_green">#263D2A</color>
+    <color name="wd_green_a">#7CC48A</color>
+    <color name="wd_blue">#23344D</color>
+    <color name="wd_blue_a">#7FA8F0</color>
+</resources>
