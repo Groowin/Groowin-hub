@@ -240,29 +240,130 @@ async function ddgSearch(query: string): Promise<{ text: string; sources: Src[] 
   return { text, sources: items.map((it) => ({ title: it.title, url: it.url })) };
 }
 
-const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 5-8 нақты іздеу сұрауына бөл.
+// Ашық бет оқуға болмайтын желілер: кірусіз мазмұн көрінбейді, сондықтан «дереккөз» болып саналмайды
+const WALL = /(^|\.)(instagram\.com|threads\.net|threads\.com|tiktok\.com|facebook\.com|fb\.com|x\.com|twitter\.com)$/i;
+const okSrc = (s: Src) => { try { return !WALL.test(new URL(s.url).hostname); } catch { return false; } };
+
+// Іздеу API-лері (кілт болса): Tavily немесе Brave. Gemini квотасына тәуелсіз, нақты мәтін қайтарады
+async function apiSearch(query: string): Promise<{ text: string; sources: Src[] }> {
+  const tav = Deno.env.get("TAVILY_API_KEY");
+  const brave = Deno.env.get("BRAVE_API_KEY");
+  if (tav) {
+    const r = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + tav },
+      body: JSON.stringify({ query, search_depth: "basic", max_results: 8, include_answer: false }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok) { console.log("research tavily fail", r.status, (await r.text().catch(() => "")).slice(0, 120)); throw new Error("tavily " + r.status); }
+    const d = await r.json();
+    const res = (d.results || []).filter((x: any) => /^https:\/\//.test(String(x.url)) && okSrc({ title: "", url: String(x.url) }));
+    if (!res.length) throw new Error("tavily empty");
+    console.log("research tavily ok", res.length);
+    return { text: res.map((x: any) => `- ${x.title}: ${String(x.content || "").slice(0, 700)}`).join("\n"), sources: res.map((x: any) => ({ title: String(x.title || ""), url: String(x.url) })) };
+  }
+  if (brave) {
+    const r = await fetch("https://api.search.brave.com/res/v1/web/search?count=10&country=KZ&q=" + encodeURIComponent(query), {
+      headers: { Accept: "application/json", "X-Subscription-Token": brave },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!r.ok) { console.log("research brave fail", r.status, (await r.text().catch(() => "")).slice(0, 120)); throw new Error("brave " + r.status); }
+    const d = await r.json();
+    const res = (d.web?.results || []).filter((x: any) => /^https:\/\//.test(String(x.url)) && okSrc({ title: "", url: String(x.url) }));
+    if (!res.length) throw new Error("brave empty");
+    console.log("research brave ok", res.length);
+    const strip2 = (h: string) => String(h || "").replace(/<[^>]+>/g, "");
+    return { text: res.map((x: any) => `- ${strip2(x.title)}: ${strip2(x.description)} ${(x.extra_snippets || []).map(strip2).join(" ")}`.slice(0, 900)).join("\n"), sources: res.map((x: any) => ({ title: strip2(x.title), url: String(x.url) })) };
+  }
+  throw new Error("no search api key");
+}
+
+// Тікелей құралдар (кілтсіз, ашық API). Қате болса ештеңе қайтармайды, зерттеу жалғасады.
+type Tool = { text: string; sources: Src[] };
+const clean = (x: unknown) => String(x ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+async function hhTool(kw: string): Promise<Tool | null> {
+  const t = kw.replace(/[^\p{L}\p{N}\s+#.-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+  if (t.length < 2) return null;
+  const r = await fetch("https://api.hh.ru/vacancies?area=40&per_page=15&text=" + encodeURIComponent(t), { headers: { "User-Agent": "GroowinMaestro/1.0", "HH-User-Agent": "GroowinMaestro/1.0" }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) { console.log("research hh fail", r.status, (await r.text().catch(() => "")).slice(0, 120)); return null; }
+  const d = await r.json();
+  const items = (d.items || []).filter((x: any) => /^https:\/\//.test(String(x.alternate_url))).slice(0, 15);
+  if (!items.length) { console.log("research hh empty"); return null; }
+  const sal = (s: any) => (s ? [s.from ? "от " + s.from : "", s.to ? "до " + s.to : "", s.currency || ""].filter(Boolean).join(" ") : "зарплата не указана");
+  console.log("research hh ok", items.length);
+  return {
+    text: items.map((x: any) => `- ${clean(x.name)} | ${clean(x.employer?.name)} | ${clean(x.area?.name)} | ${sal(x.salary)} | ${clean(x.snippet?.requirement).slice(0, 220)}`).join("\n"),
+    sources: items.map((x: any) => ({ title: clean(x.name) + " — " + clean(x.employer?.name) + " (hh)", url: String(x.alternate_url) })),
+  };
+}
+async function osmTool(place: string): Promise<Tool | null> {
+  const t = place.replace(/\s+/g, " ").trim().slice(0, 120);
+  if (t.length < 3) return null;
+  const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&limit=5&countrycodes=kz&accept-language=ru&q=" + encodeURIComponent(t), { headers: { "User-Agent": "GroowinMaestro/1.0" }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) { console.log("research osm fail", r.status); return null; }
+  const items: any[] = await r.json();
+  if (!Array.isArray(items) || !items.length) { console.log("research osm empty"); return null; }
+  console.log("research osm ok", items.length);
+  return {
+    text: items.map((x) => { const e = x.extratags || {}; return `- ${clean(x.name || x.display_name)} (${x.type}) | ${clean(x.display_name)} | тел: ${e.phone || e["contact:phone"] || "жоқ"} | сайт: ${e.website || e["contact:website"] || "жоқ"} | жұмыс уақыты: ${e.opening_hours || "жоқ"}`; }).join("\n"),
+    sources: items.map((x) => ({ title: clean(x.name || x.display_name).slice(0, 80) + " (OpenStreetMap)", url: `https://www.openstreetmap.org/${x.osm_type}/${x.osm_id}` })),
+  };
+}
+async function wikiTool(topic: string): Promise<Tool | null> {
+  const t = topic.replace(/\s+/g, " ").trim().slice(0, 100);
+  if (t.length < 2) return null;
+  const r = await fetch("https://ru.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=2&prop=extracts&exintro=1&explaintext=1&exlimit=2&origin=*&gsrsearch=" + encodeURIComponent(t), { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) { console.log("research wiki fail", r.status); return null; }
+  const d = await r.json();
+  const pages: any[] = Object.values(d.query?.pages || {});
+  if (!pages.length) return null;
+  console.log("research wiki ok", pages.length);
+  return {
+    text: pages.map((x) => `- ${clean(x.title)}: ${clean(x.extract).slice(0, 1200)}`).join("\n"),
+    sources: pages.map((x) => ({ title: clean(x.title) + " (Wikipedia)", url: "https://ru.wikipedia.org/?curid=" + x.pageid })),
+  };
+}
+
+// Бір сұраудың іздеу тізбегі: API (кілт болса) → Gemini (квота үнемделеді) → DDG → OpenRouter. Әрқайсысы сәтсіз болса, бос.
+async function search(x: string, ask: (x: string) => string, useGemini: boolean): Promise<{ text: string; sources: Src[] }> {
+  const empty = { text: "", sources: [] as Src[] };
+  return apiSearch(x)
+    .catch(() => (useGemini ? gemini(ask(x), true) : Promise.reject(new Error("skip"))))
+    .catch(() => ddgSearch(x))
+    .catch(() => (Deno.env.get("OPENROUTER_WEB") === "1" ? orSearch(ask(x)) : Promise.reject(new Error("skip"))))
+    .catch(() => empty);
+}
+
+const PLAN = `Сен зерттеуші-агентсің. Қолданушының сұрағын Google-да іздеуге арналған 4-6 нақты іздеу сұрауына бөл.
 Сұраулар әртүрлі қырын қамтысын (тізім, пікірлер/рейтинг, баға, мекенжай, ресми сайт, жаңалық). Қазақстан туралы болса, орысша да сұрау қос.
-Тақырыпқа сай дереккөздерді таңда да, сұрауға қос:
-- орын, кафе, қызмет, дүкен: "2gis отзывы <қала>", "site:instagram.com", "site:threads.net";
+Тақырыпқа сай дереккөздерді сұрауға қос:
+- орын, кафе, қызмет, мектеп, дүкен: "2gis" (қала атымен), ресми сайт, "отзывы";
+- жұмыс, вакансия: "hh.kz", "site:t.me" (ашық Telegram арналары);
 - тауар, баға: "kaspi.kz", "olx.kz", "krisha.kz" (үй);
-- пікір, тәжірибе: "site:reddit.com", "site:youtube.com", "site:tiktok.com";
+- пікір, тәжірибе: "site:reddit.com", "site:youtube.com";
 - факт, ғылым, оқу: "wikipedia", ресми сайттар (gov.kz, edu), ғылыми мақалалар;
 - жаңалық: "tengrinews", "zakon.kz", "kursiv.media".
+Instagram, Threads, TikTok ашық бет емес (кіруді сұрайды), оларға "site:" сұрауын жазба.
+Қосымша ашық құралдар (тек керек болса, әйтпесе ""):
+- "jobs": жұмыс/вакансия сұрағы болса, hh.kz-те іздеуге орысша 1-3 сөз (мысалы "учитель физики Уральск"), болмаса "";
+- "place": нақты орын/мекеме болса, оның атауы мен қаласы (мысалы "IT лицей Уральск"), болмаса "";
+- "wiki": жалпы тақырып/ұғым болса, Wikipedia-да іздейтін сөз, болмаса "".
 Сурет көрсету пайдалы болса (зат, құбылыс, жануар, орын, құрылғы, сызба), "image" өрісіне ағылшынша 2-4 сөздік сурет іздеу сұрауын жаз, болмаса "".
-ТЕК JSON қайтар: {"queries":["...","..."],"image":"..."}`;
+ТЕК JSON қайтар: {"queries":["...","..."],"image":"...","jobs":"","place":"","wiki":""}`;
 
-const GAP = `Сен зерттеуші-агентсің. Төменде сұрақ пен әзірге табылған деректер бар. Не жетіспейтінін анықта: қайшылық, тексерілмеген сан, көрінбеген қырлар, басқа дереккөздер (Instagram, 2GIS, Threads, Reddit, ресми сайт). Соған 2-3 жаңа, ӨЗГЕ іздеу сұрауын жаз (бұрынғыны қайталама). Жетеді деп есептесең, бос тізім бер.
+const GAP = `Сен зерттеуші-агентсің. Төменде сұрақ пен әзірге табылған деректер бар. Не жетіспейтінін анықта: қайшылық, тексерілмеген сан, көрінбеген қырлар, басқа ашық дереккөздер (2GIS, Reddit, ресми сайт, hh.kz, Telegram арналары). Соған 2-3 жаңа, ӨЗГЕ іздеу сұрауын жаз (бұрынғыны қайталама). Жетеді деп есептесең, бос тізім бер.
 ТЕК JSON қайтар: {"queries":["..."]}`;
 
 const WRITE = `Сен Маэстросың: Groowin хабының ақылды зерттеуші-агенті. Төменде қолданушының сұрағы мен интернеттен табылған деректер (нөмірленген дереккөздерімен) бар.
-Қазақша, нақты, құрылымды есеп жаз:
+Өзіңді таныстырма, бірден жауаптан баста. Қазақша, нақты, құрылымды есеп жаз:
 - Басында бір-екі сөйлеммен негізгі жауап.
-- Сосын тізім: әр нәрсе бір жолда, **атауы** — нақты дерек (рейтинг, пікір саны, баға, мекенжай, не жақсы/не жаман), соңында дереккөз нөмірі [2].
-- Деректер бір-біріне қайшы болса, айт. Табылмағанын ойдан шығарма, «табылмады» де.
+- Сосын тізім: әр нәрсе бір жолда, **атауы** — нақты дерек (рейтинг, пікір саны, баға, жалақы, мекенжай, телефон, не жақсы/не жаман), соңында дереккөз нөмірі [2].
+- Дереккөз нөмірін ТЕК сол дерек шынымен жазылған жерге қой. «Табылмады» деген жолға нөмір қоюға болмайды.
+- Табылмаған нәрсені тізіп шықпа: бәрі «табылмады» болса, 2-3 сөйлеммен ашық айт, қандай дерек жетпегенін және қайдан іздеуге болатынын (2ГИС, ресми сайт, телефон) ұсын.
+- Деректер бір-біріне қайшы болса, айт. Ойдан ешнәрсе шығарма, сан мен атауды тек деректерден ал.
 - Сілтемелерді мәтінге жазба, тек [n] нөмірін қой: тізім төменде өзі шығады.
-- Толық және терең жаз: кемінде 6-10 тармақ, әрқайсысында нақты сан, дереккөз. Соңында қысқа салыстырмалы қорытынды («не таңдау керек, неге»).
-- Дереккөздерді салыстыр: 2ГИС пен Instagram/Threads/TikTok/Reddit пікірлерін бөлек атап, олар бір-біріне сәйкес пе, жоқ па, айт. Бір ғана дереккөзге сүйенген дерекке «бір дереккөз» деп белгі қой.
-- Тізімді рейтингпен немесе пікір санымен реттеп, ең жақсысын бірінші қой.
+- Дерек жеткілікті болса, кемінде 6-10 тармақ жаз, әрқайсысында нақты сан, дереккөз. Соңында қысқа салыстырмалы қорытынды («не таңдау керек, неге»). Бір ғана дереккөзге сүйенген дерекке «бір дереккөз» деп белгі қой.
+- Тізімді рейтингпен, пікір санымен, жалақымен реттеп, ең жақсысын бірінші қой.
 - Соңында бір жолмен: келесі не істеуге болады.`;
 
 Deno.serve(async (req) => {
@@ -299,8 +400,8 @@ Deno.serve(async (req) => {
     } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
     const ask1 = `Google-да ізде және ең соңғы нақты деректі қысқа жаз (күні, сандар, атаулар). Тек табылғанды жаз, ойдан қоспа. Бүгінгі күн: ${new Date().toISOString().slice(0, 10)}.\nІздеу: ${q}`;
     try {
-      const f = await gemini(ask1, true).catch(() => ddgSearch(q)).catch(() => orSearch(ask1));
-      return json({ reply: f.text.slice(0, 4000), sources: f.sources.slice(0, 8) });
+      const f = await apiSearch(q).catch(() => gemini(ask1, true)).catch(() => ddgSearch(q));
+      return json({ reply: f.text.slice(0, 4000), sources: f.sources.filter(okSrc).slice(0, 8) });
     } catch { return json({ error: "Интернеттен іздей алмадым" }, 502); }
   }
   try {
@@ -315,6 +416,7 @@ Deno.serve(async (req) => {
   let queries: string[] = [];
   let image = "";
   let model = "";
+  const targ = { jobs: "", place: "", wiki: "" };
   try {
     const p = await think(PLAN, (before ? "Алдыңғы әңгіме:\n" + before + "\n\n" : "") + "Сұрақ: " + q, 3000);
     model = p.model;
@@ -322,51 +424,48 @@ Deno.serve(async (req) => {
     const j = m ? JSON.parse(m[0]) : {};
     queries = (Array.isArray(j.queries) ? j.queries : []).filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 8);
     if (typeof j.image === "string") image = j.image.trim().slice(0, 80);
+    for (const k of ["jobs", "place", "wiki"] as const) if (typeof j[k] === "string") targ[k] = j[k].trim().slice(0, 100);
   } catch (e) { console.log("research plan err", (e as Error).message); }
   if (!queries.length) queries = [q];
-  // Әлеуметтік желі мен пікір дереккөздері: модель ұмытса да қосылады (Instagram, Threads, TikTok, Reddit, 2GIS, YouTube)
-  const short = q.replace(/\s+/g, " ").slice(0, 120);
-  const have = (re: RegExp) => queries.some((x) => re.test(x));
-  const social = [
-    !have(/instagram/i) ? `site:instagram.com ${short}` : "",
-    !have(/threads/i) ? `site:threads.net ${short}` : "",
-    !have(/tiktok/i) ? `site:tiktok.com ${short}` : "",
-    !have(/reddit/i) ? `site:reddit.com ${short}` : "",
-    !have(/2gis|2гис/i) ? `2gis отзывы ${short}` : "",
-    !have(/youtube/i) ? `site:youtube.com ${short}` : "",
-  ].filter(Boolean);
-  for (const x of social) if (queries.length < 9) queries.push(x);
-
-  // 2) Іздеу (параллель)
+  // 2) Іздеу (параллель): іздеу сұраулары + ашық құралдар (hh.kz, OpenStreetMap, Wikipedia)
   const ask = (x: string) => `Google-да ізде және нақты деректерді жаз (атаулар, сандар, рейтинг, пікірлер, баға, мекенжай, күні). Тек табылғанды жаз, ойдан қоспа.\nІздеу: ${x}`;
-  const found = await Promise.all(queries.slice(0, 9).map((x) =>
-    gemini(ask(x), true).catch(() => ddgSearch(x)).catch(() => orSearch(ask(x)))
-      .catch(() => ({ text: "", sources: [] as Src[] }))));
+  const qs = queries.slice(0, 7);
+  const safe = (n: string, p: Promise<Tool | null> | null) => (p ? p.catch((e) => { console.log("research", n, "err", (e as Error).name); return null; }) : Promise.resolve(null));
+  const [found, tl] = await Promise.all([
+    Promise.all(qs.map((x, i) => search(x, ask, i < 4))),
+    Promise.all([safe("hh", targ.jobs ? hhTool(targ.jobs) : null), safe("osm", targ.place ? osmTool(targ.place) : null), safe("wiki", targ.wiki ? wikiTool(targ.wiki) : null)]),
+  ]);
+  const labels = qs.slice();
+  [["hh.kz вакансиялары", tl[0]], ["OpenStreetMap (мекенжай, байланыс)", tl[1]], ["Wikipedia", tl[2]]].forEach(([n, t]) => {
+    if (t && (t as Tool).text) { found.push(t as Tool); labels.push(String(n)); }
+  });
   const sources: Src[] = [];
   const idx = (s: Src) => { let i = sources.findIndex((y) => y.url === s.url); if (i < 0) { sources.push(s); i = sources.length - 1; } return i + 1; };
-  const notes = found.map((f, i) => f.text ? `### Іздеу: ${queries[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}` : "").filter(Boolean);
-  // 2б) Екінші айналым: Nemotron табылғанды қарап, жетпегенін толықтыратын жаңа сұраулар ұсынады
+  const note = (label: string, f: { text: string; sources: Src[] }) => `### Іздеу: ${label}\nДереккөздер: ${f.sources.filter(okSrc).slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}`;
+  const notes = found.map((f, i) => (f.text ? note(labels[i], f) : "")).filter(Boolean);
+  // 2б) Екінші айналым: модель табылғанды қарап, жетпегенін толықтыратын жаңа сұраулар ұсынады
   if (notes.length && Date.now() - t0 < 80000) {
     try {
-      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${queries.join(" | ")}`, 2500);
+      const g = await think(GAP, `Сұрақ: ${q}\n\nӘзір табылғаны (қысқаша):\n${notes.map((n) => n.slice(0, 700)).join("\n---\n")}\n\nЖасалған сұраулар: ${labels.join(" | ")}`, 2500);
       const m2 = g.text.match(/\{[\s\S]*\}/);
-      const more: string[] = ((m2 ? JSON.parse(m2[0]) : {}).queries || []).filter((x: unknown) => typeof x === "string" && x.trim() && !queries.includes(x as string)).slice(0, 3);
+      const more: string[] = ((m2 ? JSON.parse(m2[0]) : {}).queries || []).filter((x: unknown) => typeof x === "string" && x.trim() && !labels.includes(x as string)).slice(0, 3);
       if (more.length) {
-        const f2 = await Promise.all(more.map((x) => gemini(ask(x), true).catch(() => ddgSearch(x)).catch(() => orSearch(ask(x))).catch(() => ({ text: "", sources: [] as Src[] }))));
+        const f2 = await Promise.all(more.map((x) => search(x, ask, true)));
         f2.forEach((f, i) => {
           if (!f.text) return;
-          found.push(f); queries.push(more[i]);
-          notes.push(`### Іздеу: ${more[i]}\nДереккөздер: ${f.sources.slice(0, 8).map((s) => `[${idx(s)}] ${s.title}`).join(", ") || "жоқ"}\n${f.text.slice(0, 3500)}`);
+          found.push(f); labels.push(more[i]);
+          notes.push(note(more[i], f));
         });
       }
     } catch (e) { console.log("research gap err", (e as Error).message); }
   }
+  queries.length = 0; queries.push(...labels);
   // Интернет іздеуі жұмыс істемесе де жауапсыз қалдырмаймыз: жалпы білімнен жауап береміз, бірақ ашық айтамыз
   if (!notes.length) {
     console.log("research no results", queries.length);
     try {
       const w = await think("Сен Маэстросың. Қазақша, нақты, қысқа жауап бер. Интернетке қолжетімсіз: тек сенімді білгеніңді жаз, нақты баға, рейтинг, мекенжай, пікір сандарын ойдан шығарма, білмесең «тексеру керек» де.", q, 4000);
-      return { status: 200, body: { reply: "⚠ Интернеттен іздей алмадым, сондықтан жауап жалпы білімнен. Нақты деректі (баға, пікір, мекенжай) тексер.\n\n" + w.text, sources: [], queries: [], image, model: w.model } };
+      return { status: 200, body: { reply: "⚠ Іздеу қызметтері жауап бермеді (Google квотасы бітті), сондықтан жауап жалпы білімнен, интернеттен тексерілмеген. Нақты деректі (баға, пікір, мекенжай, жалақы) тексер.\n\n" + w.text, sources: [], queries: [], image, model: w.model } };
     } catch { return { status: 502, body: { error: "Іздеу қызметі әзірге жауап бермейді. Бірнеше минуттан соң қайта көр." } }; }
   }
 
