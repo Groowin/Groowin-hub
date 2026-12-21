@@ -286,7 +286,7 @@ class HubStackService : RemoteViewsService() {
         override fun getViewAt(pos: Int): RemoteViews {
             val p = items[pos]
             // Виджет биік болса (4x2 және одан үлкен), үлкен әріпті карточка; төмен болса, ықшам
-            val big = hDp >= 110
+            val big = hDp >= 100
             val v = RemoteViews(ctx.packageName, if (big) R.layout.w_page_l else R.layout.w_page)
             if (Build.VERSION.SDK_INT >= 31) v.setViewLayoutHeight(R.id.w_item, hDp.toFloat(), android.util.TypedValue.COMPLEX_UNIT_DIP)
             v.setInt(R.id.w_page, "setBackgroundResource", p.bg)
@@ -296,7 +296,7 @@ class HubStackService : RemoteViewsService() {
             v.setTextViewText(R.id.w_t, p.title)
             v.setTextViewText(R.id.w_s, p.sub)
             val long = p.title.length > 40
-            val tSize = if (big) (if (long) 17f else 22f) else (if (long) 12f else 15f)
+            val tSize = if (big) (if (long) 18f else 24f) else (if (long) 12f else 15f)
             v.setTextViewTextSize(R.id.w_t, android.util.TypedValue.COMPLEX_UNIT_SP, tSize)
             v.setInt(R.id.w_t, "setMaxLines", if (big) 4 else if (long) 3 else 2)
             v.setViewVisibility(R.id.w_s, if ((long && !big) || p.sub.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
