@@ -1263,13 +1263,15 @@ html.gate-lock body > *:not(#gate):not(script):not(svg) { display: none !importa
 .rt-news ul { list-style: none; margin: 0; padding: 0; }
 .rt-news a { display: block; padding: .6rem 0; color: var(--ink); text-decoration: none; line-height: 1.35; border-top: 1px solid var(--line); }
 .rt-news small { display: block; color: var(--graphite); font-size: .8125rem; }
+.rt-news em { padding: .1rem .5rem; border-radius: 999px; background: var(--wash); font-style: normal; font-size: .8125rem; font-weight: 600; }
+.rt-more { grid-column: 1 / -1; margin: 0 0 .9rem .9rem; font-size: .875rem; line-height: 1.4; color: var(--graphite); }
 .rt-head { display: flex; align-items: center; gap: .7rem; margin-bottom: 1.2rem; }
 .rt-head h3 { font: 600 1.375rem/1.15 var(--display); letter-spacing: -0.02em; }
 .rt-form { display: grid; gap: 1.2rem; }
 .rt-form .rt-head { margin-bottom: 0; }
 .rt-f { display: grid; gap: .5rem; min-width: 0; }
 .rt-f label, .rt-l { font: 500 .9375rem/1.2 var(--text); }
-.rt-f input { width: 100%; min-width: 0; min-height: 48px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); font: 400 1rem/1.2 var(--text); }
+.rt-f input, .rt-f select { width: 100%; min-width: 0; min-height: 48px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); font: 400 1rem/1.2 var(--text); }
 .rt-f input::placeholder { color: var(--graphite); }
 .rt-when input { justify-self: start; width: auto; min-height: 64px; font: 600 2.25rem/1 var(--display); letter-spacing: -0.02em; color-scheme: light; }
 [data-theme="black"] .rt-when input { color-scheme: dark; }

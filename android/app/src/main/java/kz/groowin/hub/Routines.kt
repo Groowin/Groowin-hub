@@ -22,7 +22,7 @@ import java.util.Locale
 /**
  * «Күнделікті»: қолданушы өзі қойған, белгілі күндері қайталанатын істер (routines.js).
  * Түрлері: route (жолға шығу: басса 2GIS жолды сызады), news (жаңалық тақырыптары),
- * weather (ауа райы), todo (кез келген іс). Тізімді бет береді, біз сақтап, әрқайсысының келесі
+ * weather (ауа райы), jobs (жаңа вакансия: тек жаңасы шықса ғана хабарлайды), todo (кез келген іс). Тізімді бет береді, біз сақтап, әрқайсысының келесі
  * уақытына дәл дабыл қоямыз. Дабыл келгенде хабарландыру шығады да, келесісі қойылады.
  */
 object Routines {
@@ -33,7 +33,7 @@ object Routines {
     private const val MAX = 30
     const val ACTION = "kz.groowin.hub.ROUTINE"
     const val SNOOZE = "kz.groowin.hub.ROUTINE_SNOOZE"
-    private val KINDS = setOf("route", "news", "weather", "todo")
+    private val KINDS = setOf("route", "news", "weather", "jobs", "todo")
 
     fun raw(ctx: Context): String = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "") ?: ""
     private fun read(ctx: Context): List<JSONObject> = try {
@@ -51,6 +51,7 @@ object Routines {
         }
         read(ctx).forEach { alarm(ctx)?.cancel(pending(ctx, it.optString("id"))) }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, keep.toString()).apply()
+        Vacancies.keepOnly(ctx, (0 until keep.length()).map { keep.getJSONObject(it).optString("id") }.toSet())
         scheduleAll(ctx)
         return status(ctx)
     }
@@ -125,6 +126,11 @@ object Routines {
                 val w = Morning.weather(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)) ?: "Ауа райы жүктелмеді: интернетті тексер"
                 show(ctx, id, title.ifEmpty { "Ауа райы" }, listOf(w), hub(ctx, id), false)
             }
+            "jobs" -> {
+                val n = Vacancies.check(ctx, o, !again && !snoozed)
+                // Портал жауап бермесе, бір сағаттан соң бір рет қана қайта көреміз
+                if (n == null) { if (again) once(ctx, id, 60) } else if (n.lines.isNotEmpty()) show(ctx, id, n.title, n.lines, hub(ctx, id), false)
+            }
             else -> show(ctx, id, title, listOf(o.optString("text").take(300).ifEmpty { o.optString("time") }), hub(ctx, id), true)
         }
     }
@@ -169,11 +175,15 @@ object Routines {
     /** «10 минуттан соң»: хабарландыруды жауып, бір реттік дабыл қоямыз (келесі күндердікі орнында қалады) */
     fun snooze(ctx: Context, id: String) {
         ctx.getSystemService(NotificationManager::class.java)?.cancel("routine", id.hashCode())
+        once(ctx, id, 10)
+    }
+
+    private fun once(ctx: Context, id: String, minutes: Int) {
         val pi = PendingIntent.getBroadcast(
             ctx, 2, Intent(ACTION, Uri.parse("groowin-routine://$id"), ctx, RoutineReceiver::class.java).putExtra("id", id).putExtra("once", true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        exact(ctx, System.currentTimeMillis() + 10 * 60_000L, pi)
+        exact(ctx, System.currentTimeMillis() + minutes * 60_000L, pi)
     }
 
     /* ---------- Жаңалықтар ---------- */

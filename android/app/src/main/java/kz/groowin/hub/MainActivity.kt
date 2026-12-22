@@ -209,6 +209,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun routines(): String = Routines.raw(this@MainActivity)
         @JavascriptInterface fun routineStatus(): String = Routines.status(this@MainActivity)
         @JavascriptInterface fun routineNews(): String = Routines.lastNews(this@MainActivity)
+        /** Вакансия күзетшісінің соңғы нәтижесі. Бет осы әдістің барынан «jobs» түрін біледі */
+        @JavascriptInterface fun routineJobs(): String = Vacancies.raw(this@MainActivity)
         /** «Сынап көру»: хабарландыруды қазір шығару */
         @JavascriptInterface fun routineTest(id: String) { Thread { try { Routines.fire(this@MainActivity, id, false) } catch (_: Exception) {} }.start() }
         /** Жолды 2GIS-те сызып ашу. mode: bus | car | walk */

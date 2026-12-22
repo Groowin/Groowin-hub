@@ -1219,8 +1219,9 @@
         a.state = 'find';
         window.groowinRoutines.geocode(a.to).then((l) => { a.places = l; }, () => {}).then(() => { a.state = 'done'; saveChat(); renderChat(); });
       } else if (a.do === 'routine_add' && window.groowinRoutines) {
-        const r = window.groowinRoutines.save({ kind: a.kind, title: a.title, time: a.time, days: a.days, topic: a.topic, text: a.text });
-        notes.push({ text: r ? `Күнделікті тізімге қосылды: ${r.time} ${r.title}` : 'Қосылмады: уақыты не түрі түсініксіз' });
+        const r = window.groowinRoutines.save({ kind: a.kind, title: a.title, time: a.time, days: a.days, topic: a.topic, text: a.text, city: a.city });
+        const jb = r && r.kind === 'jobs' ? `Вакансия күзетшісі қосылды: ${r.title}, ${window.groowinRoutines.regName(r.kato)}, ${r.time}` + (window.groowinRoutines.canJobs ? '' : window.GroowinApp ? '. Істеуі үшін қосымшаны жаңарт (Профиль)' : '. Хабарлама телефондағы қосымшада ғана келеді, сонда қос') : '';
+        notes.push({ text: jb || r ? jb || `Күнделікті тізімге қосылды: ${r.time} ${r.title}` : 'Қосылмады: уақыты не түрі түсініксіз' });
       } else if (a.do === 'routine_remove' && window.groowinRoutines) {
         const x = window.groowinRoutines.read()[Number(a.n) - 1];
         if (x) { window.groowinRoutines.remove(x.id); notes.push({ text: `Күнделікті тізімнен өшірілді: ${x.time} ${x.title}` }); }
