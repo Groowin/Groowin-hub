@@ -426,6 +426,7 @@
     lines.push('Groowin хабын және Маэстроны жасаған — Аскеров Алмас. Кім жасады деп сұраса, осыны айт.');
     lines.push(`Құрылғы: ${/GroowinApp/.test(navigator.userAgent) ? 'Groowin Android қосымшасы' : 'браузер'}. Тақырып: ${window.groowinTheme ? window.groowinTheme.current() : 'milk'}.`);
     const user = window.groowinUser && window.groowinUser();
+    if (habit.H && habit.H.can()) lines.push(`Әдет байқау: ${habit.H.read().on ? 'қосулы' : 'өшірулі'}. Тек Groowin ішіндегі әрекеттің түрі мен уақыты осы телефонда жазылады, сен ол деректі көрмейсің; Профильден қосып-өшіреді.`);
     lines.push(user ? `Қолданушы аккаунтқа кірген: ${user}.` : 'Қолданушы аккаунтқа кірмеген (кірсе, жоспар мен тарих құрылғылар арасында синхрондалады).');
 
     lines.push('\nЖОБАЛАР (id | атауы | сипаттамасы | күйі):');
@@ -796,7 +797,48 @@
   function eveningCard(a, i, m) {
     return `<ul class="m-eve">${(a.items || []).map((x, k) => `<li class="${x.st || ''}"><span>${esc(x.title)}${x.late ? '<small>кешіккен</small>' : ''}</span>${x.st ? `<em>${x.st === 'done' ? 'Бітті' : 'Ертеңге'}</em>` : `<span class="m-g-tail"><button type="button" class="m-g-go" data-eve="${m.at}:${k}:done">Бітті</button><button type="button" class="m-g-open" data-eve="${m.at}:${k}:later">Ертеңге</button></span>`}</li>`).join('')}</ul>`;
   }
+  /* Әдет: рұқсат сұрау мен ұсыныс (санағы habits.js-те). Күніне бір ұсыныстан артық емес */
+  const habit = {
+    H: window.groowinHabits,
+    waiting: () => chat.some((m) => Date.now() - m.at < 3 * 864e5 && (m.actions || []).some((a) => a && a.do === 'habit' && !a.st)),
+    push(content, a) { chat.push({ role: 'assistant', local: true, at: Date.now(), content, actions: [{ do: 'habit', ...a }] }); saveChat(); renderChat(); },
+    due() {
+      if (!this.H || !this.H.can() || busy || interrupted() || this.waiting() || evening.open()) return null;
+      if (!this.H.read().set) return Date.now() - store.get('groowin-habit-asked', 0) > 7 * 864e5 ? { ask: true } : null;
+      return store.get('groowin-habit-day', '') === iso(new Date()) ? null : this.H.next();
+    },
+    badge() { const d = this.due(); fab.classList.toggle('has-tip', !!(d && !d.ask)); },
+    maybe() {
+      fab.classList.remove('has-tip');
+      const d = this.due();
+      if (!d) return;
+      if (d.ask) { store.set('groowin-habit-asked', Date.now()); this.push('Groowin-ді қай уақытта, не үшін ашатыныңды байқап жүрейін бе? Бір аптадан кейін жиі істейтініңді алдын ала ұсынамын.\n\nТек Groowin ішін көремін, жазған мәтініңді сақтамаймын. Бәрі осы телефонда қалады.', { kind: 'ask' }); return; }
+      store.set('groowin-habit-day', iso(new Date()));
+      this.H.mark(d.k);
+      this.push(this.H.text(d), { kind: 'tip', h: d });
+    },
+    answer(m, i, yes) {
+      const a = m && m.actions && m.actions[i];
+      if (!a || a.st) return;
+      if (a.kind === 'ask') { this.H.turn(yes); a.st = yes ? 'Байқап жүремін. Кез келген уақытта Профильден өшіресің' : 'Жарайды, байқамаймын. Ойың өзгерсе, Профильден қосасың'; } else {
+        const r = this.H.answer(a.h, yes);
+        a.st = !yes ? 'Жарайды, мұны қайта ұсынбаймын' : r ? `Қосылды: ${r.title}, ${window.groowinRoutines.when(r)}` : 'Қосылмады: «Күнделікті» тізімі толық сияқты';
+      }
+      saveChat(); renderChat(); renderConn();
+    },
+    card: (a, i, m) => (a.st ? `<p class="m-habit">${esc(a.st)}</p>` : `<div class="m-habit"><button type="button" class="m-g-go" data-habit="${m.at}:${i}:1">Иә</button><button type="button" class="m-g-open" data-habit="${m.at}:${i}:0">Жоқ</button></div>`),
+    // Хабарландыру басылды: дайындауды бастаймыз не жобаны ашамыз
+    run(go) {
+      const p = go.t === 'open' && byId(go.v);
+      if (p && p.url) { window.groowinGo.open(window.groowinGo.projectItem(p)); return; }
+      openMaestro('chat');
+      if (go.t !== 'say') return;
+      if (deep.on) deep.set(false);
+      setTimeout(() => say(go.v), 350);
+    },
+  };
   function gCard(a, i, m) {
+    if (a && a.do === 'habit') return habit.card(a, i, m);
     if (a && a.do === 'jobs') return jobsCard(a);
     if (a && a.do === 'files') return (a.items || []).map((x, k) => `<div class="m-gcard m-file"><span class="m-g-what">${esc(x.title)}<small>${esc(x.sub || '')}</small></span><button type="button" class="m-g-go" data-file="${m.at}:${i}:${k}">Ашу</button></div>`).join('');
     if (a && a.do === 'evening') return eveningCard(a, i, m);
@@ -1004,6 +1046,13 @@
     weather: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 20z" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     soon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E2D6F3" stroke="#7A5BC7" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="#7A5BC7" stroke-width="1.8" stroke-linecap="round"/></svg>',
   };
+  let habitOpen = false;
+  function habitRow(row) {
+    const s = habit.H.read(), l = habit.H.list(), left = Math.ceil((s.since + 7 * 864e5 - Date.now()) / 864e5);
+    const sub = !s.on ? 'Өшірулі. Қоссаң, жиі істейтініңді байқап, алдын ала ұсынады' : `${left > 0 ? `Үйреніп жатыр, алғашқы ұсынысқа ${left} күн` : 'Әдетіңді байқап жүр'}. Дерек тек осы телефонда${l.length ? ` · <button type="button" class="conn-link" data-habit-list>${habitOpen ? 'жабу' : 'не жазылды'}</button>` : ''}`;
+    const seen = s.on && habitOpen && l.length ? `<ul class="conn-habit">${l.map((x) => `<li>${esc(x.name)}<span>${x.n} рет, соңғысы ${iso(new Date(x.t)).slice(5).split('-').reverse().join('.')} ${new Date(x.t).toTimeString().slice(0, 5)}</span></li>`).join('')}</ul>` : '';
+    return row('soon', 'Әдетімді байқау', sub, `<button type="button" class="conn-sw" role="switch" aria-checked="${s.on}" data-habit-sw aria-label="Әдетімді байқау: қосу не өшіру"><i></i></button>`).replace('</li>', seen + '</li>');
+  }
   function renderConn() {
     const box = document.getElementById('conn-list');
     if (!box) return;
@@ -1031,6 +1080,7 @@
         `${window.GroowinApp.setMorningTime && window.GroowinApp.morningOn() ? `<input type="time" class="conn-time" data-morning-time value="${window.GroowinApp.morningTime()}" aria-label="Хабарлама уақыты">` : ''}<button type="button" class="conn-btn" data-morning>${window.GroowinApp.morningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
       app && window.GroowinApp.setEvening ? row('bell', 'Кешкі сұрау ' + window.GroowinApp.eveningTime(), window.GroowinApp.eveningOn() ? 'Бүгінгі ісің бітті ме деп Маэстро өзі сұрайды. Іс болмаса, хабарлама келмейді' : 'Өшірулі. Қоссаң, кешке Маэстро бүгінгі істеріңді сұрайды',
         `${window.GroowinApp.eveningOn() ? `<input type="time" class="conn-time" data-evening-time value="${window.GroowinApp.eveningTime()}" aria-label="Кешкі сұрау уақыты">` : ''}<button type="button" class="conn-btn" data-evening>${window.GroowinApp.eveningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
+      habit.H && habit.H.can() ? habitRow(row) : '',
       app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Жоғары-төмен сырғытсаң, келесі шығады: жоспар, English сөзі, мереке, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Бір ұзын плитка, сырғытсаң ауысады: жоспар, English сөзі, мереке, физика'
         : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',
         window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? '<span class="conn-on conn-ok">✓ қосылды</span>' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? '<button type="button" class="conn-btn" data-pinw>Қосу</button>' : '<span class="conn-off">қолмен</span>') : '',
@@ -1056,6 +1106,8 @@
       return;
     }
     if (e.target.closest('[data-morning-time], [data-evening-time]')) return;
+    if (e.target.closest('[data-habit-list]')) { habitOpen = !habitOpen; renderConn(); return; }
+    if (e.target.closest('[data-habit-sw]')) { const on = habit.H.read().on; if (on && habit.H.read().ev.length && !confirm('Өшірсең, жиналған дерек те өшеді. Өшірейін бе?')) return; habit.H.turn(!on); habitOpen = false; renderConn(); return; }
     if (e.target.closest('[data-evening]')) { const [h, m] = window.GroowinApp.eveningTime().split(':').map(Number); window.GroowinApp.setEvening(!window.GroowinApp.eveningOn(), h, m); renderConn(); return; }
     if (e.target.closest('[data-morning]')) { window.GroowinApp.setMorning(!window.GroowinApp.morningOn()); renderConn(); return; }
     if (e.target.closest('[data-calperm]')) { window.GroowinApp.askCalendar(); return; }
@@ -1275,6 +1327,7 @@
       const u = { role: 'user', content: (text || 'Осы құжатты қарап шық: негізгі ойын қысқаша айт.').slice(0, 2000), at: Date.now() };
       if (att) { u.doc = att; att = null; renderAtt(); }
       chat.push(u);
+      if (habit.H) habit.H.said(text);
     }
     busy = true;
     store.set('groowin-maestro-pending', Date.now()); // қосымша жабылса, қайта ашқанда жалғастыруға
@@ -1360,7 +1413,7 @@
       thinkNote = '';
       const next = Array.isArray(d.next) ? d.next : [];
       if (d.cut) next.unshift('Жалғастыр');
-      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|files|evening)$/.test(a.do)));
+      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|files|evening|habit)$/.test(a.do)));
       acts.push(...found.slice(-3));
       // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
       if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
@@ -1434,6 +1487,8 @@
       if (m) evening.set(m, m.actions[0].items[Number(k)], st);
       return;
     }
+    const hb = e.target.closest('[data-habit]');
+    if (hb) { const [at, i, y] = hb.dataset.habit.split(':'); habit.answer(chat.find((x) => String(x.at) === at), Number(i), y === '1'); return; }
     const fo = e.target.closest('[data-fix-open]');
     if (fo) { fo.closest('li').outerHTML = fixRow({}, true); scrollEnd(true); return; }
     const fx = e.target.closest('[data-fix]');
@@ -1700,6 +1755,7 @@
     }
     tab(t || dlg.dataset.tab || 'chat');
     evening.maybe();
+    habit.maybe();
   }
 
   function finish() {
@@ -1766,6 +1822,8 @@
     if (h.startsWith('#job=')) { const id = h.slice(5); history.replaceState(null, '', location.pathname + location.search); openMaestro('chat'); showJob(id); return; }
     if (h === '#day' || h.startsWith('#routine=')) {
       history.replaceState(null, '', location.pathname + location.search);
+      const rx = h !== '#day' && window.groowinRoutines && window.groowinRoutines.read().find((x) => x.id === h.slice(9));
+      if (rx && rx.go) { habit.run(rx.go); return; }
       openMaestro('day');
       if (h !== '#day' && window.groowinRoutines) window.groowinRoutines.show(h.slice(9));
       return;
@@ -1788,6 +1846,7 @@
   window.addEventListener('hashchange', hashOpen);
   evening.sync();
   hashOpen();
+  habit.badge();
   pushGeo();
 
   document.addEventListener('keydown', (e) => {

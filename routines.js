@@ -59,6 +59,8 @@
       ...(x.kind === 'news' ? { topic: String(x.topic || 'Қазақстан').trim().slice(0, 60) } : {}),
       ...(x.kind === 'jobs' ? { topic: String(x.topic).trim().slice(0, 60), q: stem(x.topic), kato, city: ruCity(x.city || (regOf(city().city) === kato ? city().city : '')) } : {}),
       ...(x.kind === 'todo' ? { text: String(x.text || '').trim().slice(0, 300) } : {}),
+      // Әдеттен туған іс (habits.js): хабарландыруды басқанда не болатыны
+      ...(x.kind === 'todo' && x.go && /^(say|open)$/.test(x.go.t) ? { go: { t: x.go.t, v: String(x.go.v || '').slice(0, 300) } } : {}),
     };
   }
   const parse = (s) => { try { const v = JSON.parse(s); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
@@ -138,7 +140,7 @@
   let openNews = '';  // хабарландырудан ашылған жаңалық
   const newsOf = (id) => { try { return (JSON.parse(A.routineNews()) || {})[id]; } catch (e) { return null; } };
   const jobsOf = (id) => { try { return (JSON.parse(A.routineJobs()) || {})[id]; } catch (e) { return null; } };
-  const clock = (t) => { const d = new Date(t), h = d.toLocaleTimeString('kk', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? 'бүгін ' + h : d.toLocaleDateString('kk', { day: 'numeric', month: 'long' }) + ' ' + h; };
+  const clock = (t) => { const d = new Date(t), two = (n) => String(n).padStart(2, '0'), h = two(d.getHours()) + ':' + two(d.getMinutes()); return d.toDateString() === new Date().toDateString() ? 'бүгін ' + h : two(d.getDate()) + '.' + two(d.getMonth() + 1) + ' ' + h; };
   const link = (u) => (/^https:\/\//.test(u) ? esc(u) : '#');
   function jobsBox(x) {
     if (!canJobs) return A ? '<p class="rt-more">Күзетші істеуі үшін қосымшаны жаңарт: Профиль → жаңарту.</p>' : '';
@@ -241,6 +243,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !ed) render(); });
 
   window.groowinRoutines = {
+    when: (x) => `${daysText(x.days)}, ${x.time}`,
     canJobs, regName, render, read, save, remove, geocode, route, edit, MODE,
     // Хабарландырудан ашылды: сол істі көрсетеміз
     show(id) { ed = null; openNews = id; render(); const el = pane.querySelector(`[data-rid="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('hit'); } },

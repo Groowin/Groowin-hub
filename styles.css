@@ -1299,6 +1299,14 @@ a.m-g-go { text-decoration: none; }
 .m-file .m-g-what { flex: 1 1 0; overflow-wrap: anywhere; }
 .m-file .m-g-go { min-height: 40px; }
 
+.m-habit { display: flex; gap: .5rem; margin: .8rem 0 0; }
+.m-habit button { min-height: 44px; min-width: 5rem; justify-content: center; }
+p.m-habit { font-weight: 500; }
+.conn-habit { grid-column: 2 / -1; list-style: none; margin: .3rem 0 0; padding: 0; font-size: .875rem; }
+.conn-habit li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .8rem; padding: .4rem 0; border-top: 1px solid var(--line); }
+.conn-habit span { color: var(--graphite); }
+.m-fab.has-tip::after { content: ''; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent-coral); border: 2px solid var(--paper); }
+
 /* Маэстро: жұмыс карточкалары (әр көз бөлек) */
 .m-jobs { display: grid; gap: 1.1rem; margin-top: .8rem; }
 .m-jobs section { display: grid; gap: .5rem; justify-items: start; min-width: 0; }
