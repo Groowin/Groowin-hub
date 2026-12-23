@@ -104,7 +104,7 @@
       <span class="conn-txt"><b>Хабарландыру</b><small>${steps.length ? 'Уақытында келуі үшін мына баптауларды тексер' : 'Барлық рұқсат берілген'}${miss ? `. Соңғы 7 күнде уақытында келмегені: ${miss}` : ''}</small></span>
       ${steps.length ? '<span class="conn-off">баптау керек</span>' : '<span class="conn-on">қосулы</span>'}
       <div class="conn-more">
-        ${steps.length ? `<ol class="conn-steps">${steps.map(([k, t, b]) => `<li><span>${esc(t)}</span><button type="button" class="conn-btn" data-fix="${k}">${b}</button></li>`).join('')}</ol>` : ''}
+        ${steps.length ? `<ol class="conn-steps">${steps.map(([k, t, b]) => `<li><span>${esc(t)}</span><button type="button" class="conn-btn" data-nfix="${k}">${b}</button></li>`).join('')}</ol>` : ''}
         <div class="conn-test"><span>${tests}</span><button type="button" class="conn-btn" data-ntest>${r ? 'Қайта сынау' : 'Сынау'}</button></div>
         <p class="${z.bad ? 'conn-bad' : ''}">${esc(z.text)}</p>
       </div></li>`;
@@ -125,14 +125,14 @@
 
   document.addEventListener('click', (e) => {
     const t = (s) => e.target.closest(s);
-    const go = t('[data-inbox-go]'), fix = t('[data-fix]');
+    const go = t('[data-inbox-go]'), fix = t('[data-nfix]');
     if (go) {
       document.getElementById('news').close();
       if (go.dataset.inboxGo[0] === '#') location.hash = go.dataset.inboxGo; else location.href = go.dataset.inboxGo;
     } else if (t('[data-inbox-more]')) { limit += PAGE; render(); }
     else if (t('[data-inbox-clear]')) { if (confirm('Барлық хабарлама мәтіні өшсін бе?')) { A.inboxClear(); render(); } }
     else if (t('[data-health]')) openHealth();
-    else if (fix) { if (fix.dataset.fix === 'notif' && !(health.read() || {}).notif) A.askNotify(); else A.notifFix(fix.dataset.fix); }
+    else if (fix) { if (fix.dataset.nfix === 'notif' && !(health.read() || {}).notif) A.askNotify(); else A.notifFix(fix.dataset.nfix); }
     else if (t('[data-ntest]')) startTest();
   });
 
