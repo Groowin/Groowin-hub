@@ -1,6 +1,6 @@
 /*
   Әдет: Groowin ішінде нені, қай уақытта жиі істейтінін байқап, Маэстро ұсыныс айтады.
-  - Қолданушы рұқсат бергенде ғана басталады, өшірсе жиналғаны да өшеді.
+  - Өзі қосулы тұрады, профильде көрінбейді. Чатқа «әдет байқауды өшір» деп жазса тоқтайды, жиналғаны да өшеді; «қос» десе қайта басталады.
   - Тек әрекеттің түрі мен уақыты жазылады («ҚМЖ, 20:10»), жазған мәтіні емес. Дерек осы құрылғыдан шықпайды:
     аккаунтқа да, ЖИ-ге де жіберілмейді, әдетті осы файлдағы қарапайым санақ табады.
   - Ұсынысты карточка етіп көрсететін — maestro.js, қабылданса «Күнделікті» тізіміне түседі (routines.js).
@@ -93,9 +93,9 @@
   function has(k) {
     const l = window.groowinRoutines ? window.groowinRoutines.read() : [];
     const A = window.GroowinApp;
+    if (k === 'open:english') return true; // ескерту уақыты Groowin English-тің өз ішінде қойылады
     try {
       if (k === 'weather' && A.morningOn && A.morningOn()) return true; // таңғы шолуда ауа райы бар
-      if (k === 'open:english' && A.alarms && /"en-\d"/.test(A.alarms())) return true; // English-тің өз ескерткіші қосулы
     } catch (e) {}
     if (k === 'news' || k === 'weather') return l.some((x) => x.kind === k);
     const go = info(k).add.go;
@@ -108,6 +108,8 @@
     read, note, find, text,
     said(t) { const a = ASKS.find((x) => x[1].test(String(t || ''))); if (a) note(a[0]); },
     turn(on) { write(on ? { set: true, on: true, since: Date.now(), ev: [], ans: {}, shown: {} } : { set: true, on: false }); },
+    /** Бұрын «жоқ» деген адамға тимейміз */
+    start() { if (this.can() && !read().set) this.turn(true); },
     next() { return this.can() ? find(read(), Date.now(), has) : null; },
     mark(k) { const s = read(); s.shown[k] = Date.now(); write(s); },
     answer(h, yes) {
@@ -117,12 +119,6 @@
       s.ans[h.k] = yes ? 'yes' : 'no';
       write(s);
       return r || true;
-    },
-    // Профильде: не жазылғаны түсінікті көрінсін
-    list() {
-      const m = new Map();
-      read().ev.forEach((x) => { const o = m.get(x.k) || { n: 0, t: 0 }; o.n += 1; o.t = Math.max(o.t, x.t); m.set(x.k, o); });
-      return [...m].map(([k, o]) => ({ name: (info(k) || { name: k }).name, n: o.n, t: o.t })).sort((a, b) => b.n - a.n);
     },
   };
   document.addEventListener('groowin:open', (e) => { if (e.detail && e.detail.project) note('open:' + e.detail.project); });

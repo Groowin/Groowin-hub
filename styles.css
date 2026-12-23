@@ -1303,9 +1303,6 @@ a.m-g-go { text-decoration: none; }
 .m-habit { display: flex; gap: .5rem; margin: .8rem 0 0; }
 .m-habit button { min-height: 44px; min-width: 5rem; justify-content: center; }
 p.m-habit { font-weight: 500; }
-.conn-habit { grid-column: 2 / -1; list-style: none; margin: .3rem 0 0; padding: 0; font-size: .875rem; }
-.conn-habit li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .8rem; padding: .4rem 0; border-top: 1px solid var(--line); }
-.conn-habit span { color: var(--graphite); }
 .m-fab.has-tip::after { content: ''; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent-coral); border: 2px solid var(--paper); }
 
 /* Маэстро: жұмыс карточкалары (әр көз бөлек) */
@@ -1348,12 +1345,11 @@ p.m-habit { font-weight: 500; }
 .inbox-links li:first-child a { border-top: 0; }
 .inbox-links small { display: block; color: var(--graphite); font-size: .8125rem; }
 .inbox-acts { display: flex; gap: .5rem; padding-bottom: .4rem; }
-.inbox-empty, .inbox-warn { color: var(--graphite); font-size: .9375rem; margin-bottom: 1rem; }
+.inbox-empty { color: var(--graphite); font-size: .9375rem; margin-bottom: 1rem; }
 .inbox-h { margin: 1.1rem 0 .7rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font: 600 1rem/1.3 var(--text); }
 #inbox:empty + .inbox-h { margin-top: 0; padding-top: 0; border-top: 0; }
 #inbox .conn-btn, .conn-health .conn-btn { min-height: 40px; padding: .35rem .95rem; font-size: .875rem; white-space: nowrap; }
 .conn-more { grid-column: 1 / -1; display: grid; gap: .6rem; margin-top: .5rem; padding-top: .7rem; border-top: 1px solid var(--line); font-size: .875rem; line-height: 1.4; }
-.conn-more p { margin: 0; color: var(--graphite); }
-.conn-more .conn-bad { color: var(--accent-coral); }
+.conn-bad { margin: 0; color: var(--accent-coral); }
 .conn-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
-.conn-steps li, .conn-test { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; }
+.conn-steps li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; }

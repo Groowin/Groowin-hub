@@ -156,7 +156,6 @@
     if (!window.GroowinApp) return '<p class="rt-note">Хабарландыру телефондағы Groowin қосымшасында келеді. Мұнда қойған іс телефонға көшпейді.</p>';
     if (!A) return '<p class="rt-note">Хабарландыру келуі үшін қосымшаны жаңарт: Профиль → жаңарту.</p>';
     if (status.notif === false) return '<p class="rt-note rt-warn">Хабарландыруға рұқсат жоқ, сондықтан ештеңе келмейді. <button type="button" class="conn-link" data-r-notif>Рұқсат беру</button></p>';
-    if (window.groowinInbox && window.groowinInbox.steps().length) return '<p class="rt-note">Хабарлама уақытында келуі үшін телефон баптауы керек. <button type="button" class="conn-link" data-health>Баптауды тексеру</button></p>';
     if (status.exact === false) return '<p class="rt-note">Телефон дәл дабылға рұқсат бермеген: хабарландыру бірнеше минут кешігуі мүмкін. Баптау → Қолданбалар → Groowin → «Дабылдар мен еске салғыштар».</p>';
     return '';
   }
