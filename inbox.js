@@ -72,9 +72,12 @@
     /** Қолданушы жасауы керек қадамдар: [баптау, мәтін, батырма] */
     steps(h = this.read()) {
       if (!h) return [];
-      const out = [], r = this.result(h), miss = this.missed(h);
-      // Сынақ соңғы келмей қалғаннан кейін өтсе, телефон баптауы дұрыс
-      const proven = r && r.s === 'ok' && !miss.some((x) => x.at > r.at);
+      const out = [];
+      // Автоқосылудың күйін оқу мүмкін емес. Дәлел: соңғы келмей қалғаннан кейін кемі үш нақты дабыл уақытында жетсе.
+      // Бір минуттық сынақ дәлел емес: қосымша ол кезде әлі жадта тұруы мүмкін
+      const real = (h.log || []).filter((x) => x.k !== 'a:test').sort((a, b) => b.at - a.at);
+      const miss = real.findIndex((x) => x.s !== 'ok');
+      const proven = (miss < 0 ? real.length : miss) >= 3;
       if (!h.notif) out.push(['notif', 'Хабарландыруға рұқсат берілмеген', 'Рұқсат']);
       else if (h.off && h.off.length) out.push(['notif', `Телефон баптауында өшіп тұр: ${h.off.join(', ')}`, 'Қосу']);
       if (!h.exact) out.push(['exact', 'Дәл уақыттағы дабылға рұқсат жоқ, хабарлама кешігеді', 'Рұқсат']);
@@ -95,13 +98,13 @@
     const h = health.read();
     if (!h) return null;
     const steps = health.steps(h), z = health.zone(h), r = health.result(h), miss = health.missed(h).length;
-    const tests = !r ? 'Сынақты бас, қосымшаны жап та, экранды өшір. Бір минуттан кейін хабарлама келуі керек.'
-      : r.s === 'wait' ? `Қосымшаны жап та, экранды өшір. Хабарлама ${clock(r.at)}-де келуі керек.`
+    const tests = !r ? 'Сынақты бас, Groowin-ді соңғы қосымшалар тізімінен сырғытып жап та, экранды өшір. Бір минуттан кейін хабарлама келуі керек.'
+      : r.s === 'wait' ? `Groowin-ді соңғы қосымшалар тізімінен сырғытып жап та, экранды өшір. Хабарлама ${clock(r.at)}-де келуі керек.`
       : r.s === 'ok' ? `Сынақ ${when(r.at)}: хабарлама уақытында келді.`
       : r.s === 'block' ? `Сынақ ${when(r.at)}: дабыл келді, бірақ хабарландыруға рұқсат жоқ.`
       : `Сынақ ${when(r.at)}: уақытында келмеді. Телефон Groowin-ді фонда тоқтатқан.`;
     return `<li class="conn-row conn-health"><span class="conn-ic">${icon}</span>
-      <span class="conn-txt"><b>Хабарландыру</b><small>${steps.length ? 'Уақытында келуі үшін мына баптауларды тексер' : 'Барлық рұқсат берілген'}${miss ? `. Соңғы 7 күнде уақытында келмегені: ${miss}` : ''}</small></span>
+      <span class="conn-txt"><b>Хабарландыру</b><small>${steps.length ? 'Уақытында келуі үшін мына баптауларды тексер' : 'Рұқсат берілген, дабылдар қойылған'}${miss ? `. Соңғы 7 күнде уақытында келмегені: ${miss}` : ''}</small></span>
       ${steps.length ? '<span class="conn-off">баптау керек</span>' : '<span class="conn-on">қосулы</span>'}
       <div class="conn-more">
         ${steps.length ? `<ol class="conn-steps">${steps.map(([k, t, b]) => `<li><span>${esc(t)}</span><button type="button" class="conn-btn" data-nfix="${k}">${b}</button></li>`).join('')}</ol>` : ''}

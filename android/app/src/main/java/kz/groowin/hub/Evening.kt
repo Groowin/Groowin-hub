@@ -22,7 +22,7 @@ import java.util.Locale
  */
 object Evening {
     private const val PREFS = "groowin"
-    private const val CH = "groowin_evening"
+    const val CH = "groowin_evening"
     private const val URL = "https://groowin.github.io/Groowin-hub/#evening"
     const val KEY = "evening"
     const val ACTION = "kz.groowin.hub.EVENING"
@@ -51,7 +51,7 @@ object Evening {
             set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
-        Due.set(ctx, KEY, c.timeInMillis, pending(ctx, c.timeInMillis))
+        Due.set(ctx, KEY, c.timeInMillis) { pending(ctx, c.timeInMillis) }
     }
 
     data class Item(val id: String, val title: String)

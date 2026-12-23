@@ -28,14 +28,15 @@ object Due {
     }
 
     /** Дабыл қою: рұқсат болса дәл уақытқа, болмаса шамамен. Уақыты жаңа ғана өтіп, әлі жете қоймаған дабылға тимейміз:
-     *  келесісін сол дабылдың өзі қояды, ал жетпесе Wake табады */
-    fun set(ctx: Context, key: String, at: Long, pi: PendingIntent) {
+     *  келесісін сол дабылдың өзі қояды, ал жетпесе Wake табады.
+     *  pi — функция: PendingIntent жасаудың өзі күтіп тұрған дабылдың at белгісін ауыстырып жібереді, сондықтан тек тексеруден кейін шақырылады */
+    fun set(ctx: Context, key: String, at: Long, pi: () -> PendingIntent) {
         synchronized(lock) {
             val due = map(ctx, "due"); val old = due.optLong(key); val now = System.currentTimeMillis()
             if (old != at && old in (now - GRACE)..now && map(ctx, "done").optLong(key) != old) return
             save(ctx, "due", due.put(key, at))
         }
-        exact(ctx, at, pi)
+        exact(ctx, at, pi())
     }
 
     fun exact(ctx: Context, at: Long, pi: PendingIntent) {
@@ -49,9 +50,9 @@ object Due {
     /** Қолданушы өшірді не уақытын ауыстырды: ескі уақыт «келмей қалды» деп саналмауы керек */
     fun drop(ctx: Context, key: String) = synchronized(lock) { save(ctx, "due", map(ctx, "due").apply { remove(key) }) }
 
-    /** Осы дабылды шығаруға бірінші келген алады. at = 0: ескі нұсқа қойған дабыл */
+    /** Осы дабылды шығаруға бірінші келген алады. at = 0 не болашақта болса, белгіге сенбей, жазылған уақытты аламыз */
     fun claim(ctx: Context, key: String, at: Long): Boolean = synchronized(lock) {
-        val t = if (at > 0) at else map(ctx, "due").optLong(key).takeIf { it in 1..System.currentTimeMillis() } ?: return true
+        val t = if (at in 1..System.currentTimeMillis() + 60_000) at else map(ctx, "due").optLong(key).takeIf { it in 1..System.currentTimeMillis() } ?: return true
         val done = map(ctx, "done")
         if (done.optLong(key) == t) return false
         save(ctx, "done", done.put(key, t))

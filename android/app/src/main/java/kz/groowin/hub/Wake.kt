@@ -64,11 +64,16 @@ object Wake {
         if (!Due.claim(ctx, key, at)) return false
         val t = if (at > 0) at else System.currentTimeMillis()
         Due.log(ctx, key, t, when {
-            !Alarms.notifOk(ctx) -> "block"
+            !Alarms.notifOk(ctx) || channelOff(ctx, key) -> "block"
             System.currentTimeMillis() - t > 10 * 60_000L -> "late"
             else -> "ok"
         })
         return true
+    }
+
+    private fun channelOff(ctx: Context, key: String): Boolean {
+        val ch = when { key == Morning.KEY -> Morning.CH; key == Reminders.KEY -> Reminders.CH; key == Evening.KEY -> Evening.CH; key.startsWith("r:") -> Routines.CH; else -> Alarms.CH }
+        return ctx.getSystemService(NotificationManager::class.java)?.getNotificationChannel(ch)?.importance == NotificationManager.IMPORTANCE_NONE
     }
 
     fun scheduleAll(ctx: Context) {
@@ -108,7 +113,7 @@ object Wake {
             .putExtra("package_name", ctx.packageName).putExtra("package_label", "Groowin")
         val list = when (which) {
             "autostart" -> listOf(Intent().setComponent(ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")))
-            "battery" -> if (powerFree(ctx) && xiaomi()) listOf(miuiPower) else listOf(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))
+            "battery" -> if (powerFree(ctx)) (if (xiaomi()) listOf(miuiPower) else emptyList()) else listOf(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg))
             "exact" -> if (Build.VERSION.SDK_INT >= 31) listOf(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg)) else emptyList()
             "notif" -> listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
             else -> emptyList()

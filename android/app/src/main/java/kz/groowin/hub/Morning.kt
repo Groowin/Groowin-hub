@@ -22,7 +22,7 @@ import java.util.Calendar
  */
 object Morning {
     private const val PREFS = "groowin"
-    private const val CH = "groowin_morning"
+    const val CH = "groowin_morning"
     const val KEY = "morning"
     private const val DEF_H = 6
     private const val DEF_M = 10
@@ -84,7 +84,7 @@ object Morning {
             set(Calendar.HOUR_OF_DAY, hour(ctx)); set(Calendar.MINUTE, minute(ctx)); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
-        Due.set(ctx, KEY, c.timeInMillis, pending(ctx, c.timeInMillis))
+        Due.set(ctx, KEY, c.timeInMillis) { pending(ctx, c.timeInMillis) }
     }
 
     private fun cancel(ctx: Context) {

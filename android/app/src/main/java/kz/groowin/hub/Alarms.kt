@@ -23,7 +23,7 @@ import java.util.Locale
 object Alarms {
     private const val PREFS = "groowin"
     private const val KEY = "alarms"
-    private const val CH = "groowin_alarm"
+    const val CH = "groowin_alarm"
     const val ACTION = "kz.groowin.hub.ALARM"
 
     private fun read(ctx: Context): JSONArray =
@@ -93,7 +93,7 @@ object Alarms {
 
     private fun schedule(ctx: Context, x: JSONObject) {
         val at = x.optLong("at"); val id = x.optString("id")
-        Due.set(ctx, "a:$id", at, pending(ctx, id, at))
+        Due.set(ctx, "a:$id", at) { pending(ctx, id, at) }
     }
 
     private fun unschedule(ctx: Context, x: JSONObject) {
@@ -114,9 +114,12 @@ object Alarms {
         write(ctx, JSONArray(all))
     }
 
+    /** English ескертуін ескі нұсқа every-сіз қойған: оны да апта сайын жалғастырамыз */
+    private fun every(x: JSONObject) = x.optInt("every", 0).takeIf { it > 0 } ?: if (Regex("^en-\\d$").matches(x.optString("id"))) 7 else 0
+
     /** Қайталанатын ескерткішті келесі уақытына жылжыту */
     private fun roll(x: JSONObject, now: Long): Boolean {
-        val every = x.optInt("every", 0)
+        val every = every(x)
         if (every <= 0) return false
         val c = java.util.Calendar.getInstance().apply { timeInMillis = x.optLong("at"); while (timeInMillis <= now) add(java.util.Calendar.DAY_OF_YEAR, every) }
         x.put("at", c.timeInMillis)
@@ -133,7 +136,8 @@ object Alarms {
         val text = x.optString("text").ifEmpty { SimpleDateFormat("HH:mm", Locale.US).format(at) }
         val note = Inbox.id("a:$id", at)
         Inbox.put(ctx, note, at, x.optString("title"), text, if (Regex("^en-\\d$").matches(id)) "english/" else "")
-        if (x.optLong("at") <= System.currentTimeMillis() && roll(x, System.currentTimeMillis())) { write(ctx, list); schedule(ctx, x) }
+        // Тізім бұрынырақ жылжытылған болуы да мүмкін (scheduleAll), сондықтан қайталанатынды әрқашан қоямыз
+        if (every(x) > 0) { if (x.optLong("at") <= System.currentTimeMillis()) roll(x, System.currentTimeMillis()); write(ctx, list); schedule(ctx, x) }
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (quiet) return
         if (nm.getNotificationChannel(CH) == null) {

@@ -152,4 +152,34 @@ class WakeTest {
         assertEquals(1, nm.allNotifications.size); assertEquals("Іс", box().single().getString("title"))
         assertTrue(JSONObject(sp.getString("due", "{}")!!).getLong("r:t") > now)
     }
+
+    /** Жаңа ғана өтіп, әлі жетпеген дабылдың белгісі ауыспауы керек: әйтпесе бүгінгісі де, келесісі де жоғалады */
+    @Test fun waitingAlarmKeepsItsOwnTime() {
+        Routines.set(ctx, """[{"id":"t","kind":"todo","title":"Іс","time":"08:00","on":true}]""")
+        Alarms.set(ctx, JSONObject().put("id", "en-3").put("title", "Groowin English").put("text", "5 минут").put("at", now + 60_000).toString())
+        val old = now - 20_000
+        // Дабылдарды өткен уақытпен қойып, «бірақ жетпеді» күйін жасаймыз
+        am.scheduledAlarms.map { shadowOf(it.operation) }.forEach { it.savedIntent.putExtra("at", old) }
+        sp.edit().putString("alarms", JSONArray(sp.getString("alarms", "[]")).apply { getJSONObject(0).put("at", old) }.toString()).commit()
+        late("r:t", old); late("a:en-3", old)
+        val waiting = am.scheduledAlarms.map { it.operation }
+        Wake.run(ctx, false)
+        assertEquals(0, nm.allNotifications.size)
+        val sent = waiting.map { shadowOf(it).savedIntent }.filter { it.action == Routines.ACTION || it.action == Alarms.ACTION }
+        assertEquals(2, sent.size)
+        sent.forEach { assertEquals(old, it.getLongExtra("at", 0)) }
+        sent.map { Intent(it) }.forEach { if (it.action == Alarms.ACTION) AlarmReceiver().onReceive(ctx, it) else RoutineReceiver().onReceive(ctx, it) }
+        for (i in 1..50) if (nm.allNotifications.size < 2) Thread.sleep(50)
+        assertEquals(2, nm.allNotifications.size); assertEquals(2, box().size)
+        val due = JSONObject(sp.getString("due", "{}")!!)
+        for (k in listOf("r:t", "a:en-3")) { assertTrue(k, due.getLong(k) > now); assertTrue(k, Due.claim(ctx, k, due.getLong(k))) }
+        assertEquals("келесі дабылдар қойылды", 2, am.scheduledAlarms.count { shadowOf(it.operation).savedIntent.action in listOf(Routines.ACTION, Alarms.ACTION) && it.triggerAtTime > now })
+    }
+
+    @Test fun mutedChannelIsNotCountedAsDelivered() {
+        missedAlarm(20_000L)
+        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(android.app.NotificationChannel(Alarms.CH, "x", NotificationManager.IMPORTANCE_NONE))
+        AlarmReceiver().onReceive(ctx, Intent(Alarms.ACTION).putExtra("id", "m1").putExtra("at", JSONObject(sp.getString("due", "{}")!!).getLong("a:m1")))
+        assertEquals(listOf("block"), states()); assertEquals(1, box().size)
+    }
 }

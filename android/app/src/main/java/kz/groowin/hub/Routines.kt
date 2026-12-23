@@ -28,7 +28,7 @@ import java.util.Locale
 object Routines {
     private const val PREFS = "groowin"
     private const val KEY = "routines"
-    private const val CH = "groowin_day"
+    const val CH = "groowin_day"
     private const val HOME = "https://groowin.github.io/Groowin-hub/"
     private const val MAX = 30
     const val ACTION = "kz.groowin.hub.ROUTINE"
@@ -88,7 +88,7 @@ object Routines {
     private fun schedule(ctx: Context, o: JSONObject) {
         val id = o.optString("id")
         val at = if (o.optBoolean("on", true)) next(o, System.currentTimeMillis()) else null
-        if (at == null) Due.drop(ctx, "r:$id") else Due.set(ctx, "r:$id", at, pending(ctx, id, at))
+        if (at == null) Due.drop(ctx, "r:$id") else Due.set(ctx, "r:$id", at) { pending(ctx, id, at) }
     }
 
     fun scheduleAll(ctx: Context) = read(ctx).forEach { schedule(ctx, it) }
