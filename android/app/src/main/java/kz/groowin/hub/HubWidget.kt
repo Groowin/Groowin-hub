@@ -25,6 +25,9 @@ import java.util.Calendar
 class HubWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         ids.forEach { update(ctx, mgr, it) }
+        // Виджет 30 минут сайын жаңарады: сол сәтте келмей қалған хабарламаны да тексереміз
+        val pr = try { goAsync() } catch (e: Exception) { null }
+        Thread { try { Wake.run(ctx, false) } catch (e: Exception) {}; pr?.finish() }.start()
     }
 
     /** Виджет көлемі өзгергенде макет қайта таңдалады (Android 11 және ескі) */

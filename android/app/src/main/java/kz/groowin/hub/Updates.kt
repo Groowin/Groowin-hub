@@ -24,7 +24,8 @@ import org.json.JSONObject
 class UpdateJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         Thread {
-            try { Updates.check(applicationContext) } catch (e: Exception) {}
+            try { Wake.run(applicationContext, false) } catch (e: Exception) {}
+            if (!Wake.isBackup(p.jobId)) try { Updates.check(applicationContext) } catch (e: Exception) {}
             jobFinished(p, false)
         }.start()
         return true
@@ -106,6 +107,8 @@ object Updates {
         """[{"id":"_hub","title":"Groowin","package":"${ctx.packageName}","release":"Groowin/Groowin-hub"}]"""
 
     private fun notify(ctx: Context, names: List<String>) {
+        val now = System.currentTimeMillis()
+        Inbox.put(ctx, Inbox.id("update", now), now, names.joinToString(", ") + ": жаңа нұсқа бар", "Хабтың жоғарысындағы «Жаңарту» батырмасын бас. Деректер сақталады.")
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (!nm.areNotificationsEnabled()) return
         if (nm.getNotificationChannel(CH) == null)

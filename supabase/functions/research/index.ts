@@ -115,7 +115,7 @@ export async function runDeep(q: string, history: { role: string; content: strin
   let topic = standalone(q, history), queries: string[] = [], kz = true, jobs = "", wk = "", image = "";
   try {
     const p = await llm({ tier: "fast", tag: "plan", json: true, maxTokens: 1500, until: at(25), each: 15e3, accept: (t) => Array.isArray(parseJson(t)?.queries),
-      messages: [{ role: "system", content: PLAN }, { role: "user", content: `Бүгін: ${new Date().toISOString().slice(0, 10)}\n${talk ? "Алдыңғы әңгіме:\n" + talk + "\n\n" : ""}Сұрақ: ${q}` }] });
+      messages: [{ role: "system", content: PLAN }, { role: "user", content: `Бүгін: ${new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10)}\n${talk ? "Алдыңғы әңгіме:\n" + talk + "\n\n" : ""}Сұрақ: ${q}` }] });
     const j = parseJson(p.text);
     const str = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");
     if (str(j.topic, 600).length >= 5) topic = str(j.topic, 600);

@@ -217,6 +217,13 @@ class MainActivity : Activity() {
         @JavascriptInterface fun openRoute(lat: Double, lon: Double, mode: String) {
             runOnUiThread { try { startActivity(Routines.routeIntent(this@MainActivity, lat, lon, mode)) } catch (_: Exception) {} }
         }
+        /** Қоңырау: Groowin жіберген хабарламалар (live.js) */
+        @JavascriptInterface fun inbox(): String = Inbox.raw(this@MainActivity)
+        @JavascriptInterface fun inboxSeen() { Inbox.seen(this@MainActivity) }
+        @JavascriptInterface fun inboxClear() { Inbox.clear(this@MainActivity) }
+        /** Хабарлама неге келмей жатыр: рұқсаттар, белдеу, соңғы дабылдар күнделігі */
+        @JavascriptInterface fun notifHealth(): String = Wake.health(this@MainActivity)
+        @JavascriptInterface fun notifFix(which: String) { runOnUiThread { Wake.openSetting(this@MainActivity, which) } }
         /** Мекенжай → координата. Жауабы: window.__geo(id, [{name, lat, lon}]) */
         @JavascriptInterface fun geocode(id: String, q: String, city: String, lat: Double, lon: Double) {
             Thread {
@@ -302,9 +309,8 @@ class MainActivity : Activity() {
         try {
             ApkInstaller.cleanup(this)
             Updates.schedule(this)
-            Reminders.schedule(this)
-            Morning.schedule(this); Evening.schedule(this); Jobs.schedule(this)
-            Alarms.scheduleAll(this); Routines.scheduleAll(this)
+            Wake.backup(this)
+            Jobs.schedule(this)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -315,6 +321,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         ApkInstaller.resume(this)
+        try { Wake.onOpen(applicationContext) } catch (e: Exception) {}
     }
 
     /** Тез жол не сілтеме арқылы ашылса, сол бетті ашамыз */

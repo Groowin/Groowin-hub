@@ -49,17 +49,23 @@ object Routines {
             val o = a.optJSONObject(i) ?: continue
             if (o.optString("id").isNotEmpty() && o.optString("kind") in KINDS && Regex("^\\d{1,2}:\\d{2}$").matches(o.optString("time"))) keep.put(o)
         }
-        read(ctx).forEach { alarm(ctx)?.cancel(pending(ctx, it.optString("id"))) }
+        // Бет тізімді әр ашылғанда қайта береді: уақыты өзгермеген істің дабылына тимейміз
+        fun plan(o: JSONObject) = listOf(o.optBoolean("on", true), o.optString("time"), o.optString("days"), o.optInt("before", 0))
+        val left = (0 until keep.length()).map { keep.getJSONObject(it) }.associateBy { it.optString("id") }
+        read(ctx).forEach { o ->
+            val id = o.optString("id")
+            if (left[id]?.let(::plan) != plan(o)) { alarm(ctx)?.cancel(pending(ctx, id)); Due.drop(ctx, "r:$id") }
+        }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, keep.toString()).apply()
-        Vacancies.keepOnly(ctx, (0 until keep.length()).map { keep.getJSONObject(it).optString("id") }.toSet())
+        Vacancies.keepOnly(ctx, left.keys)
         scheduleAll(ctx)
         return status(ctx)
     }
 
     private fun alarm(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
 
-    private fun pending(ctx: Context, id: String) = PendingIntent.getBroadcast(
-        ctx, 0, Intent(ACTION, Uri.parse("groowin-routine://$id"), ctx, RoutineReceiver::class.java).putExtra("id", id),
+    private fun pending(ctx: Context, id: String, at: Long = 0) = PendingIntent.getBroadcast(
+        ctx, 0, Intent(ACTION, Uri.parse("groowin-routine://$id"), ctx, RoutineReceiver::class.java).putExtra("id", id).putExtra("at", at),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
@@ -79,26 +85,27 @@ object Routines {
         return null
     }
 
-    private fun exact(ctx: Context, at: Long, pi: PendingIntent) {
-        val am = alarm(ctx) ?: return
-        try {
-            if (Alarms.exactOk(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        } catch (e: SecurityException) { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
-    }
-
     private fun schedule(ctx: Context, o: JSONObject) {
-        if (!o.optBoolean("on", true)) return
-        exact(ctx, next(o, System.currentTimeMillis()) ?: return, pending(ctx, o.optString("id")))
+        val id = o.optString("id")
+        val at = if (o.optBoolean("on", true)) next(o, System.currentTimeMillis()) else null
+        if (at == null) Due.drop(ctx, "r:$id") else Due.set(ctx, "r:$id", at, pending(ctx, id, at))
     }
 
     fun scheduleAll(ctx: Context) = read(ctx).forEach { schedule(ctx, it) }
 
     /** Дабыл келді: хабарландыру шығарып, келесісін қоямыз. Желі сұрауы болуы мүмкін, сондықтан фондық ағында */
-    fun fire(ctx: Context, id: String, again: Boolean = true, snoozed: Boolean = false) {
+    fun fire(ctx: Context, id: String, again: Boolean = true, snoozed: Boolean = false, due: Long = 0, quiet: Boolean = false) {
         val o = read(ctx).firstOrNull { it.optString("id") == id } ?: return
         if (again) schedule(ctx, o)
         val title = o.optString("title").take(80)
+        val at = if (due > 0) due else System.currentTimeMillis()
+        val note = Inbox.id("r:$id", at)
+        // Басқанда мәтіні қоңырау ішінде ашылады. Маэстро өзі дайындап беретін іс (go) бірден басталады
+        val open = if (o.has("go")) hub(ctx, id) else Inbox.open(ctx, note)
+        fun tell(t: String, lines: List<String>, snooze: Boolean, go: String = "#routine=$id", links: List<JSONObject> = emptyList()) {
+            Inbox.put(ctx, note, at, t, lines.joinToString("\n"), go, links)
+            if (!quiet) show(ctx, id, t, lines, open, snooze)
+        }
         when (o.optString("kind")) {
             "route" -> {
                 val to = o.optJSONObject("to") ?: return
@@ -106,32 +113,34 @@ object Routines {
                 val lines = mutableListOf<String>()
                 if (before > 0 && !snoozed) lines.add("$before минуттан кейін шығасың (${o.optString("time")})")
                 lines.add("Басып қалсаң, 2GIS жолды сызып береді")
-                val open = routeIntent(ctx, to.optDouble("lat"), to.optDouble("lon"), o.optString("mode"))
+                val way = routeIntent(ctx, to.optDouble("lat"), to.optDouble("lon"), o.optString("mode"))
                 // Алдымен хабарландыру: желі баяу болса да, уақытында шығады. Ауа райы кейін дыбыссыз қосылады
-                show(ctx, id, "Жолға шығу: $title", lines, open, true)
+                Inbox.put(ctx, note, at, "Жолға шығу: $title", lines.joinToString("\n"), "#routine=$id")
+                if (quiet) return
+                show(ctx, id, "Жолға шығу: $title", lines, way, true)
                 val w = Morning.weather(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)) ?: return
                 val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
                 // Қолданушы бұл арада жауып не басып қойса, қайта шығармаймыз
                 if (nm.activeNotifications.any { it.tag == "routine" && it.id == id.hashCode() })
-                    show(ctx, id, "Жолға шығу: $title", lines + w, open, true, true)
+                    show(ctx, id, "Жолға шығу: $title", lines + w, way, true, true)
             }
             "news" -> {
                 val topic = o.optString("topic").ifEmpty { "Қазақстан" }
                 val list = try { news(topic) } catch (e: Exception) { emptyList() }
                 if (list.isNotEmpty()) saveNews(ctx, id, list)
                 val lines = list.take(5).map { "• " + it.getString("t") }.ifEmpty { listOf("Жаңалық жүктелмеді: интернетті тексер") }
-                show(ctx, id, "Жаңалықтар: $topic", lines, hub(ctx, id), false)
+                tell("Жаңалықтар: $topic", lines, false, links = list)
             }
             "weather" -> {
                 val w = Morning.weather(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)) ?: "Ауа райы жүктелмеді: интернетті тексер"
-                show(ctx, id, title.ifEmpty { "Ауа райы" }, listOf(w), hub(ctx, id), false)
+                tell(title.ifEmpty { "Ауа райы" }, listOf(w), false)
             }
             "jobs" -> {
                 val n = Vacancies.check(ctx, o, !again && !snoozed)
                 // Портал жауап бермесе, бір сағаттан соң бір рет қана қайта көреміз
-                if (n == null) { if (again) once(ctx, id, 60) } else if (n.lines.isNotEmpty()) show(ctx, id, n.title, n.lines, hub(ctx, id), false)
+                if (n == null) { if (again) once(ctx, id, 60) } else if (n.lines.isNotEmpty()) tell(n.title, n.lines, false)
             }
-            else -> show(ctx, id, title, listOf(o.optString("text").take(300).ifEmpty { o.optString("time") }), hub(ctx, id), true)
+            else -> tell(title, listOf(o.optString("text").take(300).ifEmpty { o.optString("time") }), true)
         }
     }
 
@@ -183,7 +192,7 @@ object Routines {
             ctx, 2, Intent(ACTION, Uri.parse("groowin-routine://$id"), ctx, RoutineReceiver::class.java).putExtra("id", id).putExtra("once", true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        exact(ctx, System.currentTimeMillis() + minutes * 60_000L, pi)
+        Due.exact(ctx, System.currentTimeMillis() + minutes * 60_000L, pi)
     }
 
     /* ---------- Жаңалықтар ---------- */
@@ -245,7 +254,10 @@ class RoutineReceiver : BroadcastReceiver() {
             Routines.ACTION -> {
                 val pr = goAsync()
                 Thread {
-                    try { if (id != null) { val once = i.getBooleanExtra("once", false); Routines.fire(ctx, id, !once, once) } } catch (e: Exception) {}
+                    try {
+                        val once = i.getBooleanExtra("once", false); val at = i.getLongExtra("at", 0)
+                        if (id != null && (once || Wake.arrived(ctx, "r:$id", at))) Routines.fire(ctx, id, !once, once, at)
+                    } catch (e: Exception) {}
                     pr?.finish()
                 }.start()
             }

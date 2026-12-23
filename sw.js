@@ -1,6 +1,6 @@
 // Хабтың өз файлдарын сақтайды: желі болмаса да ашылады.
 // Файл өзгерсе, VERSION-ды көтер.
-const VERSION = 'groowin-hub-v77';
+const VERSION = 'groowin-hub-v78';
 const SHELL = [
   './',
   'index.html',
@@ -10,7 +10,7 @@ const SHELL = [
   'illustrations.js',
   'theme.js',
   'search-index.js',
-  'live.js',
+  'inbox.js', 'live.js',
   'account.js',
   'plans.js',
   'viz.js',

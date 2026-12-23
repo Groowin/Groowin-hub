@@ -113,8 +113,13 @@ class RoutinesTest {
         Routines.set(ctx, JSONArray(listOf(item("t", "todo", "21:00").put("text", "20 бет"))).toString())
         Routines.fire(ctx, "t")
         val i = shadowOf(nm.allNotifications.single().contentIntent).savedIntent
-        assertEquals("routine=t", i.data?.fragment)
+        // Мәтіні қоңырау ішінде ашылады
+        assertTrue(i.data?.fragment.orEmpty().startsWith("inbox=n"))
         assertEquals(MainActivity::class.java.name, i.component?.className)
+        // Маэстро өзі дайындайтын іс бірден басталады
+        Routines.set(ctx, JSONArray(listOf(item("g", "todo", "21:00").put("go", JSONObject().put("t", "say").put("v", "x")))).toString())
+        Routines.fire(ctx, "g")
+        assertTrue(nm.allNotifications.any { shadowOf(it.contentIntent).savedIntent.data?.fragment == "routine=g" })
     }
 
     @Test

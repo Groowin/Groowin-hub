@@ -199,7 +199,7 @@
   const alarms = {
     can: () => !!(window.GroowinApp && window.GroowinApp.setAlarm),
     // en-* — Groowin English-тің күнделікті еске салуы: Маэстро тізіміне кірмейді
-    list() { try { const d = JSON.parse(window.GroowinApp.alarms()); d.alarms = (d.alarms || []).filter((x) => !/^en-\d$/.test(x.id)); return d; } catch (e) { return null; } },
+    list() { try { const d = JSON.parse(window.GroowinApp.alarms()); d.alarms = (d.alarms || []).filter((x) => !/^(en-\d|test)$/.test(x.id)); return d; } catch (e) { return null; } },
     set(a) { try { return JSON.parse(window.GroowinApp.setAlarm(JSON.stringify(a))); } catch (e) { return { ok: false, error: e.message }; } },
   };
 
@@ -449,7 +449,7 @@
     const nl = projects.filter((p) => news[p.id] && news[p.id][0]);
     if (nl.length) {
       lines.push('\nСОҢҒЫ ӨЗГЕРІСТЕР:');
-      nl.forEach((p) => lines.push(`${p.title}: ${news[p.id][0].text} (${new Date(news[p.id][0].date).toISOString().slice(0, 10)})`));
+      nl.forEach((p) => lines.push(`${p.title}: ${news[p.id][0].text} (${iso(new Date(news[p.id][0].date))})`));
     }
 
     lines.push('\n' + PLATFORM);
@@ -1066,6 +1066,9 @@
     const calOk = app && window.GroowinApp.calPerm ? window.GroowinApp.calPerm() : app;
     const wxs = wx.read();
     const row = (ic, title, sub, tail) => `<li class="conn-row"><span class="conn-ic">${CONN_ICON[ic]}</span><span class="conn-txt"><b>${title}</b><small>${sub}</small></span>${tail}</li>`;
+    // Уақыты бар жол: сағаты мәтін астында, қосқышы басқа жолдардағыдай оң жақта
+    const timed = (title, k, on, time, yes, no) => row('bell', title, on ? yes : no, `<button type="button" class="conn-sw" role="switch" aria-checked="${!!on}" data-${k} aria-label="${title}: қосу не өшіру"><i></i></button>`)
+      .replace('</small></span>', '</small>' + (on && time ? `<input type="time" class="conn-time" data-${k}-time value="${time}" aria-label="${title} уақыты">` : '') + '</span>');
     box.innerHTML = [
       row('unem', 'Үнем', n ? `Шығындар қорытындысы · ${n} жазба` : 'Бұл құрылғыда әзірге жазба жоқ', sw('unem')),
       row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
@@ -1074,12 +1077,12 @@
         : calOk ? 'Маэстро телефон күнтізбесін көреді және оған жазады (Google-мен синхрон)'
         : permDenied.calendar ? 'Рұқсат берілмеді. Баптаудан «Күнтізбе» рұқсатын қос' : 'Қоссаң, телефон бір рет рұқсат сұрайды',
         !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>'),
-      row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
+      (window.groowinInbox && window.groowinInbox.row(CONN_ICON.bell)) || row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
-      app && window.GroowinApp.setMorning ? row('bell', 'Таңғы шолу' + (window.GroowinApp.morningTime ? ' ' + window.GroowinApp.morningTime() : ''), window.GroowinApp.morningOn() ? 'Күнде осы уақытта хабарлама: ауа райы, бүгінгі жоспар, мереке не тарихи күн' : 'Өшірулі. Қоссаң, күнде таңертең ауа райы, жоспар, мереке хабарланады',
-        `${window.GroowinApp.setMorningTime && window.GroowinApp.morningOn() ? `<input type="time" class="conn-time" data-morning-time value="${window.GroowinApp.morningTime()}" aria-label="Хабарлама уақыты">` : ''}<button type="button" class="conn-btn" data-morning>${window.GroowinApp.morningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
-      app && window.GroowinApp.setEvening ? row('bell', 'Кешкі сұрау ' + window.GroowinApp.eveningTime(), window.GroowinApp.eveningOn() ? 'Бүгінгі ісің бітті ме деп Маэстро өзі сұрайды. Іс болмаса, хабарлама келмейді' : 'Өшірулі. Қоссаң, кешке Маэстро бүгінгі істеріңді сұрайды',
-        `${window.GroowinApp.eveningOn() ? `<input type="time" class="conn-time" data-evening-time value="${window.GroowinApp.eveningTime()}" aria-label="Кешкі сұрау уақыты">` : ''}<button type="button" class="conn-btn" data-evening>${window.GroowinApp.eveningOn() ? 'Өшіру' : 'Қосу'}</button>`) : '',
+      app && window.GroowinApp.setMorning ? timed('Таңғы шолу', 'morning', window.GroowinApp.morningOn(), window.GroowinApp.setMorningTime && window.GroowinApp.morningTime(),
+        'Күнде осы уақытта: ауа райы, бүгінгі жоспар, мереке не тарихи күн', 'Өшірулі. Қоссаң, күнде таңертең ауа райы, жоспар, мереке хабарланады') : '',
+      app && window.GroowinApp.setEvening ? timed('Кешкі сұрау', 'evening', window.GroowinApp.eveningOn(), window.GroowinApp.eveningTime(),
+        'Бүгінгі ісің бітті ме деп Маэстро өзі сұрайды. Іс болмаса, хабарлама келмейді', 'Өшірулі. Қоссаң, кешке Маэстро бүгінгі істеріңді сұрайды') : '',
       habit.H && habit.H.can() ? habitRow(row) : '',
       app ? row('widget', 'Үй экраны виджеті', window.GroowinApp.hasWidget && window.GroowinApp.hasWidget() ? 'Орнатылған. Жоғары-төмен сырғытсаң, келесі шығады: жоспар, English сөзі, мереке, физика' : window.GroowinApp.canPinWidget && window.GroowinApp.canPinWidget() ? 'Бір ұзын плитка, сырғытсаң ауысады: жоспар, English сөзі, мереке, физика'
         : window.GroowinApp.pinWidget ? 'Үй экранын ұзақ бас → Виджеттер → Groowin' : 'Қосымшаны жаңарт: Профиль → жаңарту. Сосын үй экранын ұзақ бас → Виджеттер → Groowin',

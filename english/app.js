@@ -750,11 +750,13 @@
     if (!p.on) return;
     const [h, m] = p.time.split(':').map(Number);
     const nDue = due().length;
+    const p2 = (n) => String(n).padStart(2, '0');
     for (let i = 0; i < 7; i++) {
       const d = new Date(); d.setDate(d.getDate() + i); d.setHours(h, m, 0, 0);
-      if (d.getTime() <= Date.now() || (i === 0 && todayCount() > 0)) continue; // бүгін оқып қойса, мазаламаймыз
-      const text = i === 0 && nDue ? `${nDue} сөздің қайталау кезегі келді. 5 минут жетеді.` : REM_TEXT[(d.getDate()) % REM_TEXT.length];
-      try { A.setAlarm(JSON.stringify({ id: 'en-' + i, title: 'Groowin English', text, at: d.getTime() })); } catch (e) {}
+      const skip = d.getTime() <= Date.now() || (i === 0 && todayCount() > 0); // бүгін оқып қойса, мазаламаймыз
+      if (skip) d.setDate(d.getDate() + 7); // бұл күн келесі аптадан жалғасады
+      const text = i === 0 && !skip && nDue ? `${nDue} сөздің қайталау кезегі келді. 5 минут жетеді.` : REM_TEXT[(d.getDate()) % REM_TEXT.length];
+      try { A.setAlarm(JSON.stringify({ id: 'en-' + i, title: 'Groowin English', text, every: 7, at: `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(h)}:${p2(m)}` })); } catch (e) {}
     }
   }
   function remindHtml() {

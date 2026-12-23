@@ -130,6 +130,7 @@ object Jobs {
     }
 
     private fun notify(ctx: Context, id: String, title: String, text: String) {
+        Inbox.put(ctx, Inbox.id("job:$id", 0), System.currentTimeMillis(), title, text, "#job=$id")
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (!nm.areNotificationsEnabled()) return
         if (nm.getNotificationChannel(CH) == null)

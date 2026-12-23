@@ -165,9 +165,10 @@
     const read = store.get(READ_KEY, 0);
     const unread = projects.some((p) => latest(p.id) > Math.max(read, seenAt(p.id)));
     const dot = document.querySelector('#news-open .dot-new');
-    if (dot) dot.hidden = !unread;
+    const box = window.groowinInbox;
+    if (dot) dot.hidden = !unread && !(box && box.unread());
     const btn = $('news-open');
-    if (btn) btn.hidden = !Object.values(news).some((l) => l && l.length);
+    if (btn) btn.hidden = !(box && box.can()) && !Object.values(news).some((l) => l && l.length);
   }
 
   // Жоба астына жоба; әрқайсысында тек соңғы өзгеріс (тарих емес)
@@ -191,20 +192,26 @@
     }).join('');
   }
 
+  /** Қоңырауды ашу. target: хабарландырудан келген жазба (inbox.js) */
+  function openBell(target) {
+    const box = window.groowinInbox;
+    renderNews();
+    if (!$('news').open) $('news').showModal();
+    if (box) { box.render(target); box.seen(); }
+    store.set(READ_KEY, Date.now());
+    paint();
+  }
+  window.groowinBell = { open: openBell, paint };
+
   document.addEventListener('click', (e) => {
     const up = e.target.closest('[data-update]');
     if (up) { install(up.dataset.update); return; }
-    if (e.target.closest('#news-open')) {
-      renderNews();
-      $('news').showModal();
-      store.set(READ_KEY, Date.now());
-      paint();
-      return;
-    }
+    if (e.target.closest('#news-open')) { openBell(); return; }
     if (e.target.closest('#news-close') || e.target === $('news')) $('news').close();
   });
 
   paint();
+  if (window.groowinInbox) window.groowinInbox.hash();
   fetchNews().then((n) => { news = n; paint(); }).catch(() => {});
   checkUpdates();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdates(); });

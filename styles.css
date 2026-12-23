@@ -1157,6 +1157,7 @@ time.late { color: var(--accent-coral) !important; font-weight: 600; }
 .conn-on { font-size: .75rem; color: #3A8A4C; font-weight: 500; }
 .conn-mini { grid-column: 2 / -1; justify-self: start; padding: .3rem .7rem; border-radius: 999px; border: 1px dashed var(--line); background: none; color: var(--graphite); font: 400 .8125rem/1 var(--text); cursor: pointer; }
 .conn-sw { position: relative; width: 42px; height: 24px; border-radius: 999px; border: 0; background: var(--line); cursor: pointer; transition: background .2s; }
+.conn-sw::after { content: ''; position: absolute; inset: -10px -6px; } /* саусаққа ыңғайлы болуы үшін басылатын жері кеңірек */
 .conn-sw i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s; }
 .conn-sw[aria-checked="true"] { background: #3A8A4C; }
 .conn-sw[aria-checked="true"] i { transform: translateX(18px); }
@@ -1218,7 +1219,7 @@ html.gate-lock body > *:not(#gate):not(script):not(svg) { display: none !importa
 @media (max-width: 480px) { .adm-form { grid-template-columns: 1fr; } .adm-form .btn { justify-self: stretch; } }
 
 
-.conn-time { font: inherit; font-size: .8rem; padding: .25rem .4rem; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); margin-right: .35rem; }
+.conn-time { justify-self: start; margin-top: .45rem; min-height: 40px; padding: .25rem .6rem; font: 500 1rem/1 var(--text); border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
 .conn-ok { color: #1E8A4C; font-weight: 600; }
 
 .m-deep-note { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 1.25rem; background: rgba(28, 27, 25, .45); }
@@ -1331,3 +1332,28 @@ p.m-habit { font-weight: 500; }
 .m-eve li em { font: 500 .875rem/1.2 var(--text); color: var(--graphite); }
 .m-eve li.done em { color: #3A8A4C; }
 .m-eve .m-g-tail button { min-height: 40px; }
+
+/* ---------- Қоңырау: хабарламалар ---------- */
+.inbox-list, .inbox-links { list-style: none; margin: 0; padding: 0; }
+.inbox-item { padding: .9rem 0; border-top: 1px solid var(--line); display: grid; gap: .2rem; justify-items: start; }
+.inbox-item:first-child { border-top: 0; padding-top: .2rem; }
+.inbox-item.is-target { margin: .3rem -.75rem; padding: .9rem .75rem; border: 1px solid var(--accent-coral); border-radius: 14px; }
+.inbox-top { display: flex; align-items: center; gap: .6rem; }
+.inbox-top b { font-weight: 600; overflow-wrap: anywhere; }
+.inbox-item time { color: var(--graphite); font-size: .875rem; }
+.inbox-item p { margin: .2rem 0 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; }
+.inbox-item .conn-btn, .inbox-acts .conn-btn { margin-top: .5rem; }
+.inbox-links { width: 100%; }
+.inbox-links a { display: block; padding: .6rem 0; color: var(--ink); text-decoration: none; line-height: 1.35; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.inbox-links li:first-child a { border-top: 0; }
+.inbox-links small { display: block; color: var(--graphite); font-size: .8125rem; }
+.inbox-acts { display: flex; gap: .5rem; padding-bottom: .4rem; }
+.inbox-empty, .inbox-warn { color: var(--graphite); font-size: .9375rem; margin-bottom: 1rem; }
+.inbox-h { margin: 1.1rem 0 .7rem; padding-top: 1.1rem; border-top: 1px solid var(--line); font: 600 1rem/1.3 var(--text); }
+#inbox:empty + .inbox-h { margin-top: 0; padding-top: 0; border-top: 0; }
+#inbox .conn-btn, .conn-health .conn-btn { min-height: 40px; padding: .35rem .95rem; font-size: .875rem; white-space: nowrap; }
+.conn-more { grid-column: 1 / -1; display: grid; gap: .6rem; margin-top: .5rem; padding-top: .7rem; border-top: 1px solid var(--line); font-size: .875rem; line-height: 1.4; }
+.conn-more p { margin: 0; color: var(--graphite); }
+.conn-more .conn-bad { color: var(--accent-coral); }
+.conn-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.conn-steps li, .conn-test { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; }

@@ -62,7 +62,7 @@
     </a>
     <div class="top-actions">
       <div class="themes"></div>
-      <button class="icon-btn" id="news-open" type="button" aria-label="Жаңалықтар" title="Жаңалықтар" hidden>
+      <button class="icon-btn" id="news-open" type="button" aria-label="Хабарламалар" title="Хабарламалар" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/></svg>
         <span class="dot-new" hidden></span>
       </button>
@@ -186,10 +186,11 @@
 
   <dialog class="sheet" id="news" aria-labelledby="news-title">
     <div class="sheet-head">
-      <h2 id="news-title">Жаңалықтар</h2>
+      <h2 id="news-title">Хабарламалар</h2>
       <button class="finder-close" id="news-close" type="button">Жабу</button>
     </div>
-    <p class="sheet-note">Әр жобаның соңғы өзгерісі. Жаңасы бар жоба «Жаңа» деп белгіленеді, ашқанда белгі кетеді.</p>
+    <div id="inbox"></div>
+    <h3 class="inbox-h">Жобалардағы өзгеріс</h3>
     <ul class="news-list" id="news-list"></ul>
   </dialog>
 
@@ -241,6 +242,7 @@
   <script src="search-index.js"></script>
   <script src="illustrations.js"></script>
   <script src="app.js"></script>
+  <script src="inbox.js"></script>
   <script src="live.js"></script>
   <script src="account.js"></script>
   <script src="plans.js"></script>

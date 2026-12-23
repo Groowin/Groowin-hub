@@ -24,6 +24,7 @@ object Evening {
     private const val PREFS = "groowin"
     private const val CH = "groowin_evening"
     private const val URL = "https://groowin.github.io/Groowin-hub/#evening"
+    const val KEY = "evening"
     const val ACTION = "kz.groowin.hub.EVENING"
     private const val LATE_DAYS = 3
 
@@ -33,23 +34,24 @@ object Evening {
 
     fun set(ctx: Context, on: Boolean, h: Int, m: Int) {
         sp(ctx).edit().putBoolean("evening_on", on).putInt("evening_h", h.coerceIn(0, 23)).putInt("evening_m", m.coerceIn(0, 59)).apply()
+        Due.drop(ctx, KEY)
         schedule(ctx)
     }
 
-    private fun pending(ctx: Context) = PendingIntent.getBroadcast(
-        ctx, 9201, Intent(ACTION).setClass(ctx, EveningReceiver::class.java),
+    private fun pending(ctx: Context, at: Long = 0) = PendingIntent.getBroadcast(
+        ctx, 9201, Intent(ACTION).setClass(ctx, EveningReceiver::class.java).putExtra("at", at),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
     fun schedule(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        if (!on(ctx)) { am.cancel(pending(ctx)); return }
+        if (!on(ctx)) { am.cancel(pending(ctx)); Due.drop(ctx, KEY); return }
         val (h, m) = time(ctx).split(":").map { it.toInt() }
         val c = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, c.timeInMillis, pending(ctx))
+        Due.set(ctx, KEY, c.timeInMillis, pending(ctx, c.timeInMillis))
     }
 
     data class Item(val id: String, val title: String)
@@ -70,18 +72,21 @@ object Evening {
             .filter { it.title.isNotEmpty() }.take(8)
     }
 
-    fun fire(ctx: Context) {
+    fun fire(ctx: Context, at: Long = System.currentTimeMillis(), quiet: Boolean = false) {
         if (!on(ctx)) return
-        val l = items(ctx, System.currentTimeMillis())
+        val l = items(ctx, at)
+        if (l.isEmpty()) return
+        val one = l.size == 1
+        val title = if (one) "Күнің қалай өтті?" else "Бүгінгі ${l.size} ісің қалай болды?"
+        val text = if (one) "«${l[0].title}» бітті ме?" else l.joinToString("\n") { "• " + it.title }
+        Inbox.put(ctx, Inbox.id(KEY, at), at, title, text, "#evening")
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        if (l.isEmpty() || !nm.areNotificationsEnabled()) return
+        if (quiet || !nm.areNotificationsEnabled()) return
         if (nm.getNotificationChannel(CH) == null)
             nm.createNotificationChannel(NotificationChannel(CH, "Кешкі сұрау", NotificationManager.IMPORTANCE_HIGH))
-        val one = l.size == 1
-        val text = if (one) "«${l[0].title}» бітті ме?" else l.joinToString("\n") { "• " + it.title }
         val b = Notification.Builder(ctx, CH)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle(if (one) "Күнің қалай өтті?" else "Бүгінгі ${l.size} ісің қалай болды?")
+            .setContentTitle(title)
             .setContentText(if (one) text else l.joinToString(", ") { it.title })
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setCategory(Notification.CATEGORY_REMINDER)
@@ -103,10 +108,11 @@ object Evening {
     )
 }
 
-/** Кешкі дабыл, телефон қайта қосылғанда, қосымша жаңарғанда, уақыт өзгергенде */
+/** Кешкі дабыл. Телефон қосылғанда не уақыт ауысқанда қайта қоятын — WakeReceiver */
 class EveningReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
-        try { if (i.action == Evening.ACTION) Evening.fire(ctx) } catch (e: Exception) {}
+        val at = i.getLongExtra("at", 0)
+        try { if (i.action == Evening.ACTION && Wake.arrived(ctx, Evening.KEY, at)) Evening.fire(ctx, if (at > 0) at else System.currentTimeMillis()) } catch (e: Exception) {}
         try { Evening.schedule(ctx) } catch (e: Exception) {}
     }
 }
