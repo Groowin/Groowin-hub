@@ -1395,3 +1395,10 @@ p.m-habit { font-weight: 500; }
 .m-ev .ev { grid-template-columns: 2.9rem minmax(0, 1fr); }
 .m-body .m-ev .ev-list { list-style: none; margin: 0; padding: 0 .85rem; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
 .m-body .m-ev .ev { margin: 0; }
+
+/* Маэстро дайындаған хабарлама (WhatsApp, Telegram т.б. жіберуге) */
+.m-wa { margin-top: .8rem; padding: .9rem 1rem; border: 2px dashed var(--accent-green); border-radius: 6px; background: var(--wash-green); color: var(--ink); }
+.m-body .m-wa p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.m-wa small { display: block; margin-bottom: .35rem; font-size: .8125rem; }
+.m-wa-do { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.m-wa-do button { min-height: 44px; padding-inline: 1.1rem; }

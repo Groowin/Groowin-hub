@@ -268,13 +268,13 @@
       const sb = await platformDb();
       const r = await sb.from('lesson_plans').select('title,steps,updated_at').order('updated_at', { ascending: false }).limit(30);
       if (r.error) return { error: r.error.message };
-      return { plans: (r.data || []).map((p) => ({ title: p.title, steps: (p.steps || []).length, minutes: (p.steps || []).reduce((s, x) => s + (+x.d || 0), 0), updated: String(p.updated_at || '').slice(0, 10) })) };
+      return { plans: (r.data || []).map((p) => ({ title: p.title, steps: (p.steps || []).length, minutes: (p.steps || []).reduce((s, x) => s + (+x.d || 0), 0), updated: p.updated_at ? localDue({ due_at: p.updated_at }) : '' })) };
     },
     async my_planner() {
       const sb = await platformDb();
       const r = await sb.from('planner_items').select('*').order('created_at', { ascending: false }).limit(60);
       if (r.error) return { error: r.error.message };
-      return { items: (r.data || []).map((x) => ({ title: cut(x.title, 120), due: x.due_at ? String(x.due_at).slice(0, 16) : null, done: !!(x.done || x.done_at) })) };
+      return { items: (r.data || []).map((x) => ({ title: cut(x.title, 120), due: localDue(x), done: !!(x.done || x.done_at) })), note: 'due — қолданушының жергілікті уақыты, өзгертпей айт. Сағаты жоқ болса, сол күнге қойылған іс.' };
     },
     async my_materials(a) {
       const sb = await platformDb();
@@ -369,6 +369,13 @@
     my_materials: (a) => '📁 Материалдарды қарады' + (a && a.query ? `: «${cut(a.query, 40)}»` : ''),
     wiki: (a) => `🌐 Уикипедиядан іздеді: «${cut(a.query, 50)}»`,
   };
+  // Платформа мерзімді UTC-мен сақтайды: құрылғының өз уақытына ауыстырамыз. Сағаты қойылмаса, тек күні
+  function localDue(x) {
+    const d = x.due_at ? new Date(x.due_at) : null;
+    if (!d || isNaN(d)) return null;
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` + (x.has_time ? ` ${p(d.getHours())}:${p(d.getMinutes())}` : '');
+  }
   const SLOW = { jobs_search: 28000, city_events: 28000, web_search: 25000 }; // интернеттен іздейтіндер баяу
   async function runTool(t) {
     const fn = TOOLS[t.name];
@@ -699,6 +706,19 @@
   const intentBtn = (key) => (window.GroowinApp && window.GroowinApp.insertEvent ? `<button type="button" class="m-g-go" data-gintent="${esc(key)}">📅 Күнтізбе арқылы қосу</button>` : '');
   const intentTxt = '<span class="m-g-ok">Күнтізбе ашылды: «Сақтау» батырмасын бас</span>';
   const hm = (ms) => { const d = new Date(Number(ms)); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  // Дайын хабарлама: үзік сызықты төртбұрыш, астында «Жіберу» (телефон қосымша таңдатады)
+  const msgText = (a) => String(a.text || '').replace(/\*\*(.+?)\*\*/g, '*$1*').trim();
+  function msgCard(a, i, m) {
+    if (!msgText(a)) return '';
+    return `<div class="m-wa">${a.to ? `<small>${esc(a.to)}</small>` : ''}<p>${esc(msgText(a))}</p></div><div class="m-wa-do"><button type="button" class="m-g-go" data-msg="${m.at}:${i}">Жіберу</button><button type="button" class="m-g-open" data-gcopy="${m.at}:${i}">Көшіру</button></div>`;
+  }
+  function sendText(t) {
+    const app = window.GroowinApp, wa = 'https://wa.me/?text=' + encodeURIComponent(t);
+    if (app && app.shareText) return app.shareText(t);
+    if (app) { location.href = wa; return; } // ескі қосымша: бірден WhatsApp ашылады
+    if (navigator.share) return navigator.share({ text: t }).catch((e) => { if (e.name !== 'AbortError') window.open(wa, '_blank', 'noopener'); });
+    window.open(wa, '_blank', 'noopener');
+  }
   function mailCard(a, i, m) {
     const what = `✉️ ${esc(a.subject || 'Хат')}<small>${esc(a.to || 'алушы көрсетілмеген')}</small>`;
     return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail"><button type="button" class="m-g-go" data-mail="${m.at}:${i}">Gmail-да ашу</button><button type="button" class="m-g-open" data-gcopy="${m.at}:${i}">Көшіру</button></span></div>`;
@@ -866,6 +886,7 @@
     if (a && a.do === 'route') return routeCard(a, i, m);
     if (a && a.do === 'remind') { a.key = m.at + ':' + i; return remindCard(a); }
     if (a && a.do === 'email_draft') return mailCard(a, i, m);
+    if (a && a.do === 'message') return msgCard(a, i, m);
     if (!a || (a.do !== 'calendar_add' && a.do !== 'drive_save')) return '';
     const cal = a.do === 'calendar_add';
     const what = cal ? `📅 ${esc(a.title || 'Оқиға')}<small>${esc([a.date && plan.fmtDue ? a.date : '', a.time || ''].filter(Boolean).join(' · '))}</small>` : `📄 ${esc(a.title || 'Құжат')}<small>Құжат (Word, Google Docs ашады)</small>`;
@@ -1305,12 +1326,13 @@
 
   // Жіберілетін тарих: соңғы 16 хабарлама, ұзын жауаптар қысқартылады (модельге контекст көп қалады)
   function actNote(m) {
-    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'route' || a.do === 'jobs' || a.do === 'events'));
+    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'message' || a.do === 'route' || a.do === 'jobs' || a.do === 'events'));
     if (!acts.length) return '';
     return '\n[ЖҮЙЕ ЖАЗБАСЫ, қолданушы көрмейді: ' + acts.map((a) => {
       if (a.do === 'events') return `шара карточкасы көрсетілді (${a.city}): ` + (a.items || []).map((e) => `${e.day} ${e.time} ${e.title}`).join('; ');
       if (a.do === 'jobs') { const d = a.data || {}; return 'вакансия карточкасы көрсетілді: ' + Object.keys(JOB_SRC).map((k) => { const s = d[k] || {}; return `${JOB_SRC[k][0]} ${s.total || 0}` + (s.items || []).slice(0, 4).map((x, n) => ` (${n + 1}) ${x.title}, ${x.org}, ${pay(x)}${x.hours ? ', ' + x.hours + ' сағат' : ''}${x.until ? ', мерзімі ' + x.until : ''}`).join(';'); }).join(' | '); }
       if (a.do === 'route') return `жол «${a.to}» — ` + ((a.places || []).length ? `2GIS-те ашатын батырма көрсетілді (${a.places[0].name})` : 'мекенжай табылмады, 2GIS іздеу батырмасы көрсетілді');
+      if (a.do === 'message') return `хабарлама дайындалды, «Жіберу» батырмасы көрсетілді${a.to ? ', кімге: ' + a.to : ''}. Мәтіні: «${cut(msgText(a), 1500)}»`;
       if (a.do === 'email_draft') return `хат жобасы «${a.subject || ''}» — Gmail-да ашатын батырма көрсетілді`;
       if (a.do === 'remind' && a.cal === 'intent') return `ескерткіш «${a.title || a.text}» ${a.at} — хабарландыру қойылды; күнтізбеге қосу үшін телефон күнтізбесінің терезесі ашылды, қолданушы «Сақтау» басуы керек (расталмаған)`;
       if (a.do === 'remind' && a.cal === 'done' && syncBad(a.sync)) return `ескерткіш «${a.title || a.text}» ${a.at} — хабарландыру қойылды; телефонға жазылды, бірақ GOOGLE CALENDAR-ҒА ЖЕТПЕДІ (${SYNC_TXT[a.sync][0]}). Карточкада «Күнтізбе арқылы қосу» батырмасы бар`;
@@ -1519,6 +1541,12 @@
       window.GroowinApp.addEvent(JSON.stringify({ id: at + ':' + i, title: a.title, date: a.date, time: a.time || '', minutes: a.minutes || 45, remind: a.remind == null ? 15 : a.remind, note: a.note || '' }));
       return;
     }
+    const ms = e.target.closest('[data-msg]');
+    if (ms) {
+      const [at, i] = ms.dataset.msg.split(':'), m = chat.find((x) => String(x.at) === at), a = m && m.actions && m.actions[Number(i)];
+      if (a) sendText(msgText(a));
+      return;
+    }
     const gx = e.target.closest('[data-gtpl],[data-gdoc],[data-gcopy]');
     if (gx) {
       const [at, i] = (gx.dataset.gtpl || gx.dataset.gdoc || gx.dataset.gcopy).split(':');
@@ -1531,7 +1559,7 @@
         if (window.GroowinApp && window.GroowinApp.openExternal) window.GroowinApp.openExternal(u); else window.open(u, '_blank', 'noopener');
       } else if (gx.dataset.gdoc) G.docFile({ title: a.title, text: a.text || m.content });
       else {
-        const t = a.do === 'email_draft' ? (a.subject ? a.subject + '\n\n' : '') + (a.body || '') : (a.title ? a.title + '\n\n' : '') + (a.text || m.content);
+        const t = a.do === 'message' ? msgText(a) : a.do === 'email_draft' ? (a.subject ? a.subject + '\n\n' : '') + (a.body || '') : (a.title ? a.title + '\n\n' : '') + (a.text || m.content);
         (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { gx.textContent = 'Көшірілді ✓'; }).catch(() => { gx.textContent = 'Көшіру мүмкін болмады'; });
       }
       return;

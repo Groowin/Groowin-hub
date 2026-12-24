@@ -139,6 +139,12 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Маэстро дайындаған хабарлама: телефон қосымша таңдатады (WhatsApp, Telegram, SMS), жіберетін адамның өзі */
+        @JavascriptInterface fun shareText(text: String) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.take(20000))
+            runOnUiThread { try { startActivity(Intent.createChooser(send, "Хабарламаны жіберу")) } catch (_: Exception) {} }
+        }
+
         /** Маэстро жасаған құжатты .doc файл етіп бөлісу (Word, Google Docs, Telegram т.б.) */
         @JavascriptInterface fun shareDoc(name: String, html: String) {
             try {
