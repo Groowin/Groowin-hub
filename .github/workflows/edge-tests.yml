@@ -11,5 +11,5 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check --node-modules-dir=none --no-lock supabase/functions/research/index.ts supabase/functions/maestro/index.ts supabase/functions/hub/index.ts
+      - run: deno check --node-modules-dir=none --no-lock supabase/functions/research/index.ts supabase/functions/maestro/index.ts supabase/functions/hub/index.ts supabase/functions/events/index.ts
       - run: deno test -A --node-modules-dir=none --no-lock supabase/tests
