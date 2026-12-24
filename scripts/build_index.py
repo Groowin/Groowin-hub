@@ -3,6 +3,7 @@
 Қолдану: python3 scripts/build_index.py <groowin-site папкасы>
 GitHub Actions мұны күн сайын іске қосады (.github/workflows/index.yml).
 """
+import html
 import json
 import os
 import re
@@ -12,33 +13,39 @@ import urllib.parse
 site = sys.argv[1] if len(sys.argv) > 1 else '../groowin-site'
 labs = os.path.join(site, 'Physics-virtual')
 
-CHAPTERS = {
-    1: 'Кинематика', 2: 'Динамика', 3: 'Статика', 4: 'Сақталу заңдары',
-    5: 'Сұйықтар мен газдар механикасы', 6: 'Молекулалық-кинетикалық теория',
-    7: 'Жылу құбылыстары', 8: 'Термодинамика', 9: 'Агрегаттық күйлер',
-    10: 'Электростатика', 11: 'Тұрақты ток', 12: 'Әртүрлі ортадағы электр тогы',
-}
+BASE = 'https://groowin.github.io/groowin-site/'
+LAB = BASE + 'Physics-virtual/PhysicsLab.html'
 
 
-def order(name):
-    m = re.match(r'(\d+)\.(\d+) ', name)
-    return (0, int(m[1]), int(m[2]), name) if m else (1, 0, 0, name)
+def keywords(path):
+    """Зертхана бетінің сипаттамасынан іздеу сөздері: «7-сынып физикасы: <осы бөлігі>. …»"""
+    with open(path, encoding='utf-8') as f:
+        m = re.search(r'<meta name="description" content="([^"]*)"', f.read(20000))
+    text = html.unescape(m[1]) if m else ''
+    return text.split(':', 1)[1].split('. ')[0].strip(' .') if ':' in text else ''
 
+
+# PhysicsLab: тақырыптар тізімі беттің өзінде (const SECTIONS), сілтеме #id арқылы бірден зертхананы ашады
+with open(os.path.join(labs, 'PhysicsLab.html'), encoding='utf-8') as f:
+    page = f.read()
+sections = json.JSONDecoder().raw_decode(page.split('const SECTIONS=', 1)[1])[0]
 
 items = []
-for name in sorted((f[:-5] for f in os.listdir(labs) if f.endswith('.html')), key=order):
-    m = re.match(r'(\d+)\.(\d+) (.*)', name)
-    if m:
-        chapter = CHAPTERS.get(int(m[1]), f'{m[1]}-тарау')
-        title, hint = m[3], f'{chapter}, {m[1]}.{m[2]}'
-    else:
-        title, hint = name, 'Қосымша зертхана'
-    items.append({
-        'title': title,
-        'project': 'physics',
-        'hint': hint,
-        'url': 'https://groowin.github.io/groowin-site/Physics-virtual/' + urllib.parse.quote(name + '.html'),
-    })
+for s, (section, _, topics) in enumerate(sections, 1):
+    for t, (topic, grades, places, *extra) in enumerate(topics, 1):
+        for k, (place, name) in enumerate(places or [], 1):
+            own = extra[0].get('id') if extra and k == 1 else None
+            words = keywords(os.path.join(labs, name))
+            items.append({
+                'title': topic if k == 1 else f'{topic}: {place}',
+                'project': 'physics',
+                'hint': f'{section}, {place}, {", ".join(grades)}-сынып',
+                'keys': f'{name[:-5].split(" – ")[0]}, {words}'.strip(', '),
+                'url': f'{LAB}#{own or f"t{s}-{t}-{k}"}',
+            })
+# Беттің құрылымы өзгерсе, бос индекс жарияланбасын: ескісі сақталады
+if len(items) < 50:
+    sys.exit(f'PhysicsLab тізімі күмәнді: {len(items)} зертхана')
 
 # groowin-site түбіріндегі физика модельдері (3D және интерактив). Тек физикаға қатыстылары.
 EXTRA = [
@@ -59,12 +66,12 @@ EXTRA = [
 for f, title, hint in EXTRA:
     if os.path.exists(os.path.join(site, f + '.html')):
         items.append({'title': title, 'project': 'physics', 'hint': hint,
-                      'url': 'https://groowin.github.io/groowin-site/' + urllib.parse.quote(f + '.html')})
+                      'url': BASE + urllib.parse.quote(f + '.html')})
 
 head = '''/*
   Іздеу индексі: жобалардың ішіндегі нақты беттер.
   Жобаларды іздеу projects.js-тен өздігінен алынады; мұнда тек ішкі беттер.
-  Жол: { title, project (projects.js id), hint (қосымша мәтін), url }
+  Жол: { title, project (projects.js id), hint (қосымша мәтін), keys (тек іздеу сөздері), url }
   Бұл файлды scripts/build_index.py жасайды, қолмен өзгертпе.
 */
 window.GROOWIN_INDEX = [

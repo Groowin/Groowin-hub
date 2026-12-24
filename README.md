@@ -26,7 +26,7 @@ GitHub Pages: Settings → Pages → Branch `main`, папка `/ (root)`.
 - `projects.js` — жобалар тізімі
 - `illustrations.js` — қолмен салынған иконкалар
 - `manifest.webmanifest`, `sw.js`, `icons/` — PWA
-- `search-index.js` — іздеуге арналған ішкі беттер (Physics-virtual зертханалары)
+- `search-index.js` — іздеуге арналған ішкі беттер (PhysicsLab зертханалары мен физика модельдері)
 - `theme.js` — Ақ, Сүтті, Қара тақырыптары
 - `fonts/` — Unbounded және Onest (қазақ әріптерімен)
 

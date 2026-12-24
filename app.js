@@ -15,9 +15,12 @@
 
   const RECENT_KEY = 'groowin-recent';
   const RECENT_MAX = 6;
+  const live = new Set([...projects, ...pages].map((x) => x.url));
 
   function readRecent() {
-    try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch (e) { return []; }
+    // Ескі зертхана беттері жойылған: тізімде жоқ физика сілтемесі «Жалғастыруда» қалмасын
+    const alive = (r) => r && (r.project !== 'physics' || live.has(r.url));
+    try { return (JSON.parse(localStorage.getItem(RECENT_KEY)) || []).filter(alive); } catch (e) { return []; }
   }
   function remember(item) {
     const list = readRecent().filter((r) => r.url !== item.url);
@@ -126,7 +129,7 @@
   const searchable = [
     ...projects.filter((p) => p.url).map((p) => ({ ...projectItem(p), kind: 'project' })),
     ...pages.filter((x) => byId(x.project)).map((x) => ({ ...x, kind: 'page' })),
-  ].map((x) => ({ ...x, _t: norm(x.title), _h: norm([x.hint, byId(x.project).title].join(' ')) }));
+  ].map((x) => ({ ...x, _t: norm(x.title), _h: norm([x.hint, x.keys, byId(x.project).title, byId(x.project).desc].join(' ')) }));
 
   function find(q) {
     const tokens = norm(q).split(/\s+/).filter(Boolean);
@@ -141,10 +144,12 @@
           if (x._t.startsWith(t)) score += 4;
           else if (x._t.includes(' ' + t)) score += 3;
           else if (x._t.includes(t)) score += 2;
+          else if ((' ' + x._h).includes(' ' + t)) score += 1.5;
           else if (x._h.includes(t)) score += 1;
           else return null;
         }
-        if (x.kind === 'project') score += 1;
+        // «виртуалды физика» деп іздесе, жобаның өзі ішкі беттерінен бұрын тұрсын
+        if (x.kind === 'project') score += 4;
         return { x, score };
       })
       .filter(Boolean)

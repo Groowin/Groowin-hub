@@ -72,11 +72,13 @@
   /* ---------- Контекст: Маэстро не біледі ---------- */
 
   const decode = (u) => { try { return decodeURI(u); } catch (e) { return u; } };
+  // PhysicsLab зертханасы контексте қысқа кодпен беріледі: 77 толық сілтеме контексті толтырып жібереді
+  const short = (x) => { const h = x.url.split('/PhysicsLab.html#')[1]; return h ? 'lab:' + h : decode(x.url); };
   // Модель тек осы тізімдегі мекенжайларды аша алады
   function knownUrls() {
     const m = new Map();
     projects.forEach((p) => { if (p.url) m.set(p.url, { url: p.url, title: p.title, project: p.id, hint: p.desc }); });
-    pages.forEach((x) => m.set(decode(x.url), x));
+    pages.forEach((x) => { m.set(decode(x.url), x); m.set(x.url, x); m.set(short(x), x); });
     return m;
   }
 
@@ -436,8 +438,8 @@
     const groups = {};
     pages.forEach((x) => { (groups[x.project] = groups[x.project] || []).push(x); });
     Object.keys(groups).forEach((id) => {
-      lines.push(`\n${(byId(id) || { title: id }).title} ІШІНДЕГІ БЕТТЕР (атауы | тақырып | url):`);
-      groups[id].forEach((x) => lines.push(`${x.title} | ${x.hint || ''} | ${decode(x.url)}`));
+      lines.push(`\n${(byId(id) || { title: id }).title} ІШІНДЕГІ БЕТТЕР (атауы | тақырып | url; «lab:…» те url: page, lesson әрекетіне дәл сол күйінде жаз, жауап мәтініне жазба):`);
+      groups[id].forEach((x) => lines.push(`${x.title} | ${x.hint || ''} | ${short(x)}`));
     });
 
     const recent = window.groowinRecent ? window.groowinRecent.read() : [];
@@ -929,7 +931,7 @@
     const notes = (m.notes || []).map((n) => (typeof n === 'string' ? { text: n } : n))
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}" data-at="${m.at || ''}">
-      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(m.content)}${pics(m)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
+      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(String(m.content || '').replace(/ ?[([`]*\blab:[a-z0-9-]+[)\]`]*/g, ''))}${pics(m)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
     </li>`;
   }
   // Келесі сұраққа ұсыныс: тек соңғы жауаптың астында
