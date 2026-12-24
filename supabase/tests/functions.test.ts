@@ -86,3 +86,17 @@ Deno.test({ ...o, name: "зерттеу: ЖИ құласа, қате түсін�
   assertEquals(r.status, 502);
   assert(String(r.body.error).includes("бос емес"));
 } });
+
+Deno.test("Маэстроның қысқа нұсқасы сұраққа сай зертхананы біледі", async () => {
+  const { labs, small } = await import("../functions/maestro/index.ts");
+  const src = Deno.readTextFileSync(new URL("../../search-index.js", import.meta.url));
+  const pages = JSON.parse(src.slice(src.indexOf("[\n")).replace(/,\n\];\s*$/, "\n]")) as { title: string; hint: string; url: string }[];
+  const ctx = "Бүгін: дүйсенбі.\n\nPhysicsLab ІШІНДЕГІ БЕТТЕР:\n" + pages.filter((p) => p.url.includes("#")).map((p) => `${p.title} | ${p.hint} | lab:${p.url.split("#")[1]}`).join("\n") + "\n\nЕСІМДЕ: ештеңе";
+  const first = (q: string) => (labs(ctx, q)[0] || "").split("lab:")[1];
+  for (const [q, id] of [["Ом заңы бойынша зертхана тап", "t8-1-1"], ["архимед күшін көрсетші", "archimedes"], ["маятниктің тербелісін түсіндір", "pendulum"], ["Кирхгоф заңдары", "circuits"], ["еркін түсуді ашшы", "fall"], ["фотоэффекттің зертханасы", "photon"]]) {
+    if (first(q) !== id) throw new Error(`${q}: ${labs(ctx, q).join(" // ")}`);
+  }
+  if (labs(ctx, "сәлем, қалайсың?").length) throw new Error("жай сөзге зертхана шықпауы керек: " + labs(ctx, "сәлем, қалайсың?"));
+  const s = small(ctx, [{ role: "user", content: "Архимед күші зертханасын аш" }]);
+  if (!s[0].content.includes("lab:archimedes") || s[0].content.length > 5000) throw new Error("қысқа нұсқа: " + s[0].content.length);
+});

@@ -96,7 +96,9 @@
   }
 
   render('main', $('main-list'), 'Әзірге жоба жоқ.');
-  render('beta', $('beta-list'), 'Қазір сынақта жоба жоқ. Жаңалары осында пайда болады.');
+  // Сынақта жоба жоқ кезде Beta бөлімі көрінбейді, жаңасы қосылғанда өзі шығады
+  if (projects.some((p) => (p.stage || 'beta') === 'beta')) render('beta', $('beta-list'), '');
+  else document.querySelector('.shelf-beta').hidden = true;
   $('year').textContent = new Date().getFullYear();
 
   function renderRecent() {

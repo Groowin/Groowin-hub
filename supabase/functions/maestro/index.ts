@@ -149,9 +149,23 @@ const SMALL = `Сен — Маэстро, Groowin ішіндегі көмекш�
 {"do":"remember","fact":"<адам туралы ұзақ керек дерек>"}
 {"do":"open","id":"platform"}
 Дерек керек болса, құрал шақыр: {"do":"tool","name":"<атауы>","args":{...}}, нәтижесі келесі хабарламада келеді. Құралдар: library_search {"query"} (кітапхана: мәтін, кітап атауы, автор), my_materials {"query"} (қолданушының файлдары), my_lessons {}, web_search {"query"}, wiki {"query"}, weather {"city"}, jobs_search {"profession":"<орысша>","city":"<орысша>"} (мамандығы мен қаласы белгілі болса).`;
+// Қысқа нұсқаға зертханалардың бәрі сыймайды: сұраққа сәйкес бесеуі ғана беріледі
+export function labs(ctx: string, q: string): string[] {
+  const words = (t: string) => t.toLowerCase().match(/[\p{L}]+/gu) || [];
+  const rows = ctx.split("\n").filter((x) => / \| lab:[a-z0-9-]+$/.test(x)).map((row) => ({ row, w: words(row.split(" | lab:")[0]), n: 0 }));
+  for (const t of new Set(words(q))) {
+    if (t.length < 2 || /^(физика|зертхана|тәжірибе|тақырып|сынып)/.test(t)) continue;
+    const stem = t.slice(0, Math.max(4, t.length - 3)); // жалғаулар: «күшінің» → «күші»
+    const hit = rows.filter((x) => x.w.some((w) => (t.length < 4 ? w === t : w.startsWith(stem))));
+    hit.forEach((x) => { x.n += 1 / hit.length; });
+  }
+  return rows.filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 5).map((x) => x.row);
+}
 export function small(ctx: string, msgs: { role: string; content: string }[]) {
   const part = (h: string, n: number) => { const i = ctx.indexOf(h); return i < 0 ? "" : ctx.slice(i, i + n).split("\n\n")[0]; };
-  const c = [ctx.split("\n\n")[0].slice(0, 700), part("ЕСІМДЕ", 700), part("БҮГІН НАЗАР АУДАР", 400)].filter(Boolean).join("\n");
+  const found = labs(ctx, msgs.filter((m) => m.role === "user").slice(-2).map((m) => m.content.slice(0, 600)).join(" "));
+  const c = [ctx.split("\n\n")[0].slice(0, 700), part("ЕСІМДЕ", 700), part("БҮГІН НАЗАР АУДАР", 400)].filter(Boolean).join("\n")
+    + (found.length ? '\nЗЕРТХАНАЛАР (сұраққа сай болса, біреуін actions ішінде ұсын: {"do":"page","url":"lab:…","title":"<атауы>"}; кодты дәл көшір):\n' + found.join("\n") : "");
   const l = msgs.slice(-5);
   return [{ role: "system", content: SMALL + "\n\nКОНТЕКСТ:\n" + c }, ...l.map((m, i) => ({ role: m.role, content: m.content.slice(0, i === l.length - 1 ? 3500 : 700) }))];
 }
