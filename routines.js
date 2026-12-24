@@ -163,6 +163,7 @@
     const list = read().sort((a, b) => (a.time < b.time ? -1 : 1));
     const nx = list.filter((x) => x.on).map((x) => ({ x, w: when(x) })).filter((y) => y.w).sort((a, b) => a.w.t - b.w.t)[0];
     pane.innerHTML = `<div class="rt-scroll"><div class="rt-wrap">
+      ${window.groowinEvents ? window.groowinEvents.entry() : ''}
       ${list.length ? `<div class="rt-top"><p>${nx ? `Келесі: <b>${esc(nx.x.title)}</b>, ${nx.w.day} ${nx.x.time}` : 'Қосулы іс жоқ'}</p>
         <button type="button" class="btn btn-ink pl-new" data-r-add>${svg('<path d="M12 5v14M5 12h14"/>')}Қосу</button></div>`
       : '<div class="rt-hello"><h3>Күнде не қайталанады?</h3><p>Біреуін таңда, уақытын қой. Қалғанын телефон есіңе салады.</p></div>'}
@@ -213,6 +214,7 @@
   }
   function render() {
     if (pane.hidden) return;
+    if (window.groowinEvents && window.groowinEvents.on) return window.groowinEvents.render();
     if (A) { try { status = JSON.parse(A.routineStatus()); } catch (e) {} }
     if (ed) renderEdit(); else renderList();
   }

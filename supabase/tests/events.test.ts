@@ -47,6 +47,7 @@ Deno.test("құлаған бет: екеуіне дейін шыдайды, ар
   const get = (bad: number) => { let n = 0; return (p: string) => { if (p === "almaty") return Promise.resolve(page({ "home-blocks:almaty": { blocks: [] } })); return n++ < bad ? Promise.reject(new Error("503")) : Promise.resolve(list(row(1, "Концерт", "25 декабря"))); }; };
   assertEquals((await load("almaty", get(2), now))?.length, 1);
   assertEquals(await load("almaty", get(3), now), null);
+  assertEquals(await load("oral", (p: string) => Promise.resolve(p === "uralsk" ? page({ "home-blocks:uralsk": { blocks: [] } }) : null), now), []);
 });
 Deno.test("қолмен қосу: тексеру мен рұқсат", async () => {
   const ok = { op: "add", city: "oral", cat: "concert", title: "Алаңдағы концерт", day: "2099-01-05", time: "18:00", place: "Орталық алаң", price: 0 };

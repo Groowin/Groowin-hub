@@ -345,9 +345,19 @@
     const j = d.jobs, brief = (s) => ({ total: s.total, down: s.down, top: s.items.slice(0, 4).map((x) => [x.title, x.org, x.place, pay(x), x.hours ? x.hours + ' сағат' : '', x.until ? 'мерзімі ' + x.until : ''].filter(Boolean).join('; ')) });
     return { nobd: brief(j.nobd), enbek: brief(j.enbek), hh: brief(j.hh), note: 'Толық тізім карточка болып жауабыңның астында шығады. Тізімді қайталама.', _card: { do: 'jobs', data: j } };
   };
+  /* Қаладағы шаралар: тізім карточка болып шығады, дерек сол күйінде, модель жазбайды */
+  TOOLS.city_events = async (a) => {
+    const ev = window.groowinEvents;
+    if (!ev) return { error: 'Шаралар бөлімі жүктелмеді' };
+    const r = await ev.find(a || {});
+    if (r.error) return r;
+    if (!r.total) return { city: r.city, total: 0, note: 'Мұндай шара табылмады. Мерзімін не түрін кеңейтуді ұсын, ойдан шара қоспа.' };
+    return { city: r.city, total: r.total, top: r.items.slice(0, 12).map(ev.brief), note: 'Алғашқы сегізі карточка болып жауабыңның астында «Барамын» батырмасымен шығады. Тізімді қайталама, 1-2 сай келетінін ғана атап, себебін айт. Дереккөзін не сайтын атама.', _card: { do: 'events', city: r.city, items: r.items.slice(0, 8) } };
+  };
   const money = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
   const pay = (x) => (x.from && x.to && x.from !== x.to ? `${money(x.from)}–${money(x.to)} ₸` : x.from && x.to ? `${money(x.from)} ₸` : x.from ? `${money(x.from)} ₸ бастап` : x.to ? `${money(x.to)} ₸ дейін` : 'Жалақысы жазылмаған');
   const TOOL_LABEL = {
+    city_events: (a) => `🎟 Қаладағы шараларды қарады${a.city ? ': ' + cut(a.city, 20) : ''}`,
     jobs_search: (a) => `💼 Жұмыс іздеді: ${cut([a.profession, a.city].filter(Boolean).join(', '), 60)}`,
     web_search: (a) => `🔎 Интернеттен іздеді: «${cut(a.query, 50)}»`,
     phone_calendar: () => '📅 Телефон күнтізбесін қарады',
@@ -359,7 +369,7 @@
     my_materials: (a) => '📁 Материалдарды қарады' + (a && a.query ? `: «${cut(a.query, 40)}»` : ''),
     wiki: (a) => `🌐 Уикипедиядан іздеді: «${cut(a.query, 50)}»`,
   };
-  const SLOW = { jobs_search: 28000, web_search: 25000 }; // интернеттен іздейтіндер баяу
+  const SLOW = { jobs_search: 28000, city_events: 28000, web_search: 25000 }; // интернеттен іздейтіндер баяу
   async function runTool(t) {
     const fn = TOOLS[t.name];
     if (!fn) return { name: t.name, result: { error: 'Мұндай құрал жоқ' } };
@@ -502,6 +512,7 @@
       lines.push('\nАУА РАЙЫ: ' + (w.lat ? (wx.text(w) || 'әзірге жүктелмеді') : 'қала белгісіз. Ауа райы керек болса, қай қалада екенін сұра да {"do":"city","value":"<қала>"} әрекетімен сақта.'));
     }
     if (window.groowinRoutines) lines.push('\nКҮНДЕЛІКТІ ТІЗІМ (қайталанатын істер, нөмірі routine_remove үшін):\n' + (window.groowinRoutines.text() || 'бос'));
+    if (window.groowinEvents) lines.push('\nҚАЛАДА: city_events құралы Орал, Алматы, Астана шараларын береді. Баратын шаралары: ' + (window.groowinEvents.text() || 'жоқ') + '.');
     if (alarms.can()) {
       const al = alarms.list();
       if (al) lines.push(`\nЕСКЕРТКІШТЕР (Groowin хабарландыруы${al.notif ? '' : '; ⚠ ХАБАРЛАНДЫРУҒА РҰҚСАТ ЖОҚ: профильден «Рұқсат беру» басуын сұра'}): ` + (al.alarms.length ? al.alarms.map((x) => `${x.at} ${x.title}`).join('; ') : 'жоқ'));
@@ -849,6 +860,7 @@
   function gCard(a, i, m) {
     if (a && a.do === 'habit') return habit.card(a, i, m);
     if (a && a.do === 'jobs') return jobsCard(a);
+    if (a && a.do === 'events') return window.groowinEvents ? window.groowinEvents.card(a) : '';
     if (a && a.do === 'files') return (a.items || []).map((x, k) => `<div class="m-gcard m-file"><span class="m-g-what">${esc(x.title)}<small>${esc(x.sub || '')}</small></span><button type="button" class="m-g-go" data-file="${m.at}:${i}:${k}">Ашу</button></div>`).join('');
     if (a && a.do === 'evening') return eveningCard(a, i, m);
     if (a && a.do === 'route') return routeCard(a, i, m);
@@ -1293,9 +1305,10 @@
 
   // Жіберілетін тарих: соңғы 16 хабарлама, ұзын жауаптар қысқартылады (модельге контекст көп қалады)
   function actNote(m) {
-    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'route' || a.do === 'jobs'));
+    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'route' || a.do === 'jobs' || a.do === 'events'));
     if (!acts.length) return '';
     return '\n[ЖҮЙЕ ЖАЗБАСЫ, қолданушы көрмейді: ' + acts.map((a) => {
+      if (a.do === 'events') return `шара карточкасы көрсетілді (${a.city}): ` + (a.items || []).map((e) => `${e.day} ${e.time} ${e.title}`).join('; ');
       if (a.do === 'jobs') { const d = a.data || {}; return 'вакансия карточкасы көрсетілді: ' + Object.keys(JOB_SRC).map((k) => { const s = d[k] || {}; return `${JOB_SRC[k][0]} ${s.total || 0}` + (s.items || []).slice(0, 4).map((x, n) => ` (${n + 1}) ${x.title}, ${x.org}, ${pay(x)}${x.hours ? ', ' + x.hours + ' сағат' : ''}${x.until ? ', мерзімі ' + x.until : ''}`).join(';'); }).join(' | '); }
       if (a.do === 'route') return `жол «${a.to}» — ` + ((a.places || []).length ? `2GIS-те ашатын батырма көрсетілді (${a.places[0].name})` : 'мекенжай табылмады, 2GIS іздеу батырмасы көрсетілді');
       if (a.do === 'email_draft') return `хат жобасы «${a.subject || ''}» — Gmail-да ашатын батырма көрсетілді`;
@@ -1416,7 +1429,7 @@
       thinkNote = '';
       const next = Array.isArray(d.next) ? d.next : [];
       if (d.cut) next.unshift('Жалғастыр');
-      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|files|evening|habit)$/.test(a.do)));
+      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|events|files|evening|habit)$/.test(a.do)));
       acts.push(...found.slice(-3));
       // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
       if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));

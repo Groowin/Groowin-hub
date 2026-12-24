@@ -16,7 +16,7 @@ import java.util.Calendar
 
 /**
  * Таңғы шолу: күн сайын ~06:10-да бір хабарлама. Ішінде: ауа райы, бүгінгі жоспар,
- * мереке не тарихи күн, жақын мерекеге дейінгі күн саны. Сайт ауа райы қаласын
+ * мереке не тарихи күн, жақын мерекеге дейінгі күн саны, жұмада демалыстағы шаралар (CityEvents.kt). Сайт ауа райы қаласын
  * GroowinApp.setWidget("geo", {lat,lon,city}) арқылы береді. Рұқсат/интернет жоқ болса,
  * ауа райынсыз да шығады. Дабылды қайта қою және келмей қалғанын табу — Wake.kt.
  */
@@ -30,10 +30,10 @@ object Morning {
     // «ай-күн» -> атау. Жылжымалы мерекелер (Ораза айт, Құрбан айт) мұнда жоқ: күні жыл сайын ауысады.
     val HOLIDAYS = mapOf(
         "01-01" to "Жаңа жыл", "01-02" to "Жаңа жыл мерекесінің екінші күні", "01-07" to "Рождество",
-        "03-08" to "Халықаралық әйелдер күні", "03-21" to "Наурыз мерекесі", "03-22" to "Наурыз мейрамы: ұлыстың ұлы күні",
+        "03-08" to "Халықаралық әйелдер күні", "03-15" to "Конституция күні", "03-21" to "Наурыз мерекесі", "03-22" to "Наурыз мейрамы: ұлыстың ұлы күні",
         "03-23" to "Наурыз мерекесінің үшінші күні", "05-01" to "Қазақстан халқының бірлігі күні",
         "05-07" to "Отан қорғаушы күні", "05-09" to "Жеңіс күні", "07-06" to "Астана күні",
-        "08-30" to "Қазақстан Республикасының Конституциясы күні", "09-01" to "Білім күні",
+        "09-01" to "Білім күні",
         "10-05" to "Дүниежүзілік ұстаздар күні", "10-25" to "Республика күні", "12-16" to "Тәуелсіздік күні",
     )
 
@@ -173,9 +173,9 @@ object Morning {
         if (sp.getString("morning_told", "") == today || ymd(Calendar.getInstance().apply { timeInMillis = at }) != today) return
 
         val k = key(c)
-        fun text(w: String?) = listOfNotNull(
+        fun text(w: String?, ev: String? = null) = listOfNotNull(
             HOLIDAYS[k]?.let { "🎉 Бүгін: $it" }, HISTORY[k]?.let { "📜 Тарихта бүгін: $it" }, w?.let { "🌤 $it" },
-            "📅 " + planLine(sp, today), if (HOLIDAYS[k] == null) upcoming(c)?.let { "⏳ $it" } else null
+            "📅 " + planLine(sp, today), ev, if (HOLIDAYS[k] == null) upcoming(c)?.let { "⏳ $it" } else null
         ).joinToString("\n")
 
         val title = "Қайырлы таң! ${c.get(Calendar.DAY_OF_MONTH)} ${MONTH[c.get(Calendar.MONTH)]}"
@@ -184,10 +184,12 @@ object Morning {
         Inbox.put(ctx, id, at, title, text(null), "#plan")
         if (!quiet) notify(ctx, id, title, text(null), false)
         sp.edit().putString("morning_told", today).apply()
-        val w = weather(sp) ?: return
-        Inbox.put(ctx, id, at, title, text(w), "#plan")
+        val w = weather(sp)
+        val ev = if (c.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY) CityEvents.weekend(sp, c) else null
+        if (w == null && ev == null) return
+        Inbox.put(ctx, id, at, title, text(w, ev), "#plan")
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        if (!quiet && nm.activeNotifications.any { it.id == 9103 }) notify(ctx, id, title, text(w), true)
+        if (!quiet && nm.activeNotifications.any { it.id == 9103 }) notify(ctx, id, title, text(w, ev), true)
     }
 
     private fun notify(ctx: Context, id: String, title: String, text: String, update: Boolean) {

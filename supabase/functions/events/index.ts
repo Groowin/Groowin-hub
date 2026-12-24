@@ -33,15 +33,17 @@ async function admin(token: string): Promise<string | null> {
 }
 
 /* ---------- Афишаны жаңарту ---------- */
-async function page(path: string): Promise<string> {
+async function page(path: string): Promise<string | null> {
   const r = await fetch(SITE + path, { headers: { "User-Agent": "GroowinHub/1.0" }, signal: AbortSignal.timeout(20000) });
+  // Бос санат 404 қайтарады: ол қате емес, шара жоқ деген сөз
+  if (r.status === 404 && path.includes("/")) { await r.body?.cancel(); return null; }
   if (!r.ok) { await r.body?.cancel(); throw new Error(path + " " + r.status); }
   return r.text();
 }
 export async function load(city: string, get = page, now = Date.now()): Promise<Ev[] | null> {
   const jobs: (() => Promise<Ev[]>)[] = [
-    ...PAGES.map(([p, cat]) => async () => feed(await get(`${CITY[city]}/${p}`), cat, now)),
-    async () => main(await get(CITY[city]), now),
+    ...PAGES.map(([p, cat]) => async () => { const h = await get(`${CITY[city]}/${p}`); return h ? feed(h, cat, now) : []; }),
+    async () => main((await get(CITY[city])) ?? "", now),
   ];
   const out: Ev[][] = jobs.map(() => []);
   let next = 0, bad = 0;
