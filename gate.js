@@ -31,10 +31,13 @@
     const r = okReturn(new URLSearchParams(location.search).get('return') || '');
     if (r) wr(RET, { url: r, at: Date.now() });
   }
+  const waiting = () => { const o = rd(RET, null); return !!(inHub && o && o.url && Date.now() - (o.at || 0) < 15 * 60e3 && okReturn(o.url)); };
+  let leaving = false;   // өнімге қайтып барамыз: қатар жүрген екінші тексеріс аккаунттан шығарып жібермесін
   function goBack() {
-    const o = rd(RET, null);
+    const ok = waiting(), o = rd(RET, null);
     try { localStorage.removeItem(RET); } catch (e) {}
-    if (o && o.url && Date.now() - (o.at || 0) < 15 * 60e3 && okReturn(o.url)) location.replace(o.url);
+    if (ok) { leaving = true; location.replace(o.url); }
+    return ok;
   }
 
   /* ---------- Токен ---------- */
@@ -98,12 +101,16 @@
   }
 
   async function check() {
+    if (leaving) return;
     if (!rd(TOKEN_KEY, null)) { lock('signin'); return; }
     if (state !== 'ok') paint('check');
     try {
       const d = await call('me');
+      if (leaving) return;
       if (d.signin) { if (lastWhy) console.warn('gate', lastWhy); lock('signin'); }
       else if (d.allowed) onOk(d);
+      // Аккаунты бар, бірақ хабтың өзіне рұқсаты жоқ: өнімге (PhysicsLab) сол аккаунтпен қайтады
+      else if (inHub && goBack()) return;
       else { if (lastWhy) console.warn('gate', lastWhy); try { await window.groowinAccount.signOut(); } catch (e) {} lock('denied', d.email); }
     } catch (e) {
       // Желі жоқ: бұрын рұқсат болса ашық қалады, болмаса қайталау батырмасы
@@ -123,7 +130,7 @@
       const google = `<button type="button" class="gate-btn" data-gate-google>${GOOGLE}<span>Google арқылы кіру</span></button>`;
       const body = {
         check: '<p class="gate-text">Тексеріп жатырмыз…</p>',
-        signin: google,
+        signin: (waiting() ? '<p class="gate-text">Жобаны ашу үшін алдымен аккаунтыңа кір</p>' : '') + google,
         denied: `<p class="gate-deny" role="alert">Рұқсат жоқ</p>${google}`,
         offline: `<p class="gate-text">Интернет жоқ</p>
           <button type="button" class="gate-btn" data-gate-retry><span>Қайта тексеру</span></button>`,
