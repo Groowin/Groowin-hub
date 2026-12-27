@@ -151,6 +151,8 @@ Deno.test("lint: ЖИ нақты жіберген қателерді ұстай�
   assert(/"nope"/.test(lint(doc("const $=id=>document.getElementById(id);$('go').onclick=1;$('nope').onclick=2"))[0]));
   assertEquals(lint(doc("document.body.innerHTML+=[1,2].map(i=>`<b id=\"c-${i}\">`);document.getElementById('c-1')")), []);
   assert(/slider "m"/.test(lint(doc("K.ranges()", '<input type="range" id="m">'))[0]) && /K\.boom/.test(lint(doc("K.boom(1)"))[0]));
+  assert(/K\.planets/.test(lint(doc("const p=[{name:'Юпитер',a:2.5}]"))[0]));
+  assertEquals(lint(doc("K.planets.forEach(p=>K.orbit(p.a,34,150));const n='Юпитер',o={r:4}")), []);
   assertEquals(lint(doc("m.oninput=()=>1", '<input type="range" id="m">')), []);
   // Синтаксисі бұзық жауап қабылданбайды, қалған қате түзетушіге тізіммен барады
   const bad = doc("const loop=K.loop(dt=>{})"), ok = doc("const loop=K.loop(dt=>{});loop.start()");

@@ -25,8 +25,9 @@ export function lint(code: string): string[] {
     const n = m[1].replace(/\$/g, "\\$");
     if (!new RegExp(`\\b${n}\\s*\\.\\s*(?:start|toggle)\\b`).test(js)) out.push(`The animation loop "${m[1]}" is never started: call ${m[1]}.start() (or .toggle()) in the start button handler.`);
   }
-  const has = new Set(["color", "alpha", "num", "stage", "loop", "text", "arrow", "ball", "box", "car", "shadow", "ground", "ruler", "graph", "burst", "sound", "ranges", "scene", "marks"]);
+  const has = new Set(["color", "alpha", "num", "stage", "loop", "text", "arrow", "ball", "box", "car", "shadow", "ground", "ruler", "graph", "burst", "sound", "ranges", "scene", "marks", "orbit"]);
   for (const f of new Set([...js.matchAll(/\bK\.(\w+)\s*\(/g)].map((m) => m[1]))) if (!has.has(f)) out.push(`K.${f} does not exist in the kit.`);
+  if (/Юпитер|Jupiter|Нептун|Сатурн/.test(js) && /\b(?:a|dist|au|r|orbit)\s*:\s*\d/i.test(js) && !/K\.planets/.test(js)) out.push("Planet data is typed by hand and is often wrong: use K.planets (real a in AU, T in years, km, color) and K.orbit(p.a, rMin, rMax) for the drawing.");
   const loose = /querySelectorAll|\.(?:elements|children)\b|FormData|addEventListener\(\s*["'](?:input|change)["']/.test(js);
   for (const m of html.matchAll(/<input\b[^>]*type\s*=\s*["']?range[^>]*>/gi)) {
     const id = /\bid\s*=\s*["']?([\w-]+)/.exec(m[0])?.[1];
