@@ -35,8 +35,8 @@ const TIERS: Record<Tier, M[]> = {
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
   code: NEMC.think ? [NEMC, NEMU] : [NEMC],
-  coder2: NEMC.think ? [F38, GLM, F36, LITE] : [F38, F36, LITE],
-  coder3: [G120], // минутына 8000 токен: шағын бағдарлама ғана сыяды, сондықтан соңғы амал
+  coder2: NEMC.think ? [F38, GLM, F36] : [F38, F36],
+  coder3: [LITE, G120], // тез, бірақ әлсіздеу (G120-ға шағын бағдарлама ғана сыяды): мықтылары шықпаса ғана
 };
 
 const keysOf = (base: string) => [base, base + "_2"].filter((k, i, a) => env(k) && a.findIndex((x) => env(x) === env(k)) === i);

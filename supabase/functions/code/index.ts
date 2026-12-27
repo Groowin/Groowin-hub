@@ -36,6 +36,7 @@ QUALITY:
 - Games: clear start, score, end and restart, playable by touch.
 - The page has no LaTeX or Markdown renderer: never write $...$, \\frac, ** in visible text. Write formulas with HTML (<sub>, <sup>, ·, √, Δ), for example x = x<sub>0</sub> + v·t.
 - On a phone the main canvas or game and the start button must be visible without scrolling. Put sliders and formulas below them.
+- A moving object never leaves the picture: stop the run at the edge or shift the view with it.
 - When a run ends, the start button must begin again from zero. Changing a slider updates the picture at once.
 - Show the physics, not only a moving object: for motion leave marks at equal time intervals, draw the vectors, plot the graph next to it.
 - Design: choose 3-5 colours that fit this topic, one clear accent, generous spacing, no emoji, no decorative cards inside cards. Do not default to dark navy with cyan. All interface text in the user's language (Kazakh by default).
@@ -96,12 +97,12 @@ async function write(job: Job, tries: number, onText: (t: string) => void): Prom
   if (part) messages.push({ role: "assistant", content: part }, { role: "user", content: "Your answer was cut off. Continue exactly from the next character. Output only the remaining text: no title, no plan, no opening fence, no repetition." });
   const full = (t: string) => (part ? join(part, t) : t);
   const good = (t: string) => { const e = extract(full(t)); return !!e && (e.lang === "html" || (job.lang ?? "") === "" || job.lang !== "html"); };
-  const until = Date.now() + 132e3, ac = new AbortController();
+  const until = Date.now() + 104e3, ac = new AbortController();
   const got = ["", ""];
   const seen = (i: number) => (t: string) => { got[i] = t; if (t.length >= got[1 - i].length) onText(full(t)); };
   const base = { messages, maxTokens: 32000, temperature: kind === "fix" ? 0.1 : 0.3, whole: true, accept: good, until, effort: "low" as const, signal: ac.signal };
-  const nem = () => llm({ ...base, tier: "code", tag: "code " + kind, each: 130e3, first: 70e3, idle: 30e3, onText: seen(0) });
-  const alt = () => llm({ ...base, tier: "coder2", tag: "code2 " + kind, each: 110e3, first: 40e3, onText: seen(1) });
+  const nem = () => llm({ ...base, tier: "code", tag: "code " + kind, each: 104e3, first: 60e3, idle: 30e3, onText: seen(0) });
+  const alt = () => llm({ ...base, tier: "coder2", tag: "code2 " + kind, each: 100e3, first: 40e3, onText: seen(1) });
   let r: LlmOut;
   try {
     // Қатені түзетуде қосалқы үлгілер мықтырақ, сондықтан олар бірінші. Қайталағанда екеуі бірге басталады
@@ -110,9 +111,8 @@ async function write(job: Job, tries: number, onText: (t: string) => void): Prom
     const best = full(got[0].length > got[1].length ? got[0] : got[1]);
     // Жартысы жазылып қалды: келесі айналым сол жерден жалғастырады (бір рет)
     if (!part && best.length > 2500 && /<html/i.test(best) && !extract(best)) throw Object.assign(new Error("үзілді, жалғасады"), { part: best.slice(0, MAX) });
-    // Шағын бағдарламаға тез, бірақ тар үлгі де жарайды: бос қалғаннан жақсы
-    if (until - Date.now() < 12e3 || kind !== "make" || part) throw e;
-    r = await llm({ ...base, signal: undefined, tier: "coder3", tag: "code3 " + kind, each: 40e3, first: 20e3, onText: (t) => onText(t) });
+    // Мықты үлгілер бос болмады: тезірегі жазады, бос қалғаннан жақсы
+    r = await llm({ ...base, signal: undefined, until: Date.now() + 34e3, tier: "coder3", tag: "code3 " + kind, each: 30e3, first: 15e3, onText: (t) => onText(full(t)) });
   }
   return { ...extract(full(r.text))!, model: r.model };
 }
