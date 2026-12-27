@@ -4,7 +4,7 @@ for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://d
 const maestro = (await import("../functions/maestro/index.ts"));
 const research = (await import("../functions/research/index.ts"));
 const DEV = "device-1234567890abcd", JOB = "11111111-2222-4333-8444-555555555555";
-let rep: any = null, hits = 3; const fcm: any[] = [];
+let rep: any = null, hits = 3, codeAct: any = null; const codes: any[] = []; const fcm: any[] = [];
 let job: any = null, llmDown = false, gemDown = false; const groq: any[] = [];
 const real = globalThis.fetch;
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
@@ -20,11 +20,12 @@ globalThis.fetch = (async (input: any, init?: any) => {
   if (url.includes("/rest/v1/maestro_replies")) {
     if (method === "POST") { rep = { tries: 0, ...body }; return new Response(null, { status: 201 }); }
     if (method === "HEAD") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
-    if (method === "PATCH") { if (rep) Object.assign(rep, body); return new Response(null, { status: 204 }); }
+    if (method === "PATCH") { if (rep) Object.assign(rep, body); return new Headers(init.headers).get("prefer")?.includes("representation") ? J(rep ? [{ id: rep.id }] : []) : new Response(null, { status: 204 }); }
     const ok = rep && (!url.includes("status=") || url.includes(rep.status));
     if (method === "DELETE") { if (url.includes("created_at=lt")) return new Response(null, { status: 204 }); const x = ok ? [rep] : []; if (ok) rep = null; return J(x); }
     return J(ok ? [rep] : []);
   }
+  if (url.includes("/rest/v1/maestro_code")) { if (method === "DELETE") { codes.pop(); return new Response(null, { status: 204 }); } codes.push(body); return J({ id: JOB }, 201); }
   if (url.includes("push_devices")) return J([{ id: "d1-aaaaaaaa", token: "tok" }]);
   if (url.includes("push_notes")) { fcm.push({ later: body }); return new Response(null, { status: 201 }); }
   if (url.includes("oauth2.googleapis.com")) return J({ access_token: "at" });
@@ -46,6 +47,7 @@ globalThis.fetch = (async (input: any, init?: any) => {
     if (s.includes("PICK") || s.includes('"read"')) return say({ read: [1], queries: [] });
     if (s.includes("дерек жинаушы")) return say({ facts: [{ f: "Мекенжайы: Ескалиева, 107", s: [1] }, { f: "Оқушы саны 1450", s: [1] }] });
     if (s.includes("fact checker")) return say({ drop: [], conflicts: [], confidence: "high" });
+    if (codeAct) return say({ reply: "Жазамын", actions: [codeAct] });
     return say({ reply: "Сәлем!\\nФормула \\\\(E=mc^2\\\\)", actions: [], next: ["Тағы"] });
   }
   throw new Error("күтпеген сұрау: " + url);
@@ -145,6 +147,20 @@ Deno.test({ ...o, name: "кезек: ЖИ бос болмаса сервер ө�
   assertEquals(new Date(new Date(l.at).getTime() + 5 * 3600e3).toISOString().slice(11, 16), "05:02");
   assertEquals((await maestro.handle(req({ messages: hi }))).status, 429);
   hits = 3; rep = null;
+} });
+Deno.test({ ...o, name: "кезек: қосымша жабық болса, кодты сервер өзі бастайды", fn: async () => {
+  codeAct = { do: "code", title: "Доп", task: "доп анимациясы", change: false }; fcm.length = 0; rep = null;
+  const ask = [{ role: "user", content: "доп анимациясын жаса" }];
+  await send({ messages: ask, rid: RID });
+  await new Promise((r) => setTimeout(r, 120));
+  assertEquals([codes.length, codes[0].status, codes[0].job.kind, codes[0].job.lang, fcm.length], [1, "wait", "make", "html", 0]);
+  assertEquals([rep.result.actions[0].id, rep.result.actions[0].st], [JOB, "run"]);
+  // Клиент жауапты бірден алса, сервер араласпайды
+  codes.length = 0; rep = null;
+  await send({ messages: ask, rid: RID }); await send({ take: RID });
+  await new Promise((r) => setTimeout(r, 80));
+  assertEquals([codes.length, fcm.length], [0, 0]);
+  codeAct = null;
 } });
 Deno.test("түнде оятпайды", async () => {
   const { when } = await import("../functions/_shared/notify.ts");

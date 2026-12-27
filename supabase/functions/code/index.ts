@@ -6,11 +6,13 @@
 // {op:"list"} — соңғы бағдарламалар · {op:"cancel", id} · {op:"ok", id} — іске қосылды, қатесі жоқ · {op:"tick"} — cron
 import { CORS, db, json, member, over } from "../_shared/access.ts";
 import { llm, type LlmOut, type Msg } from "../_shared/llm.ts";
+import { language, prompt } from "../_shared/codejob.ts";
 import { flush, later, notify, reset, TRIES } from "../_shared/notify.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const LIM_DAY = Number(Deno.env.get("CODE_LIMIT_DAY") ?? 80), KEEP = 100, MAX = 200_000;
 /** Nemotron-ға осынша уақыт береміз, сосын қосалқысы қатар басталады */
+export { language };
 const LEAD = Number(Deno.env.get("CODE_LEAD_MS") ?? 30_000);
 
 const RULES = `You are an expert creative front-end engineer. You write complete programs that run without errors on the first try. The user is a Kazakh physics teacher or student.
@@ -75,11 +77,6 @@ export async function race(first: () => Promise<LlmOut>, second: () => Promise<L
   return await Promise.any([a, second()]);
 }
 
-/** Адам өзі атаған тіл. Атамаса — HTML: іске қосылатын осы ғана */
-export function language(said: string): string {
-  const m = said.toLowerCase().match(/python|питон|пайтон|c\+\+|си плюс|arduino|ардуино|\bjava\b(?!script)|\bsql\b|kotlin|котлин|c#|pascal|паскаль/)?.[0];
-  return !m ? "html" : /p[iy]t|пи|пай/.test(m) ? "python" : /\+|си /.test(m) ? "cpp" : /ard|ард/.test(m) ? "arduino" : /kot|кот/.test(m) ? "kotlin" : /pas|пас/.test(m) ? "pascal" : m;
-}
 export const planOf = (t: string) => (t.match(/^\s*\**PLAN:?\**:?\s*\n((?:\s*(?:[-•*]|\d+[.)])\s+[^\n]+\n)+)/m)?.[1] || "").split("\n").map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "").replace(/[*`<>]/g, "").trim()).filter(Boolean).slice(0, 5).join("\n").slice(0, 700);
 
 /** Үзілген жерінен жалғасын қосады: модель соңғы сөздерін қайталаса, қабаттасқаны алынады */
@@ -236,11 +233,8 @@ export async function handle(req: Request): Promise<Response> {
   const kind = (op === "retry" ? "make" : op) as "make" | "edit" | "fix";
   const lang = kind === "make" ? language(str(b.said, 2000) || task) : undefined;
   let user: string;
-  if (kind === "make") {
-    const said = str(b.said, 2000);
-    const hist = (Array.isArray(b.history) ? b.history : []).filter((m: any) => typeof m?.content === "string").slice(-4).map((m: any) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 700)}`).join("\n");
-    user = `${hist ? `CONVERSATION BEFORE (context only):\n${hist}\n\n` : ""}TASK:\n${task}${said && said !== task ? `\n\nUSER'S OWN WORDS:\n${said}` : ""}\n\nLANGUAGE: ${lang}`;
-  } else user = `PROGRAM (${row.lang}):\n\`\`\`${row.lang}\n${row.code}\n\`\`\`\n\n${kind === "edit" ? "CHANGE REQUEST:\n" + ask + (str(b.said, 2000) && str(b.said, 2000) !== ask ? "\n\nUSER'S OWN WORDS:\n" + str(b.said, 2000) : "") : "ERRORS:\n" + err}\n\nLANGUAGE: ${row.lang}`;
+  if (kind === "make") user = prompt(task, str(b.said, 2000), b.history, lang!);
+  else user = `PROGRAM (${row.lang}):\n\`\`\`${row.lang}\n${row.code}\n\`\`\`\n\n${kind === "edit" ? "CHANGE REQUEST:\n" + ask + (str(b.said, 2000) && str(b.said, 2000) !== ask ? "\n\nUSER'S OWN WORDS:\n" + str(b.said, 2000) : "") : "ERRORS:\n" + err}\n\nLANGUAGE: ${row.lang}`;
   const now = new Date().toISOString();
   const start = { job: { n: crypto.randomUUID(), kind, user, ...(lang ? { lang } : {}) }, tries: 0, status: wait ? "wait" : "running", next_at: wait || null, error: wait ? "Бүгінгі код лимиті бітті" : "", draft: "", plan: "", seen_at: now, updated_at: now };
   const q = op === "make" ? T().insert({ email, task: str(b.said, 2000) || task, title: str(b.title, 80), ...start }) : T().update(start).eq("id", row.id);

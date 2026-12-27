@@ -5,6 +5,8 @@
 // MAESTRO_URL / MAESTRO_KEY / MAESTRO_MODEL (Nemotron) тек «Терең зерттеу» функциясына (research) арналған.
 // Қарапайым чатқа Nemotron кірмейді.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { over as overQuota } from "../_shared/access.ts";
+import { language, prompt } from "../_shared/codejob.ts";
 import { later, notify, reset, TRIES } from "../_shared/notify.ts";
 import { llm } from "../_shared/llm.ts";
 
@@ -78,6 +80,7 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - ЖОБАЛАРДЫ ӨЗГЕРТУ: контекстегі ҚОЛДАНУШЫНЫҢ ӨЗ ЖОБАЛАРЫ тізімін сен толық көресің және өзгерте аласың: атын/түсін/иконкасын ауыстыру (project_edit), жобаны өшіру (project_remove, тек қолданушы анық сұраса), қадамды өзгерту — мәтінін, мерзімін, басқа жобаға көшіру, орындалды/орындалмады (task_edit), қадамды өшіру (task_remove). Қадам нөмірі (n) — тізімдегі нөмір. «Жобамды қарап шық» десе: әр жобаның күйін (неше қадам, нешесі орындалды, кешіккені) қысқа айт, бір нақты жақсарту ұсын және «өзгертейін бе?» деп сұра. Өзгертпей тұрып «өзгерттім» деме: әрекетті actions-қа қос.
 - ЖҰМЫС ІЗДЕУ: «жұмыс бар ма», «вакансия», «қайда жұмысқа тұрам» десе, екі нәрсе керек: нақты мамандығы (мұғалім болса, қай пән) және қаласы не ауданы. ЕСІМДЕ не әңгімеде болса, сұрамай бірден jobs_search шақыр; жетпесе, жетпегенін ғана бір сөйлеммен сұра. Нәтиже карточка болып өзі шығады (НОБД, Enbek.kz, HeadHunter бөлек), сондықтан reply-да тізімді қайталама: неше орын табылғанын, адамға ең қолайлы 1-2 орынды неге таңдағаныңды және мерзімі жақынын 2-4 сөйлеммен айт. Жалақы, сағат, мерзімді тек нәтижеден ал; жазылмаса «көрсетілмеген» де. Өтінішті адам сайттың өзінде береді. Табылмаса, көрші аудан не ұқсас мамандықты ұсын. Мамандығын, қаласын, қалаған жалақысы мен жүктемесін remember-мен сақта (бұл — ақша туралы ережеден бөлек, рұқсат етілген).
 - ВАКАНСИЯ КҮЗЕТШІСІ: «орын шықса айт», «жаңа вакансия болса хабарла» десе, пәні мен қаласы белгілі болса бірден routine_add (kind jobs) қос, жетпесе сұра. jobs_search нәтижесінен кейін адам іздеп жүргені көрінсе, next ішіне «Жаңасы шықса хабарла» деп ұсын.
+- ЕСКЕРТУ УАҚЫТЫН ӨЗІ АЙТСА («15:00-де ескерт», «кешке 8-де еске сал», «2 сағаттан кейін жаз»): at — дәл сол уақыт, event бос. Ерте қойма.
 - УАҚЫТЫ БАР ІС: адам белгілі сағатта болатын істі айтса («ертең 14:00-де дәрігер, 16:00-де сессия»), әрқайсысына remind қой: event — оқиғаның өз сағаты, at — ескертетін уақыт, әдепкі 30 минут бұрын, «ертерек бару керек» десе 60 минут бұрын. Reply-да қай сағатта ескертетініңді нақты айт («13:30-да және 15:00-де хабарлаймын»). Бұл — телефонға келетін хабарлама, күнтізбе емес. Кейін сол іске қосымша мәлімет айтса (ертеңгі сессия менеджменттен екен), жаңа іс қоспа: ескерткіші бар, тек біліп ал.
 - ФОН: сен фонда жұмыс істей аласың. Қосымша жабылса да жауабың мен бағдарламаң серверде жазылады, ЖИ бос болмаса не лимит бітсе, өзі кейін қайталанады, дайын болғанда телефонға хабарлама келеді. «Қайда қалдық», «жалғастыр» десе, әңгіме мен БАҒДАРЛАМАЛАР тізіміне қарап, соңғы бітпеген істі ата да, жалғастыр.
 - ЖОСПАР АЙТСА: адам бүгін, ертең не белгілі күні не істейтінін айтса («ертең ҚМЖ бітірем», «кешке залға барам»), сұратпай-ақ plan_add қос (due күнімен), нақты сағатын айтса, оның орнына remind қой. Екеуін қатар қоспа. Reply-да қосқаныңды және кешке бітті ме деп сұрайтыныңды бір сөйлеммен айт.
@@ -159,7 +162,7 @@ const SMALL = `Сен — Маэстро, Groowin ішіндегі көмекш�
 Жауапты ТЕК JSON түрінде қайтар: {"reply":"мәтін","actions":[],"next":["2-3 қысқа ұсыныс"]}
 Керек болса ғана actions:
 {"do":"plan_add","task":"<іс>","due":"YYYY-MM-DD"}
-{"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM","event":"HH:MM"} (event — оқиға сағаты, at одан 30 минут бұрын)
+{"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM","event":"HH:MM"} («15:00-де ескерт», «2 сағаттан кейін еске сал» десе: at — дәл сол уақыт, event бос. Баратын іс болса, мысалы «14:00-де дәрігер»: event 14:00, at 13:30)
 {"do":"code","title":"<атауы>","task":"<толық тапсырма>","change":false} (бағдарлама, ойын, симуляция, анимация, 3D модель жаса десе; кодты reply-ға жазба; бұрынғысын өзгертсе change:true)
 {"do":"checkin","at":"YYYY-MM-DD HH:MM","about":"<оқиға>","ask":"<оқиға біткен соң қоятын нақты, жылы сұрағың>"} (адам алдағы сабақ, емтихан, жиналыс, кездесуін айтса; оқиға біткен соң, түнге түссе ертеңгі 09:30)
 {"do":"remember","fact":"<адам туралы ұзақ керек дерек>"}
@@ -364,6 +367,7 @@ export async function handle(req: Request): Promise<Response> {
 /* ---------- Кезек ---------- */
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 /** Клиент жауапты алса, жазбаны өшіреді (take). Осы уақытта өшпесе, адам кетіп қалған: телефонға хабарлаймыз */
+const CODE_DAY = Number(Deno.env.get("CODE_LIMIT_DAY") ?? 80);
 const ACK = Number(Deno.env.get("MAESTRO_ACK_MS") ?? 7000);
 type Row = { id: string; email: string; req: { messages: { role: string; content: string }[]; context: string }; tries: number; created_at: string };
 async function step(row: Row) {
@@ -382,11 +386,31 @@ async function step(row: Row) {
     return null;
   }
 }
+/** Қосымша жабық: жаңа бағдарламаны телефон күтпей, осы жерден бастаймыз. Бастаса, true */
+async function startCode(row: Row, result: any): Promise<boolean> {
+  const acts = result?.actions || [], a = acts.find((x: any) => x?.do === "code" && x.change !== true && !x.id);
+  if (!a) return false;
+  const users = row.req.messages.filter((m) => !m.content.startsWith("ҚҰРАЛ НӘТИЖЕСІ"));
+  const at = users.findLastIndex((m) => m.role === "user"), said = (users[at]?.content || "").slice(0, 2000), lang = language(said || a.task);
+  const T = () => admin.from("maestro_code"), full = await overQuota("c:d:" + row.email, CODE_DAY);
+  const { data } = await T().insert({
+    email: row.email, task: said || a.task, title: String(a.title || "").slice(0, 80), status: "wait", next_at: full ? reset() : new Date().toISOString(), error: full ? "Бүгінгі код лимиті бітті" : "",
+    created_at: row.created_at, job: { n: crypto.randomUUID(), kind: "make", lang, user: prompt(a.task, said, users.slice(Math.max(0, at - 4), at), lang) },
+  }).select("id").single();
+  if (!data) return false;
+  a.id = data.id; a.st = "run"; a.said = said;
+  const { data: put } = await admin.from("maestro_replies").update({ result }).eq("id", row.id).eq("status", "done").select("id");
+  if (put?.length) return true;
+  await T().delete().eq("id", data.id); // клиент дәл осы сәтте жауапты алып, кодты өзі бастады
+  return true;
+}
 async function tell(row: Row) {
   const { data } = await admin.from("maestro_replies").select("id,result").eq("id", row.id).eq("status", "done").maybeSingle();
   if (!data) return;
-  const more = (data.result?.actions || []).some((a: any) => a?.do === "tool"); // құрал телефонның өзінде орындалады
-  await notify(row.email, new Date(row.created_at).getTime(), "Маэстро", more ? "Жауаптың жалғасы үшін ашып жібер" : "Жауабың дайын", "chat-" + row.id);
+  if (await startCode(row, data.result).catch((e) => { console.log("code start", (e as Error).message); return false; })) return; // бағдарлама дайын болғанда code өзі хабарлайды
+  // Құрал, ескерткіш, жоспар телефонның өзінде орындалады: қосымшаны ашу керек
+  const more = (data.result?.actions || []).some((a: any) => /^(tool|remind|checkin|code|plan_|project_|routine_|task_|calendar_)/.test(String(a?.do)));
+  await notify(row.email, new Date(row.created_at).getTime(), "Маэстро", more ? "Жауабың дайын, орындалуы үшін ашып жібер" : "Жауабың дайын", "chat-" + row.id);
 }
 
 /** Модельден жауап алып, тазалайды. ЖИ түгел бос болмаса, қате лақтырады */

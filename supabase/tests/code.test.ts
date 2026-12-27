@@ -100,7 +100,7 @@ Deno.test("өзгерту, сақтау, қайтару, бөгде бағдар
 Deno.test("үзілген жерінен жалғасады, тіл мен жоспар танылады", opt, async () => {
   assertEquals(join("a = 1;", " b = 2;"), "a = 1; b = 2;");
   assertEquals(join("function draw() { ctx", "```html\nfunction draw() { ctx.fill() }"), "function draw() { ctx.fill() }");
-  assertEquals([language("пайтон кодын жаз"), language("javascript ойын"), language("маятник жаса"), language("Arduino скетч")], ["python", "html", "html", "arduino"]);
+  assertEquals([language("пайтон кодын жаз"), language("javascript ойын"), language("маятник жаса"), language("Arduino скетч"), language("пайтонсыз анимация жаса"), language("пайтон емес, өзің жаса"), language("python-мен емес html-де")], ["python", "html", "html", "arduino", "html", "html", "html"]);
   assertEquals(planOf("TITLE: A\nPLAN:\n- Көк фон\n- Доп **оңға** жүреді\n\n```html\n"), "Көк фон\nДоп оңға жүреді");
   const half = "TITLE: Доп\n```html\n<!doctype html><html><body>" + "<p>үзік</p>".repeat(400), job = { kind: "make", user: "x", lang: "html" };
   const a = await run({ op: "tick" }, { claim: [row({ status: "running", code: "", tries: 1, job })], ai: () => J({ choices: [{ message: { content: half }, finish_reason: "length" }] }) });

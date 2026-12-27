@@ -1486,7 +1486,7 @@
           a.state = t ? 'plan' : 'err'; a.err = t ? '' : 'Қойылмады';
         }
       } else if (a.do === 'code') {
-        if (window.groowinCode) runCode(a);
+        if (window.groowinCode && !a.id) runCode(a); // id бар болса, сервер өзі бастап қойған
       } else if (a.do === 'checkin') {
         const r = checkin.add(a);
         if (r) a.id = r.id;
@@ -1611,6 +1611,8 @@
     acts.push(...s.found.slice(-3));
     // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
     if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test(asked || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
+    // «15:00-де ескерт» — дәл сол уақытта. Оқиғадан бұрын ескерту тек баратын іс айтылғанда
+    if (/ескерт|еске\s*сал|есіме|оят|кейін|напомн/i.test(asked || '')) acts.forEach((a) => { if (a && a.do === 'remind' && a.event && a.event === String(a.at || '').slice(11, 16)) a.event = ''; });
     return { role: 'assistant', content: d.reply, actions: acts, next, steps: s.steps };
   }
 
