@@ -171,8 +171,8 @@ class WakeTest {
         sent.map { Intent(it) }.forEach { if (it.action == Alarms.ACTION) AlarmReceiver().onReceive(ctx, it) else RoutineReceiver().onReceive(ctx, it) }
         for (i in 1..50) if (nm.allNotifications.size < 2) Thread.sleep(50)
         assertEquals(2, nm.allNotifications.size); assertEquals(2, box().size)
-        val due = JSONObject(sp.getString("due", "{}")!!)
-        for (k in listOf("r:t", "a:en-3")) { assertTrue(k, due.getLong(k) > now); assertTrue(k, Due.claim(ctx, k, due.getLong(k))) }
+        val due = JSONObject(sp.getString("due", "{}")!!); val done = JSONObject(sp.getString("done", "{}")!!)
+        for (k in listOf("r:t", "a:en-3")) { assertTrue(k, due.getLong(k) > now); assertEquals("$k: келесісі әлі жұмсалмаған", old, done.getLong(k)) }
         assertEquals("келесі дабылдар қойылды", 2, am.scheduledAlarms.count { shadowOf(it.operation).savedIntent.action in listOf(Routines.ACTION, Alarms.ACTION) && it.triggerAtTime > now })
     }
 

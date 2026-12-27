@@ -62,12 +62,11 @@ object Due {
 
     /** Осы дабылды шығаруға бірінші келген алады. at = 0 болса, жазылған уақытты аламыз.
      *  at болашақта болса: жүйе ұстап қалған ескі дабыл енді ғана келді, ал белгісі келесі күнге ауысып кеткен.
-     *  Оның хабарламасын Wake бұрын берген, сондықтан өткізіп жібереміз */
+     *  Жазылған уақыт та болашақта болса, хабарламасын Wake бұрын берген, сондықтан өткізіп жібереміз */
     fun claim(ctx: Context, key: String, at: Long): Boolean {
         synchronized(lock) {
             val now = System.currentTimeMillis()
-            if (at > now + 60_000) return false
-            val t = if (at > 0) at else map(ctx, "due").optLong(key).takeIf { it in 1..now } ?: return true
+            val t = if (at in 1..now + 60_000) at else map(ctx, "due").optLong(key).takeIf { it in 1..now } ?: return at <= 0
             val done = map(ctx, "done")
             if (done.optLong(key) == t) return false
             save(ctx, "done", done.put(key, t))
