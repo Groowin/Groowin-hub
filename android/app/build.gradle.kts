@@ -41,6 +41,8 @@ android {
 }
 dependencies {
     implementation("androidx.core:core:1.13.1")
+    // Google арқылы ояту. Kotlin 1.9 пен compileSdk 34-ке сай нұсқа
+    implementation("com.google.firebase:firebase-messaging:24.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
 }

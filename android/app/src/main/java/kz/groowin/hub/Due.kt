@@ -36,6 +36,7 @@ object Due {
             if (old != at && old in (now - GRACE)..now && map(ctx, "done").optLong(key) != old) return
             save(ctx, "due", due.put(key, at))
         }
+        Push.changed(ctx)
         exact(ctx, at, pi())
     }
 
@@ -48,15 +49,31 @@ object Due {
     }
 
     /** Қолданушы өшірді не уақытын ауыстырды: ескі уақыт «келмей қалды» деп саналмауы керек */
-    fun drop(ctx: Context, key: String) = synchronized(lock) { save(ctx, "due", map(ctx, "due").apply { remove(key) }) }
+    fun drop(ctx: Context, key: String) {
+        synchronized(lock) { save(ctx, "due", map(ctx, "due").apply { remove(key) }) }
+        Push.changed(ctx)
+    }
 
-    /** Осы дабылды шығаруға бірінші келген алады. at = 0 не болашақта болса, белгіге сенбей, жазылған уақытты аламыз */
-    fun claim(ctx: Context, key: String, at: Long): Boolean = synchronized(lock) {
-        val t = if (at in 1..System.currentTimeMillis() + 60_000) at else map(ctx, "due").optLong(key).takeIf { it in 1..System.currentTimeMillis() } ?: return true
-        val done = map(ctx, "done")
-        if (done.optLong(key) == t) return false
-        save(ctx, "done", done.put(key, t))
-        true
+    /** Әлі шықпаған дабылдардың уақыттары (серверге тек осы кетеді) */
+    fun waiting(ctx: Context): List<Long> = synchronized(lock) {
+        val due = map(ctx, "due"); val done = map(ctx, "done"); val from = System.currentTimeMillis() - GRACE
+        due.keys().asSequence().filter { done.optLong(it) != due.optLong(it) }.map { due.optLong(it) }.filter { it > from }.distinct().sorted().take(100).toList()
+    }
+
+    /** Осы дабылды шығаруға бірінші келген алады. at = 0 болса, жазылған уақытты аламыз.
+     *  at болашақта болса: жүйе ұстап қалған ескі дабыл енді ғана келді, ал белгісі келесі күнге ауысып кеткен.
+     *  Оның хабарламасын Wake бұрын берген, сондықтан өткізіп жібереміз */
+    fun claim(ctx: Context, key: String, at: Long): Boolean {
+        synchronized(lock) {
+            val now = System.currentTimeMillis()
+            if (at > now + 60_000) return false
+            val t = if (at > 0) at else map(ctx, "due").optLong(key).takeIf { it in 1..now } ?: return true
+            val done = map(ctx, "done")
+            if (done.optLong(key) == t) return false
+            save(ctx, "done", done.put(key, t))
+        }
+        Push.changed(ctx)
+        return true
     }
 
     /** Уақыты өтіп кеткен, бірақ шықпаған дабылдар: кілт → уақыт */
@@ -66,7 +83,7 @@ object Due {
             .filter { (k, at) -> at > now - 2 * DAY && at < now - grace && done.optLong(k) != at }.sortedBy { it.second }.toList()
     }
 
-    /** Күнделік: ok — уақытында, late — кешігіп, miss — телефон жеткізбеді, block — хабарландыруға тыйым */
+    /** Күнделік: ok — уақытында, push — Google оятты, late — кешігіп, miss — телефон жеткізбеді, block — хабарландыруға тыйым */
     fun log(ctx: Context, key: String, at: Long, state: String) = synchronized(lock) {
         val a = logs(ctx)
         val out = JSONArray().put(JSONObject().put("k", key).put("at", at).put("t", System.currentTimeMillis()).put("s", state))

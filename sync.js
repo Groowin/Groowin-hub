@@ -81,12 +81,26 @@
     if (!A || !A.notifHealth) return null;
     try {
       const h = JSON.parse(A.notifHealth());
-      return { build: A.versionCode ? Number(A.versionCode('kz.groowin.hub')) : 0, notif: h.notif, off: h.off, exact: h.exact, power: h.power, limited: h.limited, xiaomi: h.xiaomi, tz: h.tz, asked: rd('groowin-nfix', {}).autostart || 0, log: (h.log || []).slice(0, 15).map((x) => ({ k: x.k, at: x.at, t: x.t, s: x.s })) };
+      return { build: A.versionCode ? Number(A.versionCode('kz.groowin.hub')) : 0, notif: h.notif, off: h.off, exact: h.exact, power: h.power, limited: h.limited, xiaomi: h.xiaomi, push: !!h.push, pushAt: h.pushAt || 0, tz: h.tz, asked: rd('groowin-nfix', {}).autostart || 0, log: (h.log || []).slice(0, 15).map((x) => ({ k: x.k, at: x.at, t: x.t, s: x.s })) };
     } catch (e) { return null; }
   }
 
+  /** Телефонды Google арқылы ояту: құрылғы бір рет тіркеледі, қалғанын қосымша өзі жасайды (Push.kt) */
+  let joining = false;
+  async function join() {
+    const A = window.GroowinApp;
+    if (joining || !A || !A.setPush || A.pushReady()) return;
+    joining = true;
+    try {
+      const t = await G.token();
+      const r = await fetch('https://okgphzubuldtdzsfqkap.supabase.co/functions/v1/push', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hub-token': t || '' }, body: '{"op":"register"}' });
+      const d = await r.json();
+      if (d.key) A.setPush(d.key);
+    } finally { joining = false; }
+  }
+
   let chain = Promise.resolve(), timer = null;
-  document.addEventListener('groowin:pulled', (e) => { chain = chain.then(() => merge(e.detail.items)).catch(() => { /* желі жоқ: келесі жолы */ }); });
+  document.addEventListener('groowin:pulled', (e) => { join().catch(() => { /* желі жоқ: келесі жолы */ }); chain = chain.then(() => merge(e.detail.items)).catch(() => { /* желі жоқ: келесі жолы */ }); });
   const soon = (ms) => { clearTimeout(timer); timer = setTimeout(() => G.sync(), ms); };
   document.addEventListener('groowin:local', () => soon(1500));
   // Маэстро ашық тұрғанда екінші құрылғыдан жазылғаны өзі көрінеді

@@ -230,6 +230,9 @@ class MainActivity : Activity() {
         /** Хабарлама неге келмей жатыр: рұқсаттар, белдеу, соңғы дабылдар күнделігі */
         @JavascriptInterface fun notifHealth(): String = Wake.health(this@MainActivity)
         @JavascriptInterface fun notifFix(which: String) { runOnUiThread { Wake.openSetting(this@MainActivity, which) } }
+        /** Google арқылы ояту: хаб құрылғыны бір рет тіркейді (sync.js) */
+        @JavascriptInterface fun pushReady(): Boolean = Push.ready(this@MainActivity)
+        @JavascriptInterface fun setPush(key: String) { Push.setKey(this@MainActivity, key) }
         /** Мекенжай → координата. Жауабы: window.__geo(id, [{name, lat, lon}]) */
         @JavascriptInterface fun geocode(id: String, q: String, city: String, lat: Double, lon: Double) {
             Thread {
@@ -317,6 +320,7 @@ class MainActivity : Activity() {
             Updates.schedule(this)
             Wake.backup(this)
             Jobs.schedule(this)
+            Push.start(applicationContext)
             Updates.checkSoon(this)
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)

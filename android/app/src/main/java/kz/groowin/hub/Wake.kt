@@ -40,8 +40,19 @@ object Wake {
         if (late.isNotEmpty()) Thread { deliver(ctx, late, true) }.start()
     }
 
-    private fun claim(ctx: Context, grace: Long): List<Pair<String, Long>> = try {
-        Due.overdue(ctx, System.currentTimeMillis(), grace).filter { (k, at) -> Due.claim(ctx, k, at) }.onEach { (k, at) -> Due.log(ctx, k, at, "miss") }
+    /** Google-дың белгісі: дабыл уақытында шықпаған болса, қазір шығарамыз. Телефон сағаты сәл артта болуы мүмкін,
+     *  сондықтан 30 секунд ішіндегісін де аламыз. Процесс бірден тоқтауы мүмкін: келесі уақыттар осы жерде жіберіледі */
+    fun pushed(ctx: Context) {
+        val late = claim(ctx, -30_000L, "push")
+        scheduleAll(ctx)
+        val up = Thread { try { Push.upload(ctx) } catch (e: Exception) {} }.apply { start() }
+        deliver(ctx, late, false)
+        up.join(8000)
+    }
+
+    private fun claim(ctx: Context, grace: Long, state: String = "miss"): List<Pair<String, Long>> = try {
+        Due.overdue(ctx, System.currentTimeMillis(), grace).filter { (k, at) -> Due.claim(ctx, k, at) }
+            .onEach { (k, at) -> Due.log(ctx, k, at, if (state == "push" && (!Alarms.notifOk(ctx) || channelOff(ctx, k))) "block" else state) }
     } catch (e: Exception) { emptyList() }
 
     private fun deliver(ctx: Context, late: List<Pair<String, Long>>, quiet: Boolean) = late.forEach { (k, at) ->
@@ -102,7 +113,7 @@ object Wake {
         val tz = TimeZone.getDefault()
         return JSONObject().put("notif", Alarms.notifOk(ctx)).put("off", off).put("exact", Alarms.exactOk(ctx)).put("power", powerFree(ctx))
             .put("limited", Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(ActivityManager::class.java)?.isBackgroundRestricted == true)
-            .put("xiaomi", xiaomi()).put("tz", tz.id).put("tzMin", tz.getOffset(System.currentTimeMillis()) / 60_000).put("log", Due.logs(ctx)).toString()
+            .put("xiaomi", xiaomi()).put("tz", tz.id).put("tzMin", tz.getOffset(System.currentTimeMillis()) / 60_000).put("log", Due.logs(ctx)).let { Push.health(ctx, it) }.toString()
     }
 
     /** Керек баптау бетін ашу. Табылмаса, қосымшаның өз баптауы */

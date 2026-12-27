@@ -63,22 +63,24 @@
     /** Қолданушы қосуы керек баптаулар: [кілт, атауы]. Бәрі орнында болса, бос */
     steps(h) {
       const out = [], log = (h.log || []).filter((x) => x.k !== 'a:test'), p = pressed().autostart || 0;
+      // Google белгісі жетіп тұрса, автоқосылу керек емес
+      const lastMiss = Math.max(0, ...log.filter((x) => x.s === 'miss').map((x) => x.t || x.at));
       const missed = log.some((x) => x.s === 'miss' && x.at > p);
       // Xiaomi автоқосылуының күйін оқу мүмкін емес: бір рет ашқан соң сұрамаймыз, хабарлама тағы келмей қалса ғана қайта шығады.
       // Соңғы үш дабыл өздігінен уақытында жетсе де, керегі жоқ
-      const fine = log.length >= 3 && log.slice(0, 3).every((x) => x.s === 'ok');
+      const fine = log.length >= 3 && log.slice(0, 3).every((x) => x.s === 'ok' || x.s === 'push');
       if (!h.notif) out.push(['notif', 'Хабарландыруға рұқсат']);
       else if (h.off && h.off.length) out.push(['notif', `Өшіп тұр: ${h.off.join(', ')}`]);
       if (!h.exact) out.push(['exact', 'Дәл уақыт']);
       if (!h.power || h.limited || (h.xiaomi && p && missed)) out.push(['battery', 'Батарея шектеусіз']);
-      if (h.xiaomi && !fine && (!p || missed)) out.push(['autostart', 'Автоқосылу: тізімнен Groowin-ді қос']);
+      if (h.xiaomi && !fine && (!p || missed) && !(h.push && h.pushAt > lastMiss)) out.push(['autostart', 'Автоқосылу: тізімнен Groowin-ді қос']);
       return out;
     },
     /** Соңғы сынақтың нәтижесі: телефон Groowin жабық тұрғанда жеткізді ме */
     test(h) {
       const at = pressed().test || 0, r = (h.log || []).find((x) => x.k === 'a:test' && x.at >= at - 1000);
       if (!at || Date.now() - at > 864e5) return null;
-      if (r) return r.s === 'ok' || r.s === 'late' ? ['ok', 'Сынақ хабарландыруы келді.'] : r.s === 'block' ? ['bad', 'Сынақ шықпады: хабарландыруға рұқсат жоқ.'] : ['bad', 'Сынақ келмеді: телефон Groowin-ді фонда тоқтатып тұр.'];
+      if (r) return r.s === 'ok' || r.s === 'push' || r.s === 'late' ? ['ok', 'Сынақ хабарландыруы келді.'] : r.s === 'block' ? ['bad', 'Сынақ шықпады: хабарландыруға рұқсат жоқ.'] : ['bad', 'Сынақ келмеді: телефон Groowin-ді фонда тоқтатып тұр.'];
       return at > Date.now() ? ['wait', `Groowin-ді жауып, ${clock(at)}-ге дейін күт. Хабарландыру келуі керек.`] : null;
     },
     /** Белдеу дұрыс болса, ештеңе айтпаймыз */

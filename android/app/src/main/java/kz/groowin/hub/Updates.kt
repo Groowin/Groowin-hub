@@ -25,6 +25,7 @@ class UpdateJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         Thread {
             try { Wake.run(applicationContext, false) } catch (e: Exception) {}
+            try { Push.upload(applicationContext) } catch (e: Exception) {}
             if (!Wake.isBackup(p.jobId)) try { Updates.check(applicationContext) } catch (e: Exception) {}
             jobFinished(p, false)
         }.start()
