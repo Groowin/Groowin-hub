@@ -720,6 +720,37 @@
     if (navigator.share) return navigator.share({ text: t }).catch((e) => { if (e.name !== 'AbortError') window.open(wa, '_blank', 'noopener'); });
     window.open(wa, '_blank', 'noopener');
   }
+  /* Код режимі: бағдарлама code.js терезесінде іске қосылады, чатта тек нөмірі тұрады */
+  function codeCard(a, i, m) {
+    const tail = a.id ? `<button type="button" class="m-g-go" data-code="${esc(a.id)}" data-title="${esc(a.title || '')}">Ашу</button>`
+      : a.err ? `<span class="m-g-err">${esc(a.err)}</span><button type="button" class="m-g-open" data-code-again="${m.at}:${i}">Қайта</button>` : '<span class="m-g-ok">Бастап жатыр…</span>';
+    return `<div class="m-gcard"><span class="m-g-what">${esc(a.title || 'Бағдарлама')}</span><span class="m-g-tail">${tail}</span></div>`;
+  }
+  const lastCode = () => { for (const m of [...chat].reverse()) for (const a of m.actions || []) if (a && a.do === 'code' && a.id) return a; return null; };
+  function runCode(a) {
+    const old = a.change && !a.err ? lastCode() : null, C = window.groowinCode;
+    a.key = a.key || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    if (a.change && !old && !a.from) a.change = false;
+    if (old) { a.from = old.id; a.title = a.title || old.title; }
+    a.err = '';
+    const l = chat.filter((m) => !m.error && !m.local), said = [...l].reverse().find((m) => m.role === 'user');
+    // Синхрон хабарламаны ауыстырып жіберуі мүмкін: күйін кілтімен тауып жазамыз
+    const put = (ch) => { Object.assign(a, ch); chat.forEach((m) => (m.actions || []).forEach((x) => { if (x && x.key === a.key) Object.assign(x, ch); })); saveChat(); renderChat(); };
+    C.start({ id: a.from || '', task: a.task, title: a.title, said: said && said.content, history: l.slice(-5, -1).map((m) => ({ role: m.role, content: m.content.slice(0, 700) })), show: dlg.open && document.visibilityState === 'visible' })
+      .then((id) => put({ id }), (e) => put({ err: e.status ? e.message : 'Желі жоқ сияқты' }));
+  }
+  /* Дауыс: жауаптың астындағы батырма. Күйі voice.js-те, бетті қайта сызбай жаңарады */
+  const V = window.groowinVoice && window.groowinVoice.can() ? window.groowinVoice : null;
+  const VOICE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="s" d="M8 8h8v8H8z"/></svg>';
+  const spoken = (m) => V.plain(m.content, plainMath);
+  const sayBtn = (m) => (!V || m.error || !m.at || !spoken(m) ? '' : `<button type="button" class="m-say" data-speak="${m.at}" data-st="${V.state(String(m.at))}" aria-label="${V.state(String(m.at)) ? 'Тоқтату' : 'Дауыстап оқу'}">${VOICE_IC}</button>`);
+  document.addEventListener('groowin:voice', (e) => {
+    const { key, state, err } = e.detail;
+    log.querySelectorAll('.m-say').forEach((b) => { const on = b.dataset.speak === key ? state : ''; b.dataset.st = on; b.setAttribute('aria-label', on ? 'Тоқтату' : 'Дауыстап оқу'); });
+    const b = log.querySelector(`[data-speak="${key}"]`);
+    if (b && err) { const n = document.createElement('span'); n.className = 'm-g-err m-say-err'; n.setAttribute('role', 'status'); n.textContent = err; b.after(n); setTimeout(() => n.remove(), 6000); }
+  });
+  function paintVoice() { const b = $('m-voice'); b.hidden = !V; if (V) { b.setAttribute('aria-pressed', String(V.on())); b.title = V.on() ? 'Дауыс қосулы' : 'Дауыс өшірулі'; } }
   function mailCard(a, i, m) {
     const what = `✉️ ${esc(a.subject || 'Хат')}<small>${esc(a.to || 'алушы көрсетілмеген')}</small>`;
     return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail"><button type="button" class="m-g-go" data-mail="${m.at}:${i}">Gmail-да ашу</button><button type="button" class="m-g-open" data-gcopy="${m.at}:${i}">Көшіру</button></span></div>`;
@@ -888,9 +919,10 @@
         // Уақыты екі құрылғыда бірдей шығуы керек: сонда синхрон сұрақты қайталамайды
         const last = Math.max(0, ...chat.map((m) => m.at || 0)), x = fresh[fresh.length - 1];
         chat.push({ role: 'assistant', ck: x.id, at: Math.max(x.at, last + 1), content: fresh.map((y) => y.ask).join('\n\n'), next: x.next || [] });
-        saveChat(); renderChat();
+        saveChat();
       }
       this.save(l);
+      renderChat();
       return fresh.length > 0;
     },
     /** Хабарландыру осы тізімдікі ме: Inbox.kt жазбасының id-і «n<уақыт>-<hash>» */
@@ -963,6 +995,7 @@
   function gCard(a, i, m) {
     if (a && a.do === 'habit') return habit.card(a, i, m);
     if (a && a.do === 'checkin') return checkin.card(a);
+    if (a && a.do === 'code') return codeCard(a, i, m);
     if (a && a.do === 'jobs') return jobsCard(a);
     if (a && a.do === 'events') return window.groowinEvents ? window.groowinEvents.card(a) : '';
     if (a && a.do === 'files') return (a.items || []).map((x, k) => `<div class="m-gcard m-file"><span class="m-g-what">${esc(x.title)}<small>${esc(x.sub || '')}</small></span><button type="button" class="m-g-go" data-file="${m.at}:${i}:${k}">Ашу</button></div>`).join('');
@@ -1048,7 +1081,7 @@
     const notes = (m.notes || []).map((n) => (typeof n === 'string' ? { text: n } : n))
       .map((n) => (n.project ? `<li><button type="button" class="m-note-link" data-goplan="${esc(n.project)}">${esc(n.text)}</button></li>` : `<li>${esc(n.text)}</li>`)).join('');
     return `<li class="m-msg ai${m.error ? ' err' : ''}" data-at="${m.at || ''}">
-      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(String(m.content || '').replace(/ ?[([`]*\blab:[a-z0-9-]+[)\]`]*/g, ''))}${pics(m)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}</div>
+      <div class="m-body">${(m.steps || []).length ? `<details class="m-steps"><summary>${m.steps.length} қадам жасады</summary><ul>${m.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}${md(String(m.content || '').replace(/ ?[([`]*\blab:[a-z0-9-]+[)\]`]*/g, ''))}${pics(m)}${srcList(m.sources)}${m.error ? '<button type="button" class="m-retry" data-retry>Қайта жіберу ↻</button>' : ''}${viz}${gacts}${notes ? `<ul class="m-notes">${notes}</ul>` : ''}${acts ? `<div class="m-acts">${acts}</div>` : ''}${sayBtn(m)}</div>
     </li>`;
   }
   // Келесі сұраққа ұсыныс: тек соңғы жауаптың астында
@@ -1425,6 +1458,8 @@
           const t = plan.addTask(`⏰ ${a.title || a.text} (${at.slice(11)})`, at.slice(0, 10), '');
           a.state = t ? 'plan' : 'err'; a.err = t ? '' : 'Қойылмады';
         }
+      } else if (a.do === 'code') {
+        if (window.groowinCode) runCode(a);
       } else if (a.do === 'checkin') {
         const r = checkin.add(a);
         if (r) a.id = r.id;
@@ -1453,12 +1488,13 @@
 
   // Жіберілетін тарих: соңғы 16 хабарлама, ұзын жауаптар қысқартылады (модельге контекст көп қалады)
   function actNote(m) {
-    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'message' || a.do === 'route' || a.do === 'jobs' || a.do === 'events'));
+    const acts = (m.actions || []).filter((a) => a && (a.do === 'calendar_add' || a.do === 'drive_save' || a.do === 'remind' || a.do === 'email_draft' || a.do === 'message' || a.do === 'code' || a.do === 'route' || a.do === 'jobs' || a.do === 'events'));
     if (!acts.length) return '';
     return '\n[ЖҮЙЕ ЖАЗБАСЫ, қолданушы көрмейді: ' + acts.map((a) => {
       if (a.do === 'events') return `шара карточкасы көрсетілді (${a.city}): ` + (a.items || []).map((e) => `${e.day} ${e.time} ${e.title}`).join('; ');
       if (a.do === 'jobs') { const d = a.data || {}; return 'вакансия карточкасы көрсетілді: ' + Object.keys(JOB_SRC).map((k) => { const s = d[k] || {}; return `${JOB_SRC[k][0]} ${s.total || 0}` + (s.items || []).slice(0, 4).map((x, n) => ` (${n + 1}) ${x.title}, ${x.org}, ${pay(x)}${x.hours ? ', ' + x.hours + ' сағат' : ''}${x.until ? ', мерзімі ' + x.until : ''}`).join(';'); }).join(' | '); }
       if (a.do === 'route') return `жол «${a.to}» — ` + ((a.places || []).length ? `2GIS-те ашатын батырма көрсетілді (${a.places[0].name})` : 'мекенжай табылмады, 2GIS іздеу батырмасы көрсетілді');
+      if (a.do === 'code') return `бағдарлама «${a.title || ''}» ` + (a.id ? 'код терезесінде ашылды; өзгерту керек болса code әрекеті change:true' : 'әлі жазылмады');
       if (a.do === 'message') return `хабарлама дайындалды, «Жіберу» батырмасы көрсетілді${a.to ? ', кімге: ' + a.to : ''}. Мәтіні: «${cut(msgText(a), 1500)}»`;
       if (a.do === 'email_draft') return `хат жобасы «${a.subject || ''}» — Gmail-да ашатын батырма көрсетілді`;
       if (a.do === 'remind' && a.cal === 'intent') return `ескерткіш «${a.title || a.text}» ${a.at} — хабарландыру қойылды; күнтізбеге қосу үшін телефон күнтізбесінің терезесі ашылды, қолданушы «Сақтау» басуы керек (расталмаған)`;
@@ -1494,6 +1530,7 @@
       chat.push(u);
       if (habit.H) habit.H.said(text);
     }
+    if (V) { V.stop(); if (V.on()) V.unlock(); }
     busy = true;
     store.set('groowin-maestro-pending', Date.now()); // қосымша жабылса, қайта ашқанда жалғастыруға
     renderChat();
@@ -1598,6 +1635,7 @@
     if (!(msg.jobId && chat.some((m) => m.jobId === msg.jobId))) chat.push(msg);
     saveChat();
     renderChat();
+    if (V && V.on() && !msg.error && dlg.open && document.visibilityState === 'visible') V.speak(String(msg.at), spoken(msg));
   }
 
   // Қате болса не жауап келмей қалса: соңғы сұрақты қайта жіберу
@@ -1715,6 +1753,12 @@
       return;
     }
     const cko = e.target.closest('[data-ck-off]');
+    const cd = e.target.closest('[data-code]');
+    if (cd) { window.groowinCode.open(cd.dataset.code, cd.dataset.title); return; }
+    const ca = e.target.closest('[data-code-again]');
+    if (ca) { const [at, i] = ca.dataset.codeAgain.split(':'), m = chat.find((x) => String(x.at) === at), a = m && m.actions && m.actions[Number(i)]; if (a) { runCode(a); renderChat(); } return; }
+    const sp = e.target.closest('[data-speak]');
+    if (sp) { const m = chat.find((x) => String(x.at) === sp.dataset.speak); if (m) V.speak(sp.dataset.speak, spoken(m)); return; }
     if (cko) { checkin.set(cko.dataset.ckOff, { st: 'off' }); renderChat(); return; }
     if (e.target.closest('[data-notif]')) { window.GroowinApp.askNotify(); return; }
     const ao = e.target.closest('[data-alarm-off]');
@@ -1871,6 +1915,7 @@
     dlg.appendChild(box);
   }
   $('m-deep').addEventListener('click', () => { deep.set(!deep.on); if (deep.on) deepNote(); $('m-input').focus(); });
+  $('m-voice').addEventListener('click', () => { V.turn(!V.on()); paintVoice(); });
   $('m-form').addEventListener('submit', (e) => { e.preventDefault(); const v = input.value; input.value = ''; grow(); say(v); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('m-form').requestSubmit(); }
@@ -1915,6 +1960,8 @@
   function openMaestro(t) {
     $('m-know').textContent = `${projects.filter((p) => p.url).length} жоба · ${pages.length} бет · жаңалықтар · жоспар`;
     nudge();
+    paintVoice();
+    if (window.groowinCode && window.groowinCode.isOpen()) window.groowinCode.close(true); // хабарлама басылды: чат алдыға шығады
     renderChat();
     peekQuota();
     if (!dlg.open) {
@@ -1932,6 +1979,7 @@
   }
 
   function finish() {
+    if (V) V.stop();
     dlg.classList.remove('closing');
     if (dlg.open) dlg.close();
     dlg.getAnimations && dlg.getAnimations().forEach((a) => a.cancel());
@@ -1947,7 +1995,10 @@
     reveal(false).then(() => { clearTimeout(t); finish(); });
   }
   // Хабарлама не виджет #job=, #plan т.б. ашса, popstate те келеді: ол «Артқа» емес, терезені жаппаймыз
-  addEventListener('popstate', () => { if (dlg.open && !/^#(job=|maestro|plan|deep|day|routine=|evening)/.test(location.hash) && !(location.hash.startsWith('#inbox=') && checkin.mine(location.hash))) closeMaestro(false, true); });
+  addEventListener('popstate', () => {
+    if (window.groowinCode && window.groowinCode.isOpen()) { window.groowinCode.close(true); return; }
+    if (dlg.open && !/^#(job=|maestro|plan|deep|day|routine=|evening)/.test(location.hash) && !(location.hash.startsWith('#inbox=') && checkin.mine(location.hash))) closeMaestro(false, true);
+  });
   window.groowinMaestro = { open: openMaestro, close: closeMaestro, say: (t) => { openMaestro('chat'); say(t); } };
 
   fab.addEventListener('click', () => openMaestro());

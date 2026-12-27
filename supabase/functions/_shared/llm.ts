@@ -1,9 +1,9 @@
 // Ортақ ЖИ қабаты: Маэстро чаты мен терең зерттеу осы арқылы сұрайды.
 // Бір үлгі не кілт істемесе, келесісіне өтеді. Әр Gemini үлгісінің квотасы бөлек, сондықтан бірнешеуі тізбекте тұрады.
 export type Msg = { role: string; content: string };
-export type Tier = "chat" | "smart" | "fast" | "critic";
+export type Tier = "chat" | "smart" | "fast" | "critic" | "code" | "coder2";
 export type LlmOut = { text: string; model: string; cut: boolean };
-type M = { name: string; url: string; key: string; model: string; tpm?: number; effort?: boolean; json?: boolean };
+type M = { name: string; url: string; key: string; model: string; tpm?: number; effort?: boolean; json?: boolean; think?: boolean };
 
 const env = (k: string) => Deno.env.get(k) || "";
 const GEM = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
@@ -19,16 +19,24 @@ const G20: M = { name: "groq-20b", url: GRQ, key: "GROQ_API_KEY", model: "openai
 const CER: M = { name: "cerebras", url: "https://api.cerebras.ai/v1/chat/completions", key: "CEREBRAS_API_KEY", model: env("CEREBRAS_MODEL") || "gpt-oss-120b", effort: true, json: true };
 const MIS: M = { name: "mistral", url: "https://api.mistral.ai/v1/chat/completions", key: "MISTRAL_API_KEY", model: env("MISTRAL_MODEL") || "mistral-small-latest", json: true };
 const ORF: M = { name: "openrouter", url: ORT, key: "OPENROUTER_API_KEY", model: env("OPENROUTER_MODEL") || "openai/gpt-oss-120b:free" };
-// Nemotron тек терең зерттеуде: тексеруші-агент (ойлауы мықты, қазақша жазуы әлсіз)
+// Nemotron: терең зерттеуде тексеруші-агент, код режимінде бірінші жазушы. Жай чатқа кірмейді (қазақша жазуы әлсіз)
 const NEM: M = env("MAESTRO_KEY")
   ? { name: "nemotron", url: env("MAESTRO_URL") || ORT, key: "MAESTRO_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" }
   : { name: "nemotron", url: ORT, key: "OPENROUTER_API_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" };
+
+// Код: OpenRouter арқылы болса, ойлауын шектейміз, әйтпесе бүкіл лимитті ойға жұмсап, бос жауап қайтарады
+const NEMC: M = { ...NEM, think: NEM.url === ORT };
+const NEMU: M = { ...NEMC, name: "nemotron-ultra", model: "nvidia/nemotron-3-ultra-550b-a55b:free" };
+const GLM: M = { ...NEMC, name: "glm", model: "z-ai/glm-5.3:free" };
 
 const TIERS: Record<Tier, M[]> = {
   chat: [LITE, F36, F38, G120, CER, MIS, ORF],
   smart: [F38, F36, LITE, G120, CER, MIS, ORF],
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
+  // Groq мұнда жоқ: минутына 8000 токенге тұтас бағдарлама сыймайды
+  code: NEMC.think ? [NEMC, NEMU] : [NEMC],
+  coder2: NEMC.think ? [F38, GLM, F36, LITE] : [F38, F36, LITE],
 };
 
 const keysOf = (base: string) => [base, base + "_2"].filter((k, i, a) => env(k) && a.findIndex((x) => env(x) === env(k)) === i);
@@ -42,14 +50,14 @@ export const coolFor = (status: number, body: string) =>
     : status === 429 ? (/per.?day|daily/i.test(body) ? 30 * 60e3 : 60e3)
     : status >= 500 ? 20e3 : 0;
 
-export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; accept?: (t: string) => boolean }): Promise<LlmOut> {
+export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; whole?: boolean; accept?: (t: string) => boolean }): Promise<LlmOut> {
   const until = o.until ?? Date.now() + 110e3;
   const left = () => until - Date.now();
   const size = (l: Msg[]) => estTokens(l.reduce((n, m) => n + m.content.length, 0));
   const est = size(o.messages), estSmall = o.small ? size(o.small) : Infinity;
   if (!told) {
     told = true;
-    console.log("llm keys", ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GROQ_API_KEY", "GROQ_API_KEY_2", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "TAVILY_API_KEY"].map((k) => k.replace("_API_KEY", "") + (env(k) ? "+" : "-")).join(" "));
+    console.log("llm keys", ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GROQ_API_KEY", "GROQ_API_KEY_2", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "TAVILY_API_KEY", "MAESTRO_KEY"].map((k) => k.replace("_API_KEY", "") + (env(k) ? "+" : "-")).join(" "));
   }
   type T = { m: M; k: string; id: string; max: number; msgs: Msg[] };
   const now: T[] = [], later: T[] = [];
@@ -75,6 +83,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
         body: JSON.stringify({
           model: t.m.model, messages: t.msgs, temperature: o.temperature ?? 0.4, max_tokens: t.max,
           ...(t.m.effort ? { reasoning_effort: o.effort ?? "low" } : {}),
+          ...(t.m.think ? { reasoning: { effort: "low" } } : {}),
           ...(o.json && t.m.json ? { response_format: { type: "json_object" } } : {}),
         }),
         signal: AbortSignal.timeout(Math.max(3000, Math.min(o.each ?? 40e3, left() - 1000))),
@@ -89,7 +98,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
       }
       const d = await r.json();
       const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      const bad = !text ? "бос жауап" : o.accept && !o.accept(text) ? "пішімі қате" : "";
+      const bad = !text ? "бос жауап" : o.whole && d.choices?.[0]?.finish_reason === "length" ? "үзілген" : o.accept && !o.accept(text) ? "пішімі қате" : "";
       if (bad) { errs.push(`${t.id} ${bad}`); console.log("llm bad", o.tag, t.id, bad, text.slice(0, 120)); continue; }
       cool.delete(t.id);
       console.log("llm ok", o.tag, t.id, Date.now() - t0, "ms", text.length);

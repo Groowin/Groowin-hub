@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { fixMessage, tellsEvent, wantsMessage } from "../functions/maestro/index.ts";
+import { fixCode, fixMessage, tellsEvent, wantsCode, wantsMessage } from "../functions/maestro/index.ts";
 
 const u = (content: string) => [{ role: "user", content }];
 Deno.test("хабарлама сұрауы танылады", () => {
@@ -21,4 +21,16 @@ Deno.test("алдағы оқиға: айтса танылады, сұрақ пе
   const t = (c: string) => tellsEvent([{ role: "user", content: c }]);
   for (const x of ["Ертең 8Б-да ашық сабақ болады, 10:00-де басталады", "жұма күні директормен жиналыс", "Завтра экзамен в 9:00", "бүгін 15:30-да дәрігерге барам"]) if (!t(x)) throw new Error("танылмады: " + x);
   for (const x of ["Ертең сабақ нешеде?", "ертең сағат 9-да сабақты еске сал", "Ом заңын түсіндір", "ертең ҚМЖ жазып бітірем"]) if (t(x)) throw new Error("артық: " + x);
+});
+
+Deno.test("код сұрауы танылады, оқу бағдарламасы мен түсіндіру емес", () => {
+  for (const x of ["маятник симуляциясын жаса", "Жылан ойынын жазып бер", "3D күн жүйесін модельдеп жаса", "питонда факториал коды жаз", "сделай калькулятор", "html сайт жасап берші", "толқын анимациясын құрастыр"]) assert(wantsCode(u(x)), x);
+  for (const x of ["8-сыныпқа оқу бағдарламасын жаз", "код деген не", "ҚМЖ жазып бер, ойын қос", "маятник анимациясын көрсет", "бүгін ойын бар ма", "ертең жиналыс бар", "жоспар жаса", "ертең 5-те ойын бар, жазып қой", "ойын болады, еске сал", "жазда ойын көп", "ойын ойнап отырмын, не жасайын", "домофон коды 45, жазып ал"]) assert(!wantsCode(u(x)), x);
+});
+Deno.test("код әрекеті: ұмытылса қосылады, reply-дағы код алынады, керек еместе тимейді", () => {
+  const r = fixCode("Міне:\n```js\nlet a=1\n```", [{ do: "draw", items: [] }], true, "ойын жаса");
+  assertEquals(r, { reply: "Міне:", actions: [{ do: "code", title: "", task: "ойын жаса", change: false }] });
+  assertEquals(fixCode("Мысал: ```a```", [], false, "x"), { reply: "Мысал: ```a```", actions: [] });
+  assertEquals(fixCode("Жазамын", [{ do: "code", task: "түсі қызыл", change: true }], false, "x").actions, [{ do: "code", title: "", task: "түсі қызыл", change: true }]);
+  assertEquals(fixCode("Ok", [{ do: "code" }], false, "x").actions, []);
 });

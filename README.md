@@ -65,6 +65,9 @@ Releases → `latest` → `Groowin.apk`.
 - **Не біледі:** жобалар (`projects.js`), барлық ішкі беттер (`search-index.js`), соңғы өзгерістер, соңғы ашқандар, жоспар, бүгінгі күн. Мұның бәрін `maestro.js` әр сұраумен бірге жібереді.
 - **Не істейді:** жобаны немесе зертхананы ашуға, сабақта көрсетуге батырма ұсынады; жоспарға тапсырма қосады, белгілейді; тақырыпты ауыстырады. Тек контексттегі мекенжайлар ашылады.
 - **Жобаларым** (`plans.js`): қолданушының өз жобалары, әрқайсысының түсі мен иконкасы бар. Екі көрініс: карточкалар және карта (ортада «Мен», айналасында жобалар мен қадамдар). Маэстро жобаны қадамдарымен өзі құра алады. Деректер `groowin-myprojects` пен `groowin-plan`-да, аккаунт арқылы синхрондалады.
+- **Өзі сұрайды** (`checkin`, maestro.js): алдағы оқиғаңды айтсаң, ол біткен соң нақты сұрақ қояды. Уақыты телефонның дабылына жазылады, `groowin-checkins` арқылы синхрондалады.
+- **Код режимі** (`code.js`, функция `code`, кесте `maestro_code`): бағдарлама, ойын, симуляция сұраса, код бөлек терезеде жазылып, іске қосылады. Чатта тек нөмірі тұрады. Бағдарлама `sandbox="allow-scripts"` iframe ішінде, желісіз жүреді; 3D керек болса `vendor/three.js` қосылады. Қатесі шықса, екі ретке дейін өзі түзеттіреді. Бірінші жазушы Nemotron (`MAESTRO_KEY`), ол 50 секундта үлгермесе не құласа, Gemini мен GLM қатар жазады.
+- **Дауыс** (`voice.js`, функция `voice`): Gemini TTS. Дауысы мен мәнерін Secrets-тегі `VOICE_NAME`, `VOICE_STYLE` өзгертеді.
 - **Сервер:** Supabase Edge Function `maestro` (UNEM жобасы), коды `supabase/functions/maestro/index.ts`. Кілттер Secrets-те, клиентте кілт жоқ. Күнделікті лимит бар (`MAESTRO_LIMIT_DEVICE`, әдепкі 80).
 - **Жаңа модель қосу** (мысалы Newmatron 3 Ultra): Supabase → Edge Functions → Secrets-ке `MAESTRO_URL` (OpenAI-ға үйлесімді `/chat/completions`), `MAESTRO_KEY`, `MAESTRO_MODEL` сал. Ол тізбектің басына шығады, істемей қалса қалған модельдер жалғастырады.
 
@@ -72,7 +75,7 @@ Releases → `latest` → `Groowin.apk`.
 
 - `supabase/functions/_shared/llm.ts`: ортақ ЖИ қабаты. Үлгілер тізбегі, екі кілт, суыту уақыты, лог (`llm ok / llm fail`).
 - `supabase/functions/research`: терең зерттеу. `prompts.ts` (агенттер), `text.ts` (тазалау, сандарды дереккөзбен салыстыру), `index.ts` (тізбек).
-- `supabase/functions/maestro`: чат.
+- `supabase/functions/maestro`: чат. `code`: код жазу. `voice`: дауыс. Соңғы екеуінің кіруі мен санағышы `_shared/access.ts`-те.
 - Тест: `deno test -A --node-modules-dir=none --no-lock supabase/tests`
 - Жариялау: функцияның `index.ts` файлы бір жол ғана, GitHub-тағы нақты коммиттен импорттайды:
   `import "https://raw.githubusercontent.com/Groowin/Groowin-hub/<коммит>/supabase/functions/research/index.ts";`
