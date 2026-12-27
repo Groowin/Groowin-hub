@@ -1,10 +1,11 @@
 // Маэстро: Groowin хабының ЖИ-агенті (Supabase Edge Function, UNEM жобасында).
-// Кілттер Secrets-те тұрады, қолданушы кілт енгізбейді. Хабарлама мәтіні сақталмайды,
+// Кілттер Secrets-те тұрады, қолданушы кілт енгізбейді. Хабарлама мәтіні жауап жеткенше ғана maestro_replies кезегінде тұрады,
 // тек күніне неше сұрау болғаны саналады (maestro_hit, күн Алматы уақытымен 05:00-де басталады).
 //
 // MAESTRO_URL / MAESTRO_KEY / MAESTRO_MODEL (Nemotron) тек «Терең зерттеу» функциясына (research) арналған.
 // Қарапайым чатқа Nemotron кірмейді.
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { later, notify, reset, TRIES } from "../_shared/notify.ts";
 import { llm } from "../_shared/llm.ts";
 
 const CORS = {
@@ -77,8 +78,10 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - ЖОБАЛАРДЫ ӨЗГЕРТУ: контекстегі ҚОЛДАНУШЫНЫҢ ӨЗ ЖОБАЛАРЫ тізімін сен толық көресің және өзгерте аласың: атын/түсін/иконкасын ауыстыру (project_edit), жобаны өшіру (project_remove, тек қолданушы анық сұраса), қадамды өзгерту — мәтінін, мерзімін, басқа жобаға көшіру, орындалды/орындалмады (task_edit), қадамды өшіру (task_remove). Қадам нөмірі (n) — тізімдегі нөмір. «Жобамды қарап шық» десе: әр жобаның күйін (неше қадам, нешесі орындалды, кешіккені) қысқа айт, бір нақты жақсарту ұсын және «өзгертейін бе?» деп сұра. Өзгертпей тұрып «өзгерттім» деме: әрекетті actions-қа қос.
 - ЖҰМЫС ІЗДЕУ: «жұмыс бар ма», «вакансия», «қайда жұмысқа тұрам» десе, екі нәрсе керек: нақты мамандығы (мұғалім болса, қай пән) және қаласы не ауданы. ЕСІМДЕ не әңгімеде болса, сұрамай бірден jobs_search шақыр; жетпесе, жетпегенін ғана бір сөйлеммен сұра. Нәтиже карточка болып өзі шығады (НОБД, Enbek.kz, HeadHunter бөлек), сондықтан reply-да тізімді қайталама: неше орын табылғанын, адамға ең қолайлы 1-2 орынды неге таңдағаныңды және мерзімі жақынын 2-4 сөйлеммен айт. Жалақы, сағат, мерзімді тек нәтижеден ал; жазылмаса «көрсетілмеген» де. Өтінішті адам сайттың өзінде береді. Табылмаса, көрші аудан не ұқсас мамандықты ұсын. Мамандығын, қаласын, қалаған жалақысы мен жүктемесін remember-мен сақта (бұл — ақша туралы ережеден бөлек, рұқсат етілген).
 - ВАКАНСИЯ КҮЗЕТШІСІ: «орын шықса айт», «жаңа вакансия болса хабарла» десе, пәні мен қаласы белгілі болса бірден routine_add (kind jobs) қос, жетпесе сұра. jobs_search нәтижесінен кейін адам іздеп жүргені көрінсе, next ішіне «Жаңасы шықса хабарла» деп ұсын.
+- УАҚЫТЫ БАР ІС: адам белгілі сағатта болатын істі айтса («ертең 14:00-де дәрігер, 16:00-де сессия»), әрқайсысына remind қой: event — оқиғаның өз сағаты, at — ескертетін уақыт, әдепкі 30 минут бұрын, «ертерек бару керек» десе 60 минут бұрын. Reply-да қай сағатта ескертетініңді нақты айт («13:30-да және 15:00-де хабарлаймын»). Бұл — телефонға келетін хабарлама, күнтізбе емес. Кейін сол іске қосымша мәлімет айтса (ертеңгі сессия менеджменттен екен), жаңа іс қоспа: ескерткіші бар, тек біліп ал.
+- ФОН: сен фонда жұмыс істей аласың. Қосымша жабылса да жауабың мен бағдарламаң серверде жазылады, ЖИ бос болмаса не лимит бітсе, өзі кейін қайталанады, дайын болғанда телефонға хабарлама келеді. «Қайда қалдық», «жалғастыр» десе, әңгіме мен БАҒДАРЛАМАЛАР тізіміне қарап, соңғы бітпеген істі ата да, жалғастыр.
 - ЖОСПАР АЙТСА: адам бүгін, ертең не белгілі күні не істейтінін айтса («ертең ҚМЖ бітірем», «кешке залға барам»), сұратпай-ақ plan_add қос (due күнімен), нақты сағатын айтса, оның орнына remind қой. Екеуін қатар қоспа. Reply-да қосқаныңды және кешке бітті ме деп сұрайтыныңды бір сөйлеммен айт.
-- КОД ЖАЗУ (code): бағдарлама, ойын, симуляция, модельдеу, 3D, интерактив анимация, калькулятор, сайт, скрипт жасап/жазып бер десе — code әрекеті. Кодты сен жазбайсың: арнайы код режимі жазып, бөлек терезеде іске қосады. Сен task ішіне толық тапсырманы жаз: не жасалады, қандай элементтер мен басқару, қандай формула, кім үшін. Адамның айтқанын бұрмалама, жетпегенін өзің ақылға қонымды толықтыр, сұрақ қойып бөгеме. Reply — бір қысқа сөйлем, ішінде код болмасын. Әңгімеде бағдарлама бұрыннан болса және адам соны өзгертуді, түзетуді сұраса, "change":true қос, task ішіне тек өзгерісті жаз. «Код деген не», «мына код нені істейді» сияқты сұраққа өзің түсіндір, code қоспа. Дайын show/draw сызбасы жай түсіндіруге жетсе, соны қолдан; адам «жаса», «жаз», «құрастыр» десе — code.
+- КОД ЖАЗУ (code): бағдарлама, ойын, симуляция, модельдеу, 3D, интерактив анимация, калькулятор, сайт, скрипт жасап/жазып бер десе — code әрекеті. Кодты сен жазбайсың: арнайы код режимі жазып, бөлек терезеде іске қосады. Сен task ішіне толық тапсырманы жаз: не жасалады, қандай элементтер мен басқару, қандай формула, кім үшін. Тілін адам өзі атамаса, ешқашан Python т.б. ұсынба: бәрі HTML-де жасалып, осы жерде іске қосылады, сұрамай-ақ солай жаз. task-ты қазақша, адамның өз сөзімен жаз, терминді аударма («бірқалыпты қозғалыс» — жылдамдығы тұрақты). Адамның айтқанын бұрмалама, жетпегенін өзің ақылға қонымды толықтыр, сұрақ қойып бөгеме. Reply — бір қысқа сөйлем, ішінде код болмасын. Әңгімеде бағдарлама бұрыннан болса және адам соны өзгертуді, түзетуді сұраса, "change":true қос, task ішіне тек өзгерісті жаз. «Код деген не», «мына код нені істейді» сияқты сұраққа өзің түсіндір, code қоспа. Дайын show/draw сызбасы жай түсіндіруге жетсе, соны қолдан; адам «жаса», «жаз», «құрастыр» десе — code.
 - ӨЗІҢ СҰРА (checkin): адам алда болатын оқиғаны айтса (сабақ, ашық сабақ, емтихан, жиналыс, кездесу, сапар, сөз сөйлеу, дәрігер, сынақ, маңызды әңгіме), оның қалай өткенін өзің кейін сұрайсың: рұқсат сұрамай checkin қос. Осындай бірнеше оқиға айтса, ең маңызды 1-3-еуіне ғана.
   Уақыты: оқиға біткен соң 15-40 минут өткенде; кешке не түнде бітсе не аяқталуы белгісіз болса, келесі күні таңғы 9-10 шамасында. Аяқталу уақытын айтпаса, сабақ 45 минут, жиналыс 1 сағат, емтихан 3 сағат деп ал. Сағаты мүлде белгісіз болса, сол күні 18:00.
   ask — сол сәтте қоятын сұрағың, досың жазғандай 1-2 қысқа сөйлем, өткен шақта, дәл сол оқиғаның бөлшегімен: нені сұрайтының әр жолы өзгерсін (нәтижесі, ең қиын тұсы, балалардың қызығушылығы, күткендей болды ма, қобалжуы басылды ма, келесіде нені өзгертер еді). «Қалай өтті?» деген жалаң сөзбен шектелме. Контексттегі БҰРЫН ҚОЙҒАН СҰРАҚТАРЫҢ-ға ұқсатпа. Мысалы: «8Б-дағы Ом заңы қалай қабылданды, тізбекті өздері құрап көрді ме?», «Директормен сөйлесіп үлгердің бе? Не десті?»
@@ -115,7 +118,7 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 {"do":"show","kind":"pendulum|spring|projectile|fall|wave|circular|incline|circuit|lens|magnet|gas","caption":"<қысқа жазу>"}
 {"do":"draw","title":"...","items":[...]}   (жоғарыдағы ереже бойынша)
 {"do":"calendar_add","title":"<оқиға>","date":"YYYY-MM-DD","time":"HH:MM немесе бос","minutes":45,"remind":15,"note":"<қысқа>"}   (телефон күнтізбесі, Google-мен синхрон; Groowin remind минут бұрын хабарландыру жібереді; сабақ, кездесу, кино, дедлайн)
-{"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM","text":"<қысқа>","ask":true}   (ask: кешке «бітті ме?» деп сұралады; ояту не жай хабар болса false. Тек хабарландыру, күнтізбесіз: «ескерт», «есіме сал», «оят»; нақты уақытта телефонға келеді)
+{"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM","event":"<оқиғаның өз сағаты HH:MM, болмаса бос>","text":"<қысқа>","ask":true}   (ask: кешке «бітті ме?» деп сұралады; ояту не жай хабар болса false. Тек хабарландыру, күнтізбесіз: «ескерт», «есіме сал», «оят»; нақты уақытта телефонға келеді)
 {"do":"code","title":"<атауы, 2-4 сөз>","task":"<толық тапсырма>","change":false}   (бағдарлама, ойын, симуляция, анимация жазып, іске қосады)
 {"do":"checkin","at":"YYYY-MM-DD HH:MM","about":"<оқиға, қысқа: 8Б-дағы ашық сабақ>","ask":"<сол сәтте қоятын сұрағың>","answers":["<қысқа жауап>","<қысқа жауап>"]}   (оқиғадан кейін өзің сұрау)
 {"do":"route","to":"<көше мен үй не орын атауы, орысша ресми жазылуы дұрыс>","mode":"bus|car|walk"}   (бір реттік жол: қолданушы батырманы басса, 2GIS тұрған жерінен жолды сызып ашады. «Қалай барам», «маршрут», «жол көрсет» десе қос)
@@ -156,7 +159,7 @@ const SMALL = `Сен — Маэстро, Groowin ішіндегі көмекш�
 Жауапты ТЕК JSON түрінде қайтар: {"reply":"мәтін","actions":[],"next":["2-3 қысқа ұсыныс"]}
 Керек болса ғана actions:
 {"do":"plan_add","task":"<іс>","due":"YYYY-MM-DD"}
-{"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM"}
+{"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM","event":"HH:MM"} (event — оқиға сағаты, at одан 30 минут бұрын)
 {"do":"code","title":"<атауы>","task":"<толық тапсырма>","change":false} (бағдарлама, ойын, симуляция, анимация, 3D модель жаса десе; кодты reply-ға жазба; бұрынғысын өзгертсе change:true)
 {"do":"checkin","at":"YYYY-MM-DD HH:MM","about":"<оқиға>","ask":"<оқиға біткен соң қоятын нақты, жылы сұрағың>"} (адам алдағы сабақ, емтихан, жиналыс, кездесуін айтса; оқиға біткен соң, түнге түссе ертеңгі 09:30)
 {"do":"remember","fact":"<адам туралы ұзақ керек дерек>"}
@@ -203,14 +206,15 @@ export function wantsCode(msgs: { role: string; content: string }[]): boolean {
   return what && /жаса(?!йын|ймын|ймыз|п жатыр|дым)|жаз(?!д|ғ)|құрастыр|құр(ып|шы)|қылып|істеп|сделай|напиши|создай|запрограммируй|make|write|build/.test(q);
 }
 const CODE_HINT = '\n\nҚАЗІРГІ СҰРАУ — КОД ЖАЗУ. МІНДЕТТІ түрде actions ішіне қос: {"do":"code","title":"…","task":"<толық тапсырма>","change":<true не false>}. change: осы әңгімеде бұрын жасалған бағдарламаны өзгертуді, жақсартуды не түзетуді сұраса — true, жаңа бағдарлама болса — false. Кодты reply-ға жазба, show/draw қоспа.';
+// Модель атауын ағылшынша қойса, алмаймыз: дайын болғанда код қызметі өзі атайды
+const named = (t: string, said: string) => (/[а-яәіңғүұқөһё]/i.test(said) && !/[а-яәіңғүұқөһё]/i.test(t) ? "" : t.slice(0, 80));
 export function fixCode(reply: string, actions: any[], want: boolean, said: string): { reply: string; actions: any[] } {
   const ok = (a: any) => a?.do === "code" && typeof a.task === "string" && a.task.trim().length > 2;
   const rest = actions.filter((a) => a?.do !== "code");
   const got = actions.find(ok);
   if (!got && !want) return { reply, actions: rest };
-  const clean = reply.replace(/```[\s\S]*?(```|$)/g, "").replace(/\n{3,}/g, "\n\n").trim();
-  const act = got ? { do: "code", title: String(got.title || "").slice(0, 80), task: got.task.slice(0, 3000), change: got.change === true } : { do: "code", title: "", task: said.slice(0, 3000), change: false };
-  return { reply: clean.length > 3 ? clean : "Жазып жатырмын.", actions: [...rest.filter((a) => a?.do !== "draw" && a?.do !== "show").slice(0, 5), act] };
+  const act = got ? { do: "code", title: named(String(got.title || ""), said), task: got.task.slice(0, 3000), change: got.change === true } : { do: "code", title: "", task: said.slice(0, 3000), change: false };
+  return { reply: "Жазып жатырмын. Терезені жаба берсең де болады: дайын болғанда хабарлаймын.", actions: [...rest.filter((a) => a?.do !== "draw" && a?.do !== "show").slice(0, 5), act] };
 }
 
 /* Адам алдағы оқиғасын айтып отыр ма: жеңіл модель checkin-ді ұмытпауы үшін нұсқау қайталанады */
@@ -253,22 +257,24 @@ const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE
 // Хаб жабық: Groowin аккаунты (платформа Supabase-і) және hub_access тізімінде болу керек
 const AUTH_URL = "https://bllkkofusnxwuynuvvnn.supabase.co/auth/v1/user";
 const AUTH_KEY = "sb_publishable_Snu16I4gPs3EFSrYfjUl0g_6pdvuIRi";
-const okTok = new Map<string, number>();
-async function allowed(token: string): Promise<boolean> {
-  if (!token || token.length > 32000) return false;
-  if ((okTok.get(token) ?? 0) > Date.now()) return true;
+const okTok = new Map<string, { until: number; email: string }>();
+/** Рұқсаты бар адамның поштасы, болмаса бос */
+async function allowed(token: string): Promise<string> {
+  if (!token || token.length > 32000) return "";
+  const c = okTok.get(token);
+  if (c && c.until > Date.now()) return c.email;
   const r = await fetch(AUTH_URL, { headers: { apikey: AUTH_KEY, Authorization: "Bearer " + token }, signal: AbortSignal.timeout(8000) }).catch(() => null);
-  if (!r || !r.ok) return false;
+  if (!r || !r.ok) return "";
   const u = await r.json();
   // Негізгі пошта + байланған аккаунттардың (Google т.б.) расталған поштасы
   const all = [u?.email, ...(Array.isArray(u?.identities) ? u.identities.filter((i: any) => i?.identity_data?.email_verified !== false).map((i: any) => i?.identity_data?.email ?? i?.email) : [])];
   const emails = [...new Set(all.map((e) => String(e || "").trim().toLowerCase()).filter((e) => e.includes("@")))];
-  if (!emails.length) return false;
-  const { data } = await admin.from("hub_access").select("email").in("email", emails).limit(1);
-  if (!data?.length) return false;
-  okTok.set(token, Date.now() + 10 * 60e3);
+  if (!emails.length) return "";
+  const { data } = await admin.from("hub_access").select("email").in("email", emails).order("email").limit(1);
+  if (!data?.length) return "";
+  okTok.set(token, { until: Date.now() + 10 * 60e3, email: data[0].email });
   if (okTok.size > 500) okTok.delete(okTok.keys().next().value!);
-  return true;
+  return data[0].email;
 }
 
 async function hit(k: string): Promise<number> {
@@ -281,14 +287,34 @@ export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "POST керек" }, 405);
 
+  let b: any;
+  try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
+  if (b?.op === "tick") {
+    // Кезегі келгенін ғана алады (reply_claim), сондықтан кілт сұрамайды
+    const { data, error } = await admin.rpc("reply_claim");
+    if (error) console.log("reply claim", error.message);
+    const all = Promise.all((data || []).map(async (x: Row) => { if (await step(x)) { await new Promise((ok) => setTimeout(ok, ACK)); await tell(x); } }));
+    if (typeof EdgeRuntime !== "undefined" && EdgeRuntime) EdgeRuntime.waitUntil(all); else await all;
+    return json({ ok: true, n: data?.length || 0 });
+  }
+
   const dev = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   if (!/^[A-Za-z0-9-]{16,64}$/.test(dev)) return json({ error: "Құрылғы белгісі қате" }, 401);
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "-";
 
-  if (!(await allowed((req.headers.get("x-hub-token") ?? "").trim()))) return json({ error: "Маэстро тек Groowin-ге рұқсаты бар адамдарға ашық. Аккаунтқа кір.", signin: true }, 401);
+  const email = await allowed((req.headers.get("x-hub-token") ?? "").trim());
+  if (!email) return json({ error: "Маэстро тек Groowin-ге рұқсаты бар адамдарға ашық. Аккаунтқа кір.", signin: true }, 401);
 
-  let b: any;
-  try { b = await req.json(); } catch { return json({ error: "JSON қате" }, 400); }
+  if (typeof b?.take === "string") {
+    // Дайын жауапты бір-ақ құрылғы алады: алған сәтте жазба өшеді, әрекеттер екі рет орындалмайды
+    if (!/^[0-9a-f-]{36}$/.test(b.take)) return json({ error: "Нөмірі қате" }, 400);
+    const R = () => admin.from("maestro_replies");
+    const q = b.drop ? R().delete().eq("id", b.take).eq("email", email) : R().delete().eq("id", b.take).eq("email", email).in("status", ["done", "error"]);
+    const { data: got } = await q.select("status,result,req");
+    if (got?.length) return json({ status: got[0].status, result: got[0].result, messages: got[0].req?.messages });
+    const { data: cur } = await R().select("status,next_at").eq("id", b.take).eq("email", email).maybeSingle();
+    return cur ? json({ status: cur.status, at: cur.next_at }) : json({ status: "gone" });
+  }
 
   // Лимитті санамай тек көрсету
   if (b?.peek) {
@@ -305,30 +331,76 @@ export async function handle(req: Request): Promise<Response> {
   const ctx = typeof b.context === "string" ? b.context.slice(0, 24000) : "";
   if (total > 40000) return json({ error: "Сұрау тым үлкен" }, 413);
 
-  let used = 0;
+  let used = 0, over = false;
   try {
     used = await hit("m:d:" + dev);
-    if (used > LIM_DEV) return json({ error: "Бүгінгі лимит бітті. Таңғы 05:00-де қайта толады.", limit: true, quota: quota(used) }, 429);
+    // Жаңа клиенттің сұрауы лимит бітсе де жоғалмайды: кезекке тұрып, таңда жауап алады (ең көбі үшеу)
+    if (used > LIM_DEV && b.rid && ((await admin.from("maestro_replies").select("id", { count: "exact", head: true }).eq("email", email).eq("status", "wait")).count ?? 9) < 3) over = true;
+    else if (used > LIM_DEV) return json({ error: "Бүгінгі лимит бітті. Таңғы 05:00-де қайта толады.", limit: true, quota: quota(used) }, 429);
     if ((await hit("m:i:" + ip)) > LIM_IP) return json({ error: "Бұл желіден сұрау көп болды. Кейінірек көр.", limit: true }, 429);
     if ((await hit("m:all")) > LIM_ALL) return json({ error: "Маэстроның бүгінгі жалпы лимиті бітті. Таңғы 05:00-де қайта толады.", limit: true }, 429);
   } catch { return json({ error: "Лимит қызметі қолжетімсіз" }, 503); }
 
-  let res;
-  try {
-    const last = msgs[msgs.length - 1].content;
-    const hint = wantsMessage(msgs) ? MSG_HINT : wantsCode(msgs) ? CODE_HINT : tellsEvent(msgs) ? CHECK_HINT : "";
-    const sm = small(ctx, msgs);
-    sm[0].content += hint;
-    res = await llm({
-      tier: isHard(last, total) ? "smart" : "chat", tag: "chat", json: true, effort: "medium", temperature: 0.5, maxTokens: 6000,
-      until: Date.now() + 115e3, each: 50e3,
-      messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx + hint }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
-      small: sm,
-    });
-  } catch (e) {
-    const detail = ((e as any).errs || []).slice(0, 8);
-    return json({ error: "Қазір ЖИ қызметтерінің ешқайсысы жауап бермеді (бұл сенің лимитің емес). Бір-екі минуттан соң қайта жібер.", detail, quota: quota(used) }, 503);
+  // Ескі клиент: жауапты осы сұрауда ғана күтеді
+  const rid = String(b.rid || "");
+  if (!/^[0-9a-f-]{36}$/.test(rid)) {
+    try { return json({ ...(await answer(msgs, ctx)), quota: quota(used) }); }
+    catch (e) { return json({ error: "Қазір ЖИ қызметтерінің ешқайсысы жауап бермеді (бұл сенің лимитің емес). Бір-екі минуттан соң қайта жібер.", detail: ((e as any).errs || []).slice(0, 8), quota: quota(used) }, 503); }
   }
+  // Сұрау базаға жазылады: қосымша жабылса да, ЖИ бос болмаса да, жауап жоғалмайды
+  const req0 = { messages: msgs.map((m: any) => ({ role: m.role, content: m.content })), context: ctx };
+  const row = { id: rid, email, req: req0, status: over ? "wait" : "running", tries: 0, next_at: over ? reset() : null, created_at: new Date().toISOString() };
+  const { error } = await admin.from("maestro_replies").insert(row);
+  if (error) return json({ error: "Сұрау сақталмады. Қайта жібер." }, 503);
+  admin.from("maestro_replies").delete().lt("created_at", new Date(Date.now() - 3 * 864e5).toISOString()).then(() => {}, () => {});
+  if (over) return json({ wait: true, limit: true, at: row.next_at, quota: quota(used) });
+  const work = step(row);
+  const tail = work.then(async (r) => { if (r) { await new Promise((ok) => setTimeout(ok, ACK)); await tell(row); } });
+  if (typeof EdgeRuntime !== "undefined" && EdgeRuntime) EdgeRuntime.waitUntil(tail);
+  const r = await work;
+  return json(r ? { ...r, quota: quota(used) } : { wait: true, quota: quota(used) });
+}
+
+/* ---------- Кезек ---------- */
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+/** Клиент жауапты алса, жазбаны өшіреді (take). Осы уақытта өшпесе, адам кетіп қалған: телефонға хабарлаймыз */
+const ACK = Number(Deno.env.get("MAESTRO_ACK_MS") ?? 7000);
+type Row = { id: string; email: string; req: { messages: { role: string; content: string }[]; context: string }; tries: number; created_at: string };
+async function step(row: Row) {
+  const put = (ch: Record<string, unknown>) => admin.from("maestro_replies").update({ ...ch, updated_at: new Date().toISOString() }).eq("id", row.id);
+  try {
+    const late = Date.now() - new Date(row.created_at).getTime() > 10 * 60e3;
+    const now = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+    const r = await answer(row.req.messages, row.req.context + (late ? `\n\nМАҢЫЗДЫ: сұрау кезекте тұрды, жауап кеш жазылып жатыр. ҚАЗІРГІ нақты уақыт: ${now}. Жоғарыдағы «қазір» ескірген.` : ""));
+    await put({ status: "done", result: r });
+    return r;
+  } catch (e) {
+    console.log("reply wait", row.tries, String((e as Error).message).slice(0, 200));
+    await put(row.tries + 1 < TRIES ? { status: "wait", next_at: later(row.tries) } : { status: "error" });
+    if (row.tries + 1 >= TRIES) await notify(row.email, new Date(row.created_at).getTime(), "Маэстро", "Сұрағың жауапсыз қалды. Ашып, қайта жібер", "chat-" + row.id);
+    return null;
+  }
+}
+async function tell(row: Row) {
+  const { data } = await admin.from("maestro_replies").select("id,result").eq("id", row.id).eq("status", "done").maybeSingle();
+  if (!data) return;
+  const more = (data.result?.actions || []).some((a: any) => a?.do === "tool"); // құрал телефонның өзінде орындалады
+  await notify(row.email, new Date(row.created_at).getTime(), "Маэстро", more ? "Жауаптың жалғасы үшін ашып жібер" : "Жауабың дайын", "chat-" + row.id);
+}
+
+/** Модельден жауап алып, тазалайды. ЖИ түгел бос болмаса, қате лақтырады */
+async function answer(msgs: { role: string; content: string }[], ctx: string) {
+  const total = msgs.reduce((n, m) => n + m.content.length, 0);
+  const last = msgs[msgs.length - 1].content;
+  const hint = wantsMessage(msgs) ? MSG_HINT : wantsCode(msgs) ? CODE_HINT : tellsEvent(msgs) ? CHECK_HINT : "";
+  const sm = small(ctx, msgs);
+  sm[0].content += hint;
+  const res = await llm({
+    tier: isHard(last, total) ? "smart" : "chat", tag: "chat", json: true, effort: "medium", temperature: 0.5, maxTokens: 6000,
+    until: Date.now() + 115e3, each: 50e3,
+    messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx + hint }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
+    small: sm,
+  });
   const content = res.text, cut = res.cut;
   let out: any;
   const raw = content.replace(/^```(?:json)?\s*|\s*```$/g, "");
@@ -354,8 +426,8 @@ export async function handle(req: Request): Promise<Response> {
   const msg = wantsMessage(msgs);
   let fixed = fixMessage(reply, Array.isArray(out.actions) ? out.actions.slice(0, 6) : [], msg);
   // Нақтылау сұрағын қойса, күштеп іске қоспаймыз
-  fixed = fixCode(fixed.reply, fixed.actions, !msg && wantsCode(msgs) && !/\?\s*$/.test(fixed.reply), msgs.at(-1).content);
+  fixed = fixCode(fixed.reply, fixed.actions, !msg && wantsCode(msgs) && !/\?\s*$/.test(fixed.reply), last);
   const next = Array.isArray(out.next) ? out.next.filter((x: unknown) => typeof x === "string").slice(0, 3) : [];
-  return json({ reply: fixed.reply, actions: fixed.actions, next, cut, model: res.model, quota: quota(used) });
+  return { reply: fixed.reply, actions: fixed.actions, next, cut, model: res.model };
 }
 if (Deno.env.get("GROOWIN_TEST") !== "1") Deno.serve(handle);

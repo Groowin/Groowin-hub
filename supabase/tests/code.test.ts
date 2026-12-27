@@ -1,11 +1,18 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://db.test", SUPABASE_SERVICE_ROLE_KEY: "x", MAESTRO_KEY: "m", GEMINI_API_KEY: "g", CODE_LEAD_MS: "30" })) Deno.env.set(k, v);
-const { extract, handle, race } = await import("../functions/code/index.ts");
+const { extract, handle, join, language, planOf, race } = await import("../functions/code/index.ts");
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 const HTML = "<!doctype html>\n<html><head><title>Маятник</title></head><body>" + "<p>a</p>".repeat(30) + "<script>let a=1</script></body></html>";
 const ID = "11111111-1111-4111-8111-111111111111";
 
-async function run(b: unknown, o: { tok?: string; row?: any; ai?: (model: string) => Response | Promise<Response>; hits?: number } = {}) {
+// Модель ағынмен (SSE) жауап береді: тесттегі JSON жауапты сол пішімге айналдырамыз
+async function sse(r: Response): Promise<Response> {
+  if (!r.ok) return r;
+  const c = (await r.json()).choices[0], t = c.message.content, n = Math.ceil(t.length / 3) || 1;
+  const parts = [0, 1, 2].map((i) => ({ choices: [{ delta: { content: t.slice(i * n, i * n + n) } }] }));
+  return new Response([...parts, { choices: [{ delta: {}, finish_reason: c.finish_reason }] }].map((x) => "data: " + JSON.stringify(x) + "\n\n").join("") + "data: [DONE]\n\n");
+}
+async function run(b: unknown, o: { tok?: string; row?: any; ai?: (model: string) => Response | Promise<Response>; hits?: number; claim?: any[] } = {}) {
   const calls: { m: string; url: string; body: any }[] = [], real = globalThis.fetch;
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = String(input?.url ?? input), m = init?.method ?? "GET";
@@ -14,7 +21,14 @@ async function run(b: unknown, o: { tok?: string; row?: any; ai?: (model: string
     if (url.includes("/auth/v1/user")) return String(init.headers.Authorization).includes("good") ? J({ email: "t@t.t", identities: [] }) : J({}, 401);
     if (url.includes("/rest/v1/hub_access")) return J([{ email: "t@t.t" }]);
     if (url.includes("/rpc/maestro_hit")) return J(o.hits ?? 1);
-    if (url.includes("/chat/completions")) return await (o.ai ?? (() => J({ choices: [{ message: { content: "TITLE: Маятник\n```html\n" + HTML + "\n```" }, finish_reason: "stop" }] })))(body.model);
+    if (url.includes("/chat/completions")) return await sse(await (o.ai ?? (() => J({ choices: [{ message: { content: "TITLE: Маятник\n```html\n" + HTML + "\n```" }, finish_reason: "stop" }] })))(body.model));
+    if (url.includes("/rpc/code_claim")) return J(o.claim ?? []);
+    if (url.includes("/rpc/notes_claim") || url.includes("push_devices")) return J([]);
+    if (url.includes("maestro_code") && m === "PATCH" && new Headers(init.headers).get("prefer")?.includes("representation")) {
+      const x = { ...(o.row ?? o.claim?.[0] ?? { id: ID }), ...body };
+      return J(new Headers(init.headers).get("accept")?.includes("pgrst.object") ? x : [x]);
+    }
+    if (url.includes("maestro_code") && m === "HEAD") return new Response(null, { status: 200, headers: { "content-range": "*/" + (o.hits === 1000 ? 3 : 0) } });
     if (url.includes("maestro_code") && m === "GET") return url.includes("offset") ? J([]) : J(o.row ? [o.row] : []);
     if (url.includes("maestro_code") && m === "POST") return J({ id: ID, ver: 0, code: "", ...body }, 201);
     return new Response(null, { status: 204 });
@@ -40,16 +54,24 @@ Deno.test("жасау: кірмеген өтпейді, Nemotron бірінші,
   assertEquals((await run({ op: "make", task: "маятник" }, { tok: "bad" })).status, 401);
   const r = await run({ op: "make", task: "маятник жаса", said: "маятник" });
   assertEquals([r.d.id, r.ai.length, /nemotron/.test(r.ai[0].body.model), r.ai[0].body.reasoning.effort], [ID, 1, true, "low"]);
-  assertEquals([r.puts[0].status, r.puts[0].code, r.puts[0].title, r.puts[0].ver], ["done", HTML, "Маятник", 1]);
-  assertEquals((await run({ op: "make", task: "маятник" }, { hits: 999 })).status, 429);
+  const p = r.puts.at(-1);
+  assertEquals([p.status, p.code, p.title, p.ver, p.job], ["done", HTML, "Маятник", 1, null]);
+  assert(r.ai[0].body.stream && r.ai[0].body.messages[1].content.endsWith("LANGUAGE: html"));
+  // Лимит бітсе, сұрау кезекке тұрады; кезек толса ғана бас тартады
+  const w = await run({ op: "make", task: "маятник" }, { hits: 999 }), ins = w.calls.find((c) => c.m === "POST" && c.url.includes("maestro_code"))!.body;
+  assertEquals([w.status, w.d.status, w.ai.length, ins.status, new Date(ins.next_at).getTime() > Date.now()], [200, "wait", 0, "wait", true]);
+  assertEquals((await run({ op: "make", task: "маятник" }, { hits: 1000 })).status, 429);
 });
 Deno.test("Nemotron үзіліп не құласа, қосалқысы жазады; бәрі құласа ескі код қалады", opt, async () => {
   const cut = (m: string) => /nemotron/.test(m) ? J({ choices: [{ message: { content: HTML }, finish_reason: "length" }] }) : J({ choices: [{ message: { content: HTML }, finish_reason: "stop" }] });
   const r = await run({ op: "make", task: "маятник" }, { ai: cut });
-  assertEquals([r.puts[0].status, r.puts[0].model], ["done", "gemini-3.8-flash"]);
+  assertEquals([r.puts.at(-1).status, r.puts.at(-1).model], ["done", "gemini-3.8-flash"]);
   const f = await run({ op: "fix", id: ID, error: "x is not defined" }, { row: row(), ai: () => J({ error: "x" }, 500) });
-  assertEquals([f.puts[0].status, f.puts.at(-1).status, f.puts.at(-1).code], ["running", "done", undefined]);
-  assert(f.puts.at(-1).error.length > 5);
+  // ЖИ түгел бос болмаса, жұмыс кезекке тұрады, код өзгермейді
+  assertEquals([f.puts[0].status, f.puts.at(-1).status, f.puts.at(-1).code, f.puts.at(-1).job.kind], ["running", "wait", undefined, "fix"]);
+  // Соңғы айналымда да шықпаса, бұрынғы код орнында қалады
+  const z = await run({ op: "tick" }, { claim: [row({ status: "running", tries: 15, job: { kind: "edit", user: "x" } })], ai: () => J({ error: "x" }, 500) });
+  assertEquals([z.d.n, z.puts.at(-1).status, z.puts.at(-1).code, z.puts.at(-1).job], [1, "done", undefined, null]);
 });
 Deno.test("баяу бірінші топ екіншісін бөгемейді", async () => {
   const mk = (model: string, ms: number) => () => new Promise<any>((r) => setTimeout(() => r({ text: "", model, cut: false }), ms));
@@ -69,6 +91,23 @@ Deno.test("өзгерту, сақтау, қайтару, бөгде бағдар
   assertEquals([s.d.ver, s.puts[0].prev], [4, HTML]);
   const u = await run({ op: "undo", id: ID }, { row: row({ prev: "ескі" }) });
   assertEquals([u.d.code, u.d.undo], ["ескі", true]);
-  const old = await run({ op: "get", id: ID }, { row: row({ status: "running", code: "", updated_at: new Date(Date.now() - 4e5).toISOString() }) });
-  assertEquals(old.d.status, "error");
+  const c = await run({ op: "cancel", id: ID }, { row: row({ status: "wait", code: "", job: { kind: "make", user: "x" } }) });
+  assertEquals([c.puts[0].status, c.puts[0].job, c.d.status], ["error", null, "error"]);
+  const g = await run({ op: "get", id: ID }, { row: row({ status: "running", draft: "<ht", plan: "көк фон" }) });
+  assertEquals([g.d.status, g.d.draft, g.d.plan, g.d.code], ["running", "<ht", "көк фон", undefined]);
+});
+
+Deno.test("үзілген жерінен жалғасады, тіл мен жоспар танылады", opt, async () => {
+  assertEquals(join("a = 1;", " b = 2;"), "a = 1; b = 2;");
+  assertEquals(join("function draw() { ctx", "```html\nfunction draw() { ctx.fill() }"), "function draw() { ctx.fill() }");
+  assertEquals([language("пайтон кодын жаз"), language("javascript ойын"), language("маятник жаса"), language("Arduino скетч")], ["python", "html", "html", "arduino"]);
+  assertEquals(planOf("TITLE: A\nPLAN:\n- Көк фон\n- Доп **оңға** жүреді\n\n```html\n"), "Көк фон\nДоп оңға жүреді");
+  const half = "TITLE: Доп\n```html\n<!doctype html><html><body>" + "<p>үзік</p>".repeat(400), job = { kind: "make", user: "x", lang: "html" };
+  const a = await run({ op: "tick" }, { claim: [row({ status: "running", code: "", tries: 1, job })], ai: () => J({ choices: [{ message: { content: half }, finish_reason: "length" }] }) });
+  assertEquals([a.puts.at(-1).status, a.puts.at(-1).job.part], ["wait", half]);
+  const b = await run({ op: "tick" }, { claim: [row({ status: "running", code: "", tries: 2, job: { ...job, part: half } })], ai: () => J({ choices: [{ message: { content: "<p>соңы</p></body></html>\n```" }, finish_reason: "stop" }] }) });
+  assertEquals([b.puts.at(-1).status, b.puts.at(-1).code.endsWith("<p>соңы</p></body></html>"), b.ai[0].body.messages.length], ["done", true, 4]);
+  // Python сұралмаса, қабылданбайды
+  const py = await run({ op: "make", task: "маятник" }, { ai: () => J({ choices: [{ message: { content: "```python\nprint('сәлем')\n```" }, finish_reason: "stop" }] }) });
+  assertEquals(py.puts.at(-1).status, "wait");
 });

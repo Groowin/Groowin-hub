@@ -1,20 +1,34 @@
 // Екі функцияның сұраудан жауапқа дейінгі жолы: Supabase, Groowin аккаунты, ЖИ мен Tavily жалған
 import { assert, assertEquals } from "jsr:@std/assert@1";
-for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://db.test", SUPABASE_SERVICE_ROLE_KEY: "x", GEMINI_API_KEY: "g1", GEMINI_API_KEY_2: "g2", GROQ_API_KEY: "q", TAVILY_API_KEY: "t" })) Deno.env.set(k, v);
+for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://db.test", SUPABASE_SERVICE_ROLE_KEY: "x", GEMINI_API_KEY: "g1", GEMINI_API_KEY_2: "g2", GROQ_API_KEY: "q", TAVILY_API_KEY: "t", MAESTRO_ACK_MS: "20" })) Deno.env.set(k, v);
 const maestro = (await import("../functions/maestro/index.ts"));
 const research = (await import("../functions/research/index.ts"));
 const DEV = "device-1234567890abcd", JOB = "11111111-2222-4333-8444-555555555555";
+let rep: any = null, hits = 3; const fcm: any[] = [];
 let job: any = null, llmDown = false, gemDown = false; const groq: any[] = [];
 const real = globalThis.fetch;
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 const say = (o: unknown) => J({ choices: [{ message: { content: typeof o === "string" ? o : JSON.stringify(o) }, finish_reason: "stop" }] });
 globalThis.fetch = (async (input: any, init?: any) => {
   const url = String(input?.url ?? input), method = init?.method ?? input?.method ?? "GET";
-  const body = init?.body ? JSON.parse(String(init.body)) : null;
+  const body = init?.body && !url.includes("oauth2") ? JSON.parse(String(init.body)) : null;
   if (url.includes("jsr.io") || url.startsWith("file:")) return real(input, init);
   if (url.includes("/auth/v1/user")) return String(init.headers.Authorization).includes("good") ? J({ email: "t@t.t", identities: [] }) : J({}, 401);
   if (url.includes("/rest/v1/hub_access")) return J([{ email: "t@t.t", role: "user" }]);
-  if (url.includes("/rpc/maestro_hit")) return J(3);
+  if (url.includes("/rpc/maestro_hit")) return J(body.p_k.startsWith("m:d:") ? hits : 3);
+  if (url.includes("/rpc/reply_claim")) { if (rep?.status !== "wait") return J([]); rep.status = "running"; rep.tries++; return J([{ ...rep }]); }
+  if (url.includes("/rest/v1/maestro_replies")) {
+    if (method === "POST") { rep = { tries: 0, ...body }; return new Response(null, { status: 201 }); }
+    if (method === "HEAD") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
+    if (method === "PATCH") { if (rep) Object.assign(rep, body); return new Response(null, { status: 204 }); }
+    const ok = rep && (!url.includes("status=") || url.includes(rep.status));
+    if (method === "DELETE") { if (url.includes("created_at=lt")) return new Response(null, { status: 204 }); const x = ok ? [rep] : []; if (ok) rep = null; return J(x); }
+    return J(ok ? [rep] : []);
+  }
+  if (url.includes("push_devices")) return J([{ id: "d1-aaaaaaaa", token: "tok" }]);
+  if (url.includes("push_notes")) { fcm.push({ later: body }); return new Response(null, { status: 201 }); }
+  if (url.includes("oauth2.googleapis.com")) return J({ access_token: "at" });
+  if (url.includes("fcm.googleapis.com")) { fcm.push(body); return J({ name: "x" }); }
   if (url.includes("/rest/v1/maestro_jobs")) {
     if (method === "POST") { job = { id: JOB, status: "running", question: body.question, result: null, created_at: new Date().toISOString() }; return J({ id: JOB }, 201); }
     if (method === "PATCH") { Object.assign(job, body); return new Response(null, { status: 204 }); }
@@ -99,4 +113,44 @@ Deno.test("Маэстроның қысқа нұсқасы сұраққа сай 
   if (labs(ctx, "сәлем, қалайсың?").length) throw new Error("жай сөзге зертхана шықпауы керек: " + labs(ctx, "сәлем, қалайсың?"));
   const s = small(ctx, [{ role: "user", content: "Архимед күші зертханасын аш" }]);
   if (!s[0].content.includes("lab:archimedes") || s[0].content.length > 5000) throw new Error("қысқа нұсқа: " + s[0].content.length);
+});
+
+const RID = "22222222-2222-4333-8444-555555555555", hi = [{ role: "user", content: "сәлем, құпия сөз" }];
+const send = async (b: unknown) => await (await maestro.handle(req(b))).json();
+Deno.test({ ...o, name: "кезек: жауапты клиент алса, хабарлама бармайды; алмаса, мәтінсіз хабарлама барады", fn: async () => {
+  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+  Deno.env.set("FCM_KEY", JSON.stringify({ type: "service_account", project_id: "p1", client_email: "a@p1", private_key: "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey)))) + "\n-----END PRIVATE KEY-----" }));
+  const d = await send({ messages: hi, rid: RID });
+  assert(d.reply.startsWith("Сәлем!") && d.quota);
+  assertEquals((await send({ take: RID })).status, "done");
+  await new Promise((r) => setTimeout(r, 60));
+  assertEquals([fcm.length, (await send({ take: RID })).status], [0, "gone"]);
+  await send({ messages: hi, rid: RID });
+  await new Promise((r) => setTimeout(r, 120));
+  assertEquals([fcm.length, fcm[0].message.notification.body, fcm[0].message.android.notification.channel_id], [1, "Жауабың дайын", "groowin_alarm"]);
+  assert(!JSON.stringify(fcm).includes("құпия"));
+} });
+Deno.test({ ...o, name: "кезек: ЖИ бос болмаса сервер өзі қайталайды, лимит бітсе таңға қалады", fn: async () => {
+  llmDown = true; fcm.length = 0; rep = null;
+  const d = await send({ messages: hi, rid: RID });
+  assertEquals([d.wait, rep.status, (await send({ take: RID })).status], [true, "wait", "wait"]);
+  llmDown = false;
+  assertEquals((await send({ op: "tick" })).n, 1);
+  assertEquals([rep.status, fcm.length], ["done", 1]);
+  const t = await send({ take: RID });
+  assert(t.result.reply.startsWith("Сәлем!") && t.messages[0].content === hi[0].content);
+  hits = 99999;
+  const l = await send({ messages: hi, rid: RID });
+  assertEquals([l.wait, l.limit, rep.status], [true, true, "wait"]);
+  assertEquals(new Date(new Date(l.at).getTime() + 5 * 3600e3).toISOString().slice(11, 16), "05:02");
+  assertEquals((await maestro.handle(req({ messages: hi }))).status, 429);
+  hits = 3; rep = null;
+} });
+Deno.test("түнде оятпайды", async () => {
+  const { when } = await import("../functions/_shared/notify.ts");
+  const kz = (s: string) => Date.parse(s + "+05:00");
+  assertEquals(when(kz("2026-12-27T20:00"), kz("2026-12-28T02:00")), kz("2026-12-28T08:00"));
+  assertEquals(when(kz("2026-12-27T20:00"), kz("2026-12-27T23:30")), kz("2026-12-28T08:00"));
+  assertEquals(when(kz("2026-12-28T01:55"), kz("2026-12-28T02:00")), kz("2026-12-28T02:00"));
+  assertEquals(when(kz("2026-12-27T10:00"), kz("2026-12-27T14:00")), kz("2026-12-27T14:00"));
 });

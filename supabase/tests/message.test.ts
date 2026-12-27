@@ -29,7 +29,7 @@ Deno.test("код сұрауы танылады, оқу бағдарламасы
 });
 Deno.test("код әрекеті: ұмытылса қосылады, reply-дағы код алынады, керек еместе тимейді", () => {
   const r = fixCode("Міне:\n```js\nlet a=1\n```", [{ do: "draw", items: [] }], true, "ойын жаса");
-  assertEquals(r, { reply: "Міне:", actions: [{ do: "code", title: "", task: "ойын жаса", change: false }] });
+  assertEquals(r, { reply: "Жазып жатырмын. Терезені жаба берсең де болады: дайын болғанда хабарлаймын.", actions: [{ do: "code", title: "", task: "ойын жаса", change: false }] });
   assertEquals(fixCode("Мысал: ```a```", [], false, "x"), { reply: "Мысал: ```a```", actions: [] });
   assertEquals(fixCode("Жазамын", [{ do: "code", task: "түсі қызыл", change: true }], false, "x").actions, [{ do: "code", title: "", task: "түсі қызыл", change: true }]);
   assertEquals(fixCode("Ok", [{ do: "code" }], false, "x").actions, []);

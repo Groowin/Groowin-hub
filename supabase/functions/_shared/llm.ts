@@ -1,7 +1,7 @@
 // Ортақ ЖИ қабаты: Маэстро чаты мен терең зерттеу осы арқылы сұрайды.
 // Бір үлгі не кілт істемесе, келесісіне өтеді. Әр Gemini үлгісінің квотасы бөлек, сондықтан бірнешеуі тізбекте тұрады.
 export type Msg = { role: string; content: string };
-export type Tier = "chat" | "smart" | "fast" | "critic" | "code" | "coder2";
+export type Tier = "chat" | "smart" | "fast" | "critic" | "code" | "coder2" | "coder3";
 export type LlmOut = { text: string; model: string; cut: boolean };
 type M = { name: string; url: string; key: string; model: string; tpm?: number; effort?: boolean; json?: boolean; think?: boolean };
 
@@ -34,9 +34,9 @@ const TIERS: Record<Tier, M[]> = {
   smart: [F38, F36, LITE, G120, CER, MIS, ORF],
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
-  // Groq мұнда жоқ: минутына 8000 токенге тұтас бағдарлама сыймайды
   code: NEMC.think ? [NEMC, NEMU] : [NEMC],
   coder2: NEMC.think ? [F38, GLM, F36, LITE] : [F38, F36, LITE],
+  coder3: [G120], // минутына 8000 токен: шағын бағдарлама ғана сыяды, сондықтан соңғы амал
 };
 
 const keysOf = (base: string) => [base, base + "_2"].filter((k, i, a) => env(k) && a.findIndex((x) => env(x) === env(k)) === i);
@@ -50,7 +50,31 @@ export const coolFor = (status: number, body: string) =>
     : status === 429 ? (/per.?day|daily/i.test(body) ? 30 * 60e3 : 60e3)
     : status >= 500 ? 20e3 : 0;
 
-export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; whole?: boolean; accept?: (t: string) => boolean }): Promise<LlmOut> {
+/** Ағынмен (SSE) оқу: мәтін келе жатқанда onText шақырылады, үнсіз қалса үзіледі */
+async function stream(r: Response, beat: () => void, onText: (t: string) => void): Promise<{ text: string; finish: string }> {
+  let buf = "", text = "", finish = "";
+  const dec = new TextDecoder();
+  for await (const chunk of r.body!) {
+    buf += dec.decode(chunk, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop()!;
+    for (const l of lines) {
+      if (!l.startsWith("data:") || l.includes("[DONE]")) continue;
+      let d: any;
+      try { d = JSON.parse(l.slice(5)); } catch { continue; }
+      if (d.error) throw new Error("ағын: " + String(d.error.message || d.error.code || "").slice(0, 120));
+      const c = d.choices?.[0];
+      if (!c) continue;
+      if (c.delta?.content) { text += c.delta.content; onText(text); }
+      if (c.delta?.content || c.delta?.reasoning) beat();
+      if (c.finish_reason) finish = c.finish_reason;
+    }
+  }
+  if (!finish) throw new Error("ағын үзілді");
+  return { text, finish };
+}
+
+export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; whole?: boolean; onText?: (t: string) => void; first?: number; idle?: number; signal?: AbortSignal; accept?: (t: string) => boolean }): Promise<LlmOut> {
   const until = o.until ?? Date.now() + 110e3;
   const left = () => until - Date.now();
   const size = (l: Msg[]) => estTokens(l.reduce((n, m) => n + m.content.length, 0));
@@ -74,19 +98,25 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
   const errs: string[] = [];
   // later: суып тұрған не үлкен сұрау сыймайтындар. Басқасы қалмаса, бәрібір байқап көреміз
   for (const t of [...now, ...later.slice(0, 8)]) {
+    if (o.signal?.aborted) { errs.push("тоқтатылды"); break; }
     if (left() < 4000) { errs.push("уақыт бітті"); break; }
     const t0 = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined, got = 0;
     try {
+      const ac = new AbortController();
+      const arm = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => ac.abort(new DOMException("үнсіз", "TimeoutError")), ms); };
+      if (o.onText) arm(o.first ?? 45e3);
       const r = await fetch(t.m.url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + env(t.k) },
         body: JSON.stringify({
           model: t.m.model, messages: t.msgs, temperature: o.temperature ?? 0.4, max_tokens: t.max,
+          ...(o.onText ? { stream: true } : {}),
           ...(t.m.effort ? { reasoning_effort: o.effort ?? "low" } : {}),
           ...(t.m.think ? { reasoning: { effort: "low" } } : {}),
           ...(o.json && t.m.json ? { response_format: { type: "json_object" } } : {}),
         }),
-        signal: AbortSignal.timeout(Math.max(3000, Math.min(o.each ?? 40e3, left() - 1000))),
+        signal: AbortSignal.any([AbortSignal.timeout(Math.max(3000, Math.min(o.each ?? 40e3, left() - 1000))), ac.signal, ...(o.signal ? [o.signal] : [])]),
       });
       if (!r.ok) {
         const b = (await r.text().catch(() => "")).replace(/\s+/g, " ");
@@ -96,18 +126,26 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
         console.log("llm fail", o.tag, t.id, r.status, b.slice(0, 220));
         continue;
       }
-      const d = await r.json();
-      const text = String(d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      const bad = !text ? "бос жауап" : o.whole && d.choices?.[0]?.finish_reason === "length" ? "үзілген" : o.accept && !o.accept(text) ? "пішімі қате" : "";
+      let raw: string, finish: string;
+      if (o.onText) {
+        const s = await stream(r, () => arm(o.idle ?? 25e3), (x) => { got = x.length; o.onText!(x); });
+        raw = s.text; finish = s.finish;
+      } else {
+        const d = await r.json();
+        raw = String(d.choices?.[0]?.message?.content ?? ""); finish = d.choices?.[0]?.finish_reason ?? "";
+      }
+      const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      const bad = !text ? "бос жауап" : o.whole && finish === "length" ? "үзілген" : o.accept && !o.accept(text) ? "пішімі қате" : "";
       if (bad) { errs.push(`${t.id} ${bad}`); console.log("llm bad", o.tag, t.id, bad, text.slice(0, 120)); continue; }
       cool.delete(t.id);
       console.log("llm ok", o.tag, t.id, Date.now() - t0, "ms", text.length);
-      return { text, model: t.m.model, cut: d.choices?.[0]?.finish_reason === "length" };
+      return { text, model: t.m.model, cut: finish === "length" };
     } catch (e) {
+      if (o.signal?.aborted) { errs.push("тоқтатылды"); break; }
       cool.set(t.id, Date.now() + 45e3);
       errs.push(`${t.id} ${(e as Error).name}`);
-      console.log("llm err", o.tag, t.id, (e as Error).name, Date.now() - t0, "ms");
-    }
+      console.log("llm err", o.tag, t.id, (e as Error).name, Date.now() - t0, "ms", ...(o.onText ? [got, (e as Error).message.slice(0, 120)] : []));
+    } finally { clearTimeout(timer); }
   }
   console.log("llm all failed", o.tag, "est", est, errs.join(" | ").slice(0, 500));
   throw Object.assign(new Error("llm: " + errs.join(" | ")), { errs });
