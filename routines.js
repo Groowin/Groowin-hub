@@ -70,6 +70,7 @@
   function write(list) {
     try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 30))); } catch (e) {}
     push(); render();
+    document.dispatchEvent(new CustomEvent('groowin:local'));
   }
   function save(x) {
     const r = clean(x);
@@ -153,7 +154,7 @@
   }
   const tiles = () => `<div class="rt-tiles">${Object.entries(KIND).map(([k, v]) => `<button type="button" class="rt-tile" data-new-r="${k}" style="${tint(k)}"><span class="rt-ic">${v.icon}</span><b>${v.name}</b><small>${v.sub}</small></button>`).join('')}</div>`;
   function notice() {
-    if (!window.GroowinApp) return '<p class="rt-note">Хабарландыру телефондағы Groowin қосымшасында келеді. Мұнда қойған іс телефонға көшпейді.</p>';
+    if (!window.GroowinApp) return '<p class="rt-note">Хабарландыру телефондағы Groowin қосымшасында келеді. Мұнда қойған іс телефонда Groowin ашылғанда сонда көшеді.</p>';
     if (!A) return '<p class="rt-note">Хабарландыру келуі үшін қосымшаны жаңарт: Профиль → жаңарту.</p>';
     if (status.notif === false) return '<p class="rt-note rt-warn">Хабарландыруға рұқсат жоқ, сондықтан ештеңе келмейді. <button type="button" class="conn-link" data-r-notif>Рұқсат беру</button></p>';
     if (status.exact === false) return '<p class="rt-note">Телефон дәл дабылға рұқсат бермеген: хабарландыру бірнеше минут кешігуі мүмкін. Баптау → Қолданбалар → Groowin → «Дабылдар мен еске салғыштар».</p>';
@@ -163,6 +164,7 @@
     const list = read().sort((a, b) => (a.time < b.time ? -1 : 1));
     const nx = list.filter((x) => x.on).map((x) => ({ x, w: when(x) })).filter((y) => y.w).sort((a, b) => a.w.t - b.w.t)[0];
     pane.innerHTML = `<div class="rt-scroll"><div class="rt-wrap">
+      ${window.groowinInbox && window.groowinInbox.alert ? window.groowinInbox.alert() : ''}
       ${window.groowinEvents ? window.groowinEvents.entry() : ''}
       ${list.length ? `<div class="rt-top"><p>${nx ? `Келесі: <b>${esc(nx.x.title)}</b>, ${nx.w.day} ${nx.x.time}` : 'Қосулы іс жоқ'}</p>
         <button type="button" class="btn btn-ink pl-new" data-r-add>${svg('<path d="M12 5v14M5 12h14"/>')}Қосу</button></div>`
@@ -246,6 +248,9 @@
 
   window.groowinRoutines = {
     when: (x) => `${daysText(x.days)}, ${x.time}`,
+    // Синхрон (sync.js): басқа құрылғыдан келген тізім
+    editing: () => !!ed,
+    adopt(list) { try { localStorage.setItem(KEY, JSON.stringify(list.map(clean).filter(Boolean).sort((a, b) => (a.time < b.time ? -1 : 1)).slice(0, 30))); } catch (e) {} push(); if (!pane.hidden) render(); },
     canJobs, regName, render, read, save, remove, geocode, route, edit, MODE,
     // Хабарландырудан ашылды: сол істі көрсетеміз
     show(id) { ed = null; openNews = id; render(); const el = pane.querySelector(`[data-rid="${CSS.escape(id)}"]`); if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('hit'); } },

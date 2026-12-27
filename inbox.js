@@ -32,7 +32,7 @@
     if (!A) { box.innerHTML = ''; return; }
     const list = items();
     if (target) { const k = list.findIndex((x) => x.id === target); if (k >= limit) limit = k + 1; }
-    box.innerHTML =
+    box.innerHTML = alert() + (
       list.length ? `<ul class="inbox-list">${list.slice(0, limit).map((x) => `
         <li class="inbox-item${x.id === target ? ' is-target' : ''}" data-id="${esc(x.id)}">
           <div class="inbox-top"><b>${esc(x.title)}</b>${x.seen ? '' : '<span class="flag">Жаңа</span>'}</div>
@@ -43,7 +43,7 @@
           ${GO.test(x.go || '') ? `<button type="button" class="conn-btn" data-inbox-go="${esc(x.go)}">Ашу</button>` : ''}
         </li>`).join('')}</ul>
         <div class="inbox-acts">${list.length > limit ? '<button type="button" class="conn-btn" data-inbox-more>Тағы көрсету</button>' : ''}<button type="button" class="conn-btn" data-inbox-clear>Тазалау</button></div>`
-        : '<p class="inbox-empty">Әзірге бос. Таңғы шолу, күнделікті істер мен ескертулердің мәтіні осында сақталады.</p>';
+        : '<p class="inbox-empty">Әзірге бос. Таңғы шолу, күнделікті істер мен ескертулердің мәтіні осында сақталады.</p>');
     const el = target && box.querySelector('.is-target');
     if (el) el.scrollIntoView({ block: 'center' });
   }
@@ -71,8 +71,15 @@
       else if (h.off && h.off.length) out.push(['notif', `Өшіп тұр: ${h.off.join(', ')}`]);
       if (!h.exact) out.push(['exact', 'Дәл уақыт']);
       if (!h.power || h.limited || (h.xiaomi && p && missed)) out.push(['battery', 'Батарея шектеусіз']);
-      if (h.xiaomi && !fine && (!p || missed)) out.push(['autostart', 'Автоқосылу']);
+      if (h.xiaomi && !fine && (!p || missed)) out.push(['autostart', 'Автоқосылу: тізімнен Groowin-ді қос']);
       return out;
+    },
+    /** Соңғы сынақтың нәтижесі: телефон Groowin жабық тұрғанда жеткізді ме */
+    test(h) {
+      const at = pressed().test || 0, r = (h.log || []).find((x) => x.k === 'a:test' && x.at >= at - 1000);
+      if (!at || Date.now() - at > 864e5) return null;
+      if (r) return r.s === 'ok' || r.s === 'late' ? ['ok', 'Сынақ хабарландыруы келді.'] : r.s === 'block' ? ['bad', 'Сынақ шықпады: хабарландыруға рұқсат жоқ.'] : ['bad', 'Сынақ келмеді: телефон Groowin-ді фонда тоқтатып тұр.'];
+      return at > Date.now() ? ['wait', `Groowin-ді жауып, ${clock(at)}-ге дейін күт. Хабарландыру келуі керек.`] : null;
     },
     /** Белдеу дұрыс болса, ештеңе айтпаймыз */
     zone(h) {
@@ -80,6 +87,17 @@
       return h.tzMin !== -new Date().getTimezoneOffset() ? 'Телефон мен браузер белдеуі әртүрлі' : '';
     },
   };
+
+  /** «Күнделікті» мен қоңыраудың басында: хабарландыру келмей тұрса ғана, түзететін батырмалар */
+  function alert() {
+    const h = health.read();
+    if (!h) return '';
+    const steps = health.steps(h), t = health.test(h);
+    if (!steps.length && !t) return '';
+    const bad = steps.length || (t && t[0] === 'bad');
+    return `<div class="n-alert${bad ? '' : ' ok'}">${steps.length ? `<b>Телефон хабарландыруды жеткізбей тұр</b><ul class="conn-steps">${steps.map(([k, x]) => `<li><span>${esc(x)}</span><button type="button" class="conn-btn" data-nfix="${k}">Қосу</button></li>`).join('')}</ul>` : ''}
+      ${t ? `<p role="status">${esc(t[1])}</p>` : ''}${t && t[0] === 'wait' ? '' : '<button type="button" class="conn-btn" data-ntest>Сынап көру</button>'}</div>`;
+  }
 
   /** Профильдегі «Хабарландыру» жолы. Ескі қосымшада null */
   function row(icon) {
@@ -100,14 +118,27 @@
       if (go.dataset.inboxGo[0] === '#') location.hash = go.dataset.inboxGo; else location.href = go.dataset.inboxGo;
     } else if (t('[data-inbox-more]')) { limit += PAGE; render(); }
     else if (t('[data-inbox-clear]')) { if (confirm('Барлық хабарлама мәтіні өшсін бе?')) { A.inboxClear(); render(); } }
-    else if (fix) {
-      if (fix.dataset.nfix === 'autostart') try { localStorage.setItem(FIX, JSON.stringify({ autostart: Date.now() })); } catch (e) {}
+    else if (t('[data-ntest]')) {
+      const d = new Date(Date.now() + 90e3); d.setSeconds(0, 0); if (d - Date.now() < 45e3) d.setMinutes(d.getMinutes() + 1);
+      const p = (n) => String(n).padStart(2, '0');
+      const r = json(() => A.setAlarm(JSON.stringify({ id: 'test', title: 'Хабарландыру жұмыс істеп тұр', text: 'Groowin жабық тұрса да келді.', at: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` })), {});
+      if (r.ok) try { localStorage.setItem(FIX, JSON.stringify({ ...pressed(), test: d.getTime() })); } catch (x) {}
+      repaint();
+    } else if (fix) {
+      if (fix.dataset.nfix === 'autostart') try { localStorage.setItem(FIX, JSON.stringify({ ...pressed(), autostart: Date.now() })); } catch (e) {}
       if (fix.dataset.nfix === 'notif' && !(health.read() || {}).notif) A.askNotify(); else A.notifFix(fix.dataset.nfix);
     }
   });
 
+  // «Күнделікті» мен қоңыраудағы ескертуді жаңарту
+  function repaint() {
+    const news = document.getElementById('news'), day = document.getElementById('m-day');
+    if (news && news.open) render();
+    if (day && !day.hidden && window.groowinRoutines && !(window.groowinRoutines.editing && window.groowinRoutines.editing())) window.groowinRoutines.render();
+  }
   function refresh() {
     if (window.groowinBell) window.groowinBell.paint();
+    repaint();
     const acc = document.getElementById('account');
     // Уақыт өрісін толтырып жатса, астынан ауыстырмаймыз
     if (acc && acc.open && window.groowinRenderConn && !acc.contains(document.activeElement?.closest?.('input'))) window.groowinRenderConn();
@@ -121,7 +152,7 @@
     can: () => !!A,
     unread: () => items().some((x) => !x.seen),
     seen() { if (A) try { A.inboxSeen(); } catch (e) {} },
-    render, row, hash,
+    render, row, hash, alert,
   };
   window.addEventListener('hashchange', hash);
 })();

@@ -101,12 +101,13 @@
       g[id] = { id: e.id, title: e.title, day: e.day, time: e.time, place: e.place, cat: e.cat, city: e.city || view.city };
       const r = ring(g[id]), t = times(e).filter(Boolean);
       if (!A) msg = 'Белгіленді. Ескерту телефондағы Groowin қосымшасында ғана келеді.';
-      else if (!t.length) msg = 'Белгіленді. Басталуына аз қалды, ескерту қойылмады.';
+      else if (!t.length) msg = 'Белгіленді. Шара бүгін, бөлек ескерту болмайды.';
       else if (!r || !r.ok) msg = 'Белгіленді, бірақ ескерту қойылмады.';
       else if (r.notif === false) { msg = 'Хабарландыруға рұқсат берсең, ескертемін.'; try { A.askNotify(); } catch (er) {} }
       else msg = `Ескертемін: ${t.map((x) => `${short(iso(x))} ${two(x.getHours())}:${two(x.getMinutes())}`).join(' және ')}.`;
     }
     put(GO, g);
+    document.dispatchEvent(new CustomEvent('groowin:local'));
     document.querySelectorAll(`[data-ev-go="${CSS.escape(id)}"]`).forEach((b) => { const on = !!g[id]; b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Барамын ✓' : 'Барамын'; });
     return !!g[id];
   }
@@ -243,7 +244,15 @@
       const sub = w ? `${CITIES[c]}: демалыста ${w} шара` : nx ? `${CITIES[c]}, ${short(nx.day)}: ${nx.title}` : 'Концерт, театр, мереке, спорт';
       return `<button type="button" class="ev-entry" data-ev-open><span class="rt-ic">${TICKET}</span><span class="rt-txt"><b>Қалада</b><small>${esc(sub)}</small></span>${svg('<path d="M9 5l7 7-7 7"/>')}</button>`;
     },
-    CITIES, city,
+    CITIES, city, going,
+    // Синхрон (sync.js): басқа құрылғыда белгіленгенге осы телефонда да ескерту қойылады
+    adopt(g) {
+      const old = going();
+      Object.keys(old).forEach((id) => { if (!g[id]) unset(id); });
+      put(GO, g);
+      Object.values(going()).forEach((e) => { const o = old[e.id]; if (!o || o.day !== e.day || o.time !== e.time) ring(e); });
+      if (view.on && !view.add && !pane.hidden) draw();
+    },
     /** Маэстро құралы: қала, мерзім, түрі бойынша іздеу */
     async find(a) {
       const n = String((a && a.city) || '').toLowerCase();

@@ -174,6 +174,34 @@ export function small(ctx: string, msgs: { role: string; content: string }[]) {
   return [{ role: "system", content: SMALL + "\n\nКОНТЕКСТ:\n" + c }, ...l.map((m, i) => ({ role: m.role, content: m.content.slice(0, i === l.length - 1 ? 3500 : 700) }))];
 }
 
+/* WhatsApp-қа хабарлама: жеңіл модель нұсқауды ұмытып, мәтінді reply-ға жазып жібереді. Сондықтан сұрау анықталса,
+   нұсқау қайта айтылады, ал карточка бәрібір болмаса, мәтін жауаптың тырнақшасынан алынады */
+export function wantsMessage(msgs: { role: string; content: string }[]): boolean {
+  const q = (msgs.at(-1)?.content || "").toLowerCase().slice(0, 1500), prev = msgs.at(-2)?.content || "";
+  if (/e-?mail|gmail|почта|поштасы/.test(q)) return false;
+  // «маған сағат 5-те хабарлама жібер» — ескерткіш
+  if (/маған|мне /.test(q) && /(хабарлама|сообщени|собщени|смс).{0,20}(жібер|сал|кел|отправ)/.test(q) && !/ва[тц]+с?ап|whats|телеграм|telegram/.test(q)) return false;
+  if (prev.includes("хабарлама дайындалды") && /қысқа|ұзарт|өзгерт|түзет|ресми|жылы|жұмсақ|ресмир|алып таста|басқаша|қайта жаз|орысша|қазақша|короче|переписа|қос/.test(q)) return true;
+  return /ва[тц]+с?ап|whats?\s?app|телеграм|telegram|смс|(^|[^a-z])sms|сооб?щени|собщени|хабарлама/.test(q) && /жаз|дайында|құрастыр|жібер|напиши|состав|подготов|отправ/.test(q);
+}
+const MSG_HINT = '\n\nҚАЗІРГІ СҰРАУ — БІРЕУГЕ ЖІБЕРЕТІН ХАБАРЛАМА ЖАЗУ. Толық мәтінді МІНДЕТТІ түрде actions ішіне қос: {"do":"message","to":"<кімге>","text":"<толық мәтін>"}. Reply-да мәтінді жазба, бір қысқа сөйлем ғана айт. Не туралы екені мүлде белгісіз болса ғана, message қоспай, сұра.';
+export function fixMessage(reply: string, actions: any[], want: boolean): { reply: string; actions: any[] } {
+  const acts = actions.map((a) => {
+    if (!a || typeof a !== "object") return a;
+    const kind = String(a.do === "tool" ? a.name : a.do).toLowerCase(), src = a.do === "tool" ? a.args ?? {} : a;
+    if (!/^(message|whats_?app|sms|telegram|(send|draft|whatsapp|write)_?(message|whatsapp|sms)|message_draft|whatsapp_draft)$/.test(kind)) return a;
+    const text = [src.text, src.message, src.body, src.content].find((x) => typeof x === "string" && x.trim());
+    return text ? { do: "message", to: typeof src.to === "string" ? src.to.slice(0, 80) : "", text } : a;
+  });
+  if (!want || acts.some((a) => a?.do === "message")) return { reply, actions: acts };
+  const quote = reply.match(/(?:^>.*(?:\n|$))+/m)?.[0];
+  const found = [reply.match(/```[a-z]*\n?([\s\S]+?)```/), quote ? [quote, quote.replace(/^>\s?/gm, "")] : null, reply.match(/«([\s\S]{40,})»/), reply.match(/[“"]([\s\S]{40,}?)[”"]/)]
+    .find((m) => m && m[1].trim().length >= 25);
+  if (!found) return { reply, actions: acts };
+  const rest = reply.replace(found[0]!, "").replace(/\n{2,}/g, "\n\n").trim();
+  return { reply: rest.length > 3 ? rest : "Хабарлама дайын.", actions: [...acts.slice(0, 5), { do: "message", to: "", text: found[1]!.trim() }] };
+}
+
 // Лимит Алматы уақытымен таңғы 05:00-де жаңарады (maestro_hit сол күнмен санайды)
 function resetAt(): string {
   const now = new Date();
@@ -252,11 +280,14 @@ export async function handle(req: Request): Promise<Response> {
   let res;
   try {
     const last = msgs[msgs.length - 1].content;
+    const hint = wantsMessage(msgs) ? MSG_HINT : "";
+    const sm = small(ctx, msgs);
+    sm[0].content += hint;
     res = await llm({
       tier: isHard(last, total) ? "smart" : "chat", tag: "chat", json: true, effort: "medium", temperature: 0.5, maxTokens: 6000,
       until: Date.now() + 115e3, each: 50e3,
-      messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
-      small: small(ctx, msgs),
+      messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx + hint }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
+      small: sm,
     });
   } catch (e) {
     const detail = ((e as any).errs || []).slice(0, 8);
@@ -284,8 +315,8 @@ export async function handle(req: Request): Promise<Response> {
     // Бұзылған JSON-нан қалған басындағы «": "» қоқысы
     .replace(/\[ЖҮЙЕ ЖАЗБАСЫ[^\]]*\]/g, "")
     .replace(/^(?:\s*"?\s*:\s*"?)+/, "").replace(/"\s*}?\s*$/, (m0: string) => (/^"/.test(m0) ? "" : m0)).trim();
-  const actions = Array.isArray(out.actions) ? out.actions.slice(0, 6) : [];
+  const fixed = fixMessage(reply, Array.isArray(out.actions) ? out.actions.slice(0, 6) : [], wantsMessage(msgs));
   const next = Array.isArray(out.next) ? out.next.filter((x: unknown) => typeof x === "string").slice(0, 3) : [];
-  return json({ reply, actions, next, cut, model: res.model, quota: quota(used) });
+  return json({ reply: fixed.reply, actions: fixed.actions, next, cut, model: res.model, quota: quota(used) });
 }
 if (Deno.env.get("GROOWIN_TEST") !== "1") Deno.serve(handle);

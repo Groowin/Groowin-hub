@@ -191,8 +191,11 @@
     },
     'groowin-maestro-archive'(a, b) {
       const map = new Map();
-      [...b, ...a].forEach((x) => { if (x && x.id) map.set(x.id, x); });
-      return [...map.values()].sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 20);
+      // Өшірілгені (gone) екінші құрылғыдан қайтып келмейді, қалғанында жаңасы жеңеді
+      [...b, ...a].forEach((x) => { if (!x || !x.id) return; const o = map.get(x.id); if (!o || x.gone || (!o.gone && (x.at || 0) >= (o.at || 0))) map.set(x.id, x); });
+      const l = [...map.values()].sort((x, y) => (y.at || 0) - (x.at || 0)), live = l.filter((x) => !x.gone).slice(0, 20);
+      while (live.length > 1 && JSON.stringify(live).length > 380000) live.pop(); // сервер шегі: асса, бүкіл синхрон тоқтар еді
+      return [...live, ...l.filter((x) => x.gone).slice(0, 40)];
     },
   };
   let pulling = false;
@@ -201,6 +204,7 @@
     pulling = true;
     try {
       const d = await call('pull');
+      if (d.signin || !Array.isArray(d.items)) return;
       const changed = [];
       (d.items || []).forEach((it) => {
         if (!KEYS.includes(it.key) || it.data == null) return;
@@ -215,6 +219,7 @@
       KEYS.forEach((k) => { if (!have.has(k) && rd(k, null) != null) dirty.add(k); });
       if (changed.length) document.dispatchEvent(new CustomEvent('groowin:synced', { detail: { keys: changed } }));
       if (dirty.size) push();
+      document.dispatchEvent(new CustomEvent('groowin:pulled', { detail: { items: d.items || [] } }));
     } catch (e) { /* желі жоқ: келесі жолы */ } finally { pulling = false; }
   }
 
@@ -226,6 +231,7 @@
     revoke: (email) => call('revoke', { email }),
     token,
     sync: pull,
+    push: (items) => call('push', { items }).then((d) => { if (!d.ok) throw new Error('push'); }),
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check, { once: true }); else check();

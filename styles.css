@@ -1402,3 +1402,11 @@ p.m-habit { font-weight: 500; }
 .m-wa small { display: block; margin-bottom: .35rem; font-size: .8125rem; }
 .m-wa-do { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
 .m-wa-do button { min-height: 44px; padding-inline: 1.1rem; }
+
+/* Хабарландыру келмей тұр (inbox.js) */
+.n-alert { display: grid; gap: .7rem; justify-items: start; margin-bottom: 1.25rem; padding: 1rem; border-radius: 18px; background: var(--wash-coral); color: var(--ink); }
+.n-alert.ok { background: var(--wash-green); }
+.n-alert b { font: 600 1.0625rem/1.3 var(--text); }
+.n-alert p { margin: 0; line-height: 1.45; }
+.n-alert .conn-steps { width: 100%; margin: 0; }
+.n-alert .conn-btn { min-height: 44px; }

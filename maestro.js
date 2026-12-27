@@ -734,7 +734,7 @@
       : app ? `<button type="button" class="m-g-go" data-remcal="${esc(a.key || '')}">📅 Күнтізбеге де қосу</button>${a.cal === 'err' ? `<span class="m-g-err">${esc(a.calWhere || 'Қосылмады')}</span>` : ''}` : '';
     if (a.state === 'done') tail = `<span class="m-g-ok">✓ Хабарландыру қойылды</span>${a.notif === false ? '<button type="button" class="m-g-go" data-notif>Хабарландыруға рұқсат беру</button>' : ''}<button type="button" class="m-g-open" data-alarm-off="${esc(a.aid)}">Болдырмау</button>${calTail}`;
     else if (a.state === 'off') tail = '<span class="m-g-ok">Болдырылмады</span>';
-    else if (a.state === 'plan') tail = '<span class="m-g-ok">Жоспарға қосылды (хабарландыру тек Groowin қосымшасында)</span>';
+    else if (a.state === 'plan') tail = '<span class="m-g-ok">Жоспарға қосылды. Телефонда Groowin ашылғанда ескерту сонда қойылады</span>';
     else tail = `<span class="m-g-err">${esc(a.err || 'Қате')}</span>`;
     return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail">${tail}</span></div>`;
   }
@@ -1215,29 +1215,69 @@
     saveChat();
   }
 
-  function saveChat() { store.set(CHAT_KEY, chat.slice(-CHAT_MAX)); }
+  /* Сөйлесудің нөмірі: екі құрылғы бір әңгімені жалғастырып тұр ма, соны білу үшін (sync.js) */
+  const SID_KEY = 'groowin-maestro-id';
+  let sess = store.get(SID_KEY, null);
+  const shared = () => chat.filter((m) => !m.local && !m.error && m.at && m.role);
+  function newSession(id) { sess = { id: id || Date.now().toString(36) + Math.random().toString(36).slice(2, 5), start: Date.now() }; store.set(SID_KEY, sess); }
+  function saveChat() {
+    if (!sess && shared().length) { newSession(); sess.start = shared()[0].at; store.set(SID_KEY, sess); }
+    store.set(CHAT_KEY, chat.slice(-CHAT_MAX));
+    document.dispatchEvent(new CustomEvent('groowin:local'));
+  }
+  // Қосылған құжаттың толық мәтіні осы құрылғыда қалады, бұлтқа басы ғана кетеді
+  const slim = (m) => (m.doc && m.doc.text && m.doc.text.length > 4000 ? { ...m, doc: { ...m.doc, text: m.doc.text.slice(0, 4000) } } : m);
+  const plainObj = (x) => JSON.parse(JSON.stringify(x));
+  window.groowinChat = {
+    busy: () => busy,
+    get() {
+      const l = shared().slice(-CHAT_MAX);
+      if (!sess && l.length) { newSession(); sess.start = l[0].at; store.set(SID_KEY, sess); }
+      return sess ? { id: sess.id, t: Math.max(sess.start || 0, l.length ? l[l.length - 1].at : 0), chat: plainObj(l.map(slim)) } : { id: '', t: 0, chat: [] };
+    },
+    set(raw) {
+      const d = plainObj(raw); // төменде күйі өзгереді, бұлттан келгені өзгермеуі керек
+      const same = sess && sess.id === d.id, k = (m) => m.at + m.role[0];
+      if (!same) stash(shared().length ? shared()[shared().length - 1].at : 0);
+      const mine = new Map(shared().map((m) => [k(m), m]));
+      const got = d.chat.map((m) => { const o = mine.get(k(m)); return o && JSON.stringify(plainObj(slim(o))) === JSON.stringify(m) ? o : o && o.doc && m.doc ? { ...m, doc: o.doc } : m; });
+      if (alarms.can()) got.forEach((m) => (m.actions || []).forEach((a, i) => {
+        if (!a || a.do !== 'remind') return;
+        // Компьютерде қойылған ескерту: осы телефонда қойылады, ал болдырылмағаны алынады
+        if (a.state === 'plan' && new Date(String(a.at).replace(' ', 'T')) > new Date()) {
+          const r = alarms.set({ id: `s${m.at}-${i}`, title: cut(a.title || a.text || 'Ескерткіш', 120), text: cut(a.text || '', 300), at: String(a.at).replace('T', ' ').slice(0, 16) });
+          if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; }
+        } else if (a.state === 'off' && a.aid) { try { window.GroowinApp.cancelAlarm(a.aid); } catch (e) {} }
+      }));
+      if (!same) { sess = { id: d.id, start: d.t }; store.set(SID_KEY, sess); }
+      chat = [...got, ...(same ? chat.filter((m) => m.local || m.error || !m.at) : [])].sort((x, y) => (x.at || 0) - (y.at || 0));
+      store.set(CHAT_KEY, chat.slice(-CHAT_MAX));
+      renderChat();
+    },
+  };
 
   /* ---------- Бұрынғы сөйлесулер ---------- */
   const ARCH_KEY = 'groowin-maestro-archive';
   const archive = () => store.get(ARCH_KEY, []).filter((x) => x && Array.isArray(x.chat));
-  function stash() {
+  function stash(at) {
     const first = chat.find((m) => m.role === 'user');
     if (!first) return;
-    const list = archive().filter((x) => x.id !== chat.id);
-    list.unshift({ id: Date.now().toString(36), title: first.content.slice(0, 70), at: Date.now(), chat: chat.slice(-CHAT_MAX) });
-    store.set(ARCH_KEY, list.slice(0, 20));
+    const id = (sess && sess.id) || Date.now().toString(36), all = store.get(ARCH_KEY, []);
+    const list = [{ id, title: first.content.slice(0, 70), at: at || Date.now(), chat: chat.slice(-CHAT_MAX) }, ...archive().filter((x) => x.id !== id)];
+    store.set(ARCH_KEY, [...list.slice(0, 20), ...all.filter((x) => x && x.gone && x.id !== id)]);
   }
   function restore(id) {
     const it = archive().find((x) => x.id === id);
     if (!it) return;
     stash();
-    store.set(ARCH_KEY, archive().filter((x) => x.id !== id));
+    store.set(ARCH_KEY, store.get(ARCH_KEY, []).filter((x) => x && x.id !== id));
+    newSession(id);
     chat = it.chat;
     saveChat();
     renderChat();
   }
   function histHtml() {
-    const list = archive();
+    const list = archive().filter((x) => !(sess && x.id === sess.id));
     if (!list.length) return '';
     const when = (t) => { const d = new Date(t); return iso(d) === iso(new Date()) ? d.toTimeString().slice(0, 5) : `${d.getDate()} ${['қаң', 'ақп', 'нау', 'сәу', 'мам', 'мау', 'шіл', 'там', 'қыр', 'қаз', 'қар', 'жел'][d.getMonth()]}`; };
     return `<div class="m-hist"><p class="m-mem-title">Бұрынғы сөйлесулер</p><ul>${list.slice(0, 8).map((x) => `<li><button type="button" data-hist="${esc(x.id)}"><span>${esc(x.title)}</span><time>${esc(when(x.at))}</time></button><button type="button" class="x" data-histdel="${esc(x.id)}" aria-label="Өшіру">×</button></li>`).join('')}</ul></div>`;
@@ -1624,7 +1664,7 @@
     const hs = e.target.closest('[data-hist]');
     if (hs) { restore(hs.dataset.hist); return; }
     const hd = e.target.closest('[data-histdel]');
-    if (hd) { store.set(ARCH_KEY, archive().filter((x) => x.id !== hd.dataset.histdel)); renderChat(); return; }
+    if (hd) { store.set(ARCH_KEY, [...store.get(ARCH_KEY, []).filter((x) => x && x.id !== hd.dataset.histdel), { id: hd.dataset.histdel, gone: true, at: Date.now() }]); renderChat(); return; }
     if (e.target.closest('#m-mem-chip')) { const m = $('m-mem'); m.hidden = !m.hidden; return; }
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -1748,7 +1788,7 @@
   });
   function grow() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; }
   input.addEventListener('input', grow);
-  $('m-clear').addEventListener('click', () => { stash(); chat = []; saveChat(); renderChat(); input.focus(); });
+  $('m-clear').addEventListener('click', () => { stash(); chat = []; newSession(); saveChat(); renderChat(); input.focus(); });
 
   /* ---------- Терезе: дөңгелек батырмадан толық экранға жайылады ---------- */
 
