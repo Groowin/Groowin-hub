@@ -1,9 +1,9 @@
 // Ортақ ЖИ қабаты: Маэстро чаты мен терең зерттеу осы арқылы сұрайды.
 // Бір үлгі не кілт істемесе, келесісіне өтеді. Әр Gemini үлгісінің квотасы бөлек, сондықтан бірнешеуі тізбекте тұрады.
 export type Msg = { role: string; content: string };
-export type Tier = "chat" | "smart" | "fast" | "critic" | "code" | "coder2" | "coder3";
+export type Tier = "chat" | "smart" | "fast" | "critic" | "code" | "coder2" | "coder3" | "review";
 export type LlmOut = { text: string; model: string; cut: boolean };
-type M = { name: string; url: string; key: string; model: string; tpm?: number; effort?: boolean; json?: boolean; think?: boolean };
+type M = { name: string; url: string; key: string; model: string; tpm?: number; effort?: boolean; json?: boolean; think?: "off" | "low" };
 
 const env = (k: string) => Deno.env.get(k) || "";
 const GEM = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
@@ -25,9 +25,9 @@ const NEM: M = env("MAESTRO_KEY")
   : { name: "nemotron", url: ORT, key: "OPENROUTER_API_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" };
 
 // Код: OpenRouter арқылы болса, ойлауын өшіреміз. Аз ғана ойлауға («low») рұқсат бергенде де 100 с бойы ойлап, бірде-бір жол жазбай үзілген
-const NEMC: M = { ...NEM, think: NEM.url === ORT };
+const NEMC: M = { ...NEM, think: NEM.url === ORT ? "off" : undefined };
 const NEMU: M = { ...NEMC, name: "nemotron-ultra", model: "nvidia/nemotron-3-ultra-550b-a55b:free" };
-const GLM: M = { ...NEMC, name: "glm", model: "z-ai/glm-5.3:free" };
+const GLM: M = { ...NEMC, name: "glm", model: "z-ai/glm-5.3:free", think: "low" };
 
 const TIERS: Record<Tier, M[]> = {
   chat: [LITE, F36, F38, G120, CER, MIS, ORF],
@@ -36,6 +36,7 @@ const TIERS: Record<Tier, M[]> = {
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
   code: NEMC.think ? [NEMC, NEMU] : [NEMC],
   coder2: NEMC.think ? [F38, GLM, F36] : [F38, F36],
+  review: NEMC.think ? [F38, NEMC, F36] : [F38, F36], // жазылған кодты тексеріп, түзетеді
   coder3: [LITE, G120], // тез, бірақ әлсіздеу (G120-ға шағын бағдарлама ғана сыяды): мықтылары шықпаса ғана
 };
 
@@ -113,7 +114,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
           model: t.m.model, messages: t.msgs, temperature: o.temperature ?? 0.4, max_tokens: t.max,
           ...(o.onText ? { stream: true } : {}),
           ...(t.m.effort ? { reasoning_effort: o.effort ?? "low" } : {}),
-          ...(t.m.think ? { reasoning: { enabled: false } } : {}),
+          ...(t.m.think ? { reasoning: t.m.think === "off" ? { enabled: false } : { effort: "low" } } : {}),
           ...(o.json && t.m.json ? { response_format: { type: "json_object" } } : {}),
         }),
         signal: AbortSignal.any([AbortSignal.timeout(Math.max(3000, Math.min(o.each ?? 40e3, left() - 1000))), ac.signal, ...(o.signal ? [o.signal] : [])]),

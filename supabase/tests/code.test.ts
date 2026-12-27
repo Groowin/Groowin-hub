@@ -53,7 +53,7 @@ Deno.test("жауаптан код алынады, үзілгені алынба
 Deno.test("жасау: кірмеген өтпейді, Nemotron бірінші, ойлауы өшірілген, нәтиже сақталады", opt, async () => {
   assertEquals((await run({ op: "make", task: "маятник" }, { tok: "bad" })).status, 401);
   const r = await run({ op: "make", task: "маятник жаса", said: "маятник" });
-  assertEquals([r.d.id, r.ai.length, /nemotron/.test(r.ai[0].body.model), r.ai[0].body.reasoning.enabled], [ID, 1, true, false]);
+  assertEquals([r.d.id, r.ai.length, /nemotron/.test(r.ai[0].body.model), r.ai[0].body.reasoning.enabled], [ID, 2, true, false]);
   const p = r.puts.at(-1);
   assertEquals([p.status, p.code, p.title, p.ver, p.job], ["done", HTML, "Маятник", 1, null]);
   assert(r.ai[0].body.stream && r.ai[0].body.messages[1].content.endsWith("LANGUAGE: html"));
@@ -132,4 +132,14 @@ Deno.test("дизайн жинағы: қолданса ғана қосылады
   assert(!e.ai[0].body.messages[1].content.includes("data-kit") && e.puts.at(-1).code === full);
   const p = await run({ op: "make", task: "сұрыптау", said: "пайтонда сұрыптау жаз" }, { ai: ans("print('k')\nprint(1)", "python") });
   assert(!p.ai[0].body.messages[0].content.includes("DESIGN KIT") && !p.puts.at(-1).code.includes("data-kit"));
+});
+
+Deno.test("тексеру айналымы: түзетілгені алынады, қысқарып кеткені не қатесі алынбайды", opt, async () => {
+  const make = (rev: () => Response) => { let n = 0; return run({ op: "make", task: "маятник жаса" }, { ai: () => n++ ? rev() : J({ choices: [{ message: { content: "TITLE: Маятник\n```html\n" + HTML + "\n```" }, finish_reason: "stop" }] }) }); };
+  const say = (c: string) => () => J({ choices: [{ message: { content: "```html\n" + c + "\n```" }, finish_reason: "stop" }] });
+  const a = await make(say(HTML.replace("let a=1", "let a=2")));
+  assert(a.puts.at(-1).code.includes("let a=2") && a.puts.at(-1).title === "Маятник" && a.ai[1].body.messages[0].content.includes("senior reviewer"));
+  assertEquals((await make(say(HTML.replace(/<p>a<\/p>/g, "")))).puts.at(-1).code, HTML);
+  const c = await make(() => J({ error: "x" }, 500));
+  assertEquals([c.puts.at(-1).status, c.puts.at(-1).code], ["done", HTML]);
 });

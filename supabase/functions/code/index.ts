@@ -40,12 +40,21 @@ QUALITY:
 - The page has no LaTeX or Markdown renderer: never write $...$, \\frac, ** in visible text. Write formulas with HTML (<sub>, <sup>, ·, √, Δ), for example x = x<sub>0</sub> + v·t.
 - On a phone the main canvas or game and the start button must be visible without scrolling. Put sliders and formulas below them.
 - A moving object never leaves the picture: stop the run at the edge or shift the view with it.
-- When a run ends, the start button must begin again from zero. Changing a slider updates the picture at once.
+- When a run ends, the start button must begin again from zero. Changing a slider updates the picture at once, and a moving object never jumps: either restart the run or integrate step by step.
+- Offer only the controls that matter for this topic: every slider must visibly change the scene and the numbers. No mass slider in kinematics.
 - Show the physics, not only a moving object: for motion leave marks at equal time intervals, draw the vectors, plot the graph next to it.
 - All interface text in the user's language (Kazakh by default).
 - Use getElementById only for ids that exist. Declare every variable before use. Guard against division by zero and NaN. Run the init code after the DOM is ready.
 - Finish the whole program: no TODO, no placeholders, no "rest of the code". Prefer compact code, usually 150-450 lines.
 Before answering, silently trace the code once from load to the first interaction and correct any mistake. Then look at it as a strict art director: is the scene rich and recognisable, are the colours from the palette, does anything overlap or leave the screen on a 360 px phone? Fix it before you answer.`;
+const REVIEW = `You are a senior reviewer: a physics teacher, a native Kazakh editor and an art director in one. You get a program another developer has just written for the request below. Trace it line by line and correct everything you find:
+1. Start, pause, reset, and start again after the run has ended: each must work, from zero after an end.
+2. Changing each slider while it is running and while it is stopped: nothing jumps, breaks or stays stale. Remove controls that change nothing or do not belong to the topic.
+3. Physics: right formulas, units, signs, axes. The graph's x axis is time when it plots x(t). Marks at equal time intervals are computed from time, not from distance.
+4. At the smallest and largest slider values the object, vectors and labels stay inside the picture and do not cover each other.
+5. Kazakh text: natural, correct grammar and school physics terms, no invented words. Rewrite awkward sentences.
+6. The scene is rich and uses the kit well. Keep the design, improve it where it is weak.
+Return the FULL corrected program in the same output format, even when little has changed.`;
 const CHANGE = `You get a full program and a change request. Apply the change, keep everything else working and looking the same, and return the FULL updated program in the same output format.`;
 const REPAIR = `You get a full program and the errors it produced when it ran. Find the root cause, fix it and every similar mistake, and return the FULL corrected program in the same output format. Do not remove features or simplify the design to hide the error.`;
 
@@ -116,6 +125,20 @@ async function write(job: Job, tries: number, onText: (t: string) => void): Prom
   return { ...extract(full(r.text))!, model: r.model };
 }
 
+/** Екінші көз: жазылған бағдарламаны басқа айналым тексеріп, түзетеді. Үлгермесе не нашарласа, алғашқысы қалады */
+async function review(job: Job, was: { title: string; lang: string; code: string; model: string }): Promise<typeof was> {
+  const code = strip(was.code);
+  const good = (t: string) => { const e = extract(t); return e?.lang === "html" && strip(e.code).length > code.length * 0.7; };
+  try {
+    const r = await llm({
+      tier: "review", tag: "code review", maxTokens: 32000, temperature: 0.1, whole: true, accept: good, until: Date.now() + 62e3, each: 50e3, first: 15e3, idle: 20e3, onText: () => {},
+      messages: [{ role: "system", content: RULES + "\n\n" + GUIDE + "\n\n" + REVIEW }, { role: "user", content: `REQUEST:\n${job.user}\n\nPROGRAM:\n\`\`\`html\n${code}\n\`\`\`` }],
+    });
+    const e = extract(r.text)!;
+    return { ...e, title: e.title || was.title, model: was.model };
+  } catch { return was; }
+}
+
 const str = (x: unknown, n: number) => (typeof x === "string" ? x : "").trim().slice(0, n);
 const pub = (r: any) => ({ id: r.id, title: r.title, lang: r.lang, code: r.code, status: r.status, error: r.error, model: r.model, ver: r.ver, undo: !!r.prev, ok: r.ok });
 const BUSY = "ЖИ қызметтері қазір бос емес";
@@ -138,7 +161,10 @@ async function step(row: any): Promise<void> {
   };
   try {
     if (row.tries >= TRIES) throw new Error("айналым бітті");
-    const r = await write(job, row.tries, live);
+    const t0 = Date.now();
+    let r = await write(job, row.tries, live);
+    // Серверде бір айналымға ~150 с беріледі: уақыт қалса ғана тексеріледі
+    if (job.kind === "make" && r.lang === "html" && Date.now() - t0 < 70e3) r = await review(job, r);
     clearInterval(beat); await wrote;
     // Түзету «алдыңғы нұсқаға» тимейді: онда соңғы істеп тұрған бағдарлама тұр
     const { data, error } = await put({

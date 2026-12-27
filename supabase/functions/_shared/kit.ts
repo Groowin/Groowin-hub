@@ -67,7 +67,7 @@ s.redraw=function(){if(!q)q=requestAnimationFrame(function(){q=0;fit();s.draw()}
 fit();s.redraw();if(window.ResizeObserver)new ResizeObserver(s.redraw).observe(cv);else addEventListener('resize',s.redraw);return s};
 K.loop=function(step){var o={on:false},id=0,last=0;function f(t){if(!o.on)return;var dt=last?Math.min(.04,(t-last)/1000):0;last=t;step(dt);if(o.on)id=requestAnimationFrame(f)}
 o.start=function(){if(o.on)return;o.on=true;last=0;id=requestAnimationFrame(f)};o.stop=function(){o.on=false;cancelAnimationFrame(id)};o.toggle=function(){o.on?o.stop():o.start();return o.on};return o};
-K.text=function(c,t,x,y,o){o=o||{};c.save();c.font=(o.weight||600)+' '+(o.size||14)+'px Onest,system-ui,sans-serif';c.textAlign=o.align||'center';c.textBaseline=o.base||'middle';if(o.halo){c.lineWidth=4;c.lineJoin='round';c.strokeStyle=K.color(o.halo);c.strokeText(t,x,y)}c.fillStyle=K.color(o.color||'ink');c.fillText(t,x,y);c.restore()};
+K.text=function(c,t,x,y,o){o=o||{};c.save();c.font=(o.weight||600)+' '+(o.size||14)+'px Onest,system-ui,sans-serif';c.textAlign=o.align||'center';c.textBaseline=o.base||'middle';var W=c.canvas.width/(c.getTransform?c.getTransform().a||1:1),m=c.measureText(t).width,L=x-(c.textAlign==='center'?m/2:c.textAlign==='right'?m:0);if(m<W-8)x+=Math.max(4,Math.min(W-4-m,L))-L;if(o.halo){c.lineWidth=4;c.lineJoin='round';c.strokeStyle=K.color(o.halo);c.strokeText(t,x,y)}c.fillStyle=K.color(o.color||'ink');c.fillText(t,x,y);c.restore()};
 K.arrow=function(c,x1,y1,x2,y2,col,label,o){var dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy);if(l<3)return;var ux=dx/l,uy=dy/l,w=(o&&o.width)||4,h=Math.min(l,w*3.4);c.save();c.strokeStyle=c.fillStyle=K.color(col||'a');c.lineWidth=w;c.lineCap='round';c.beginPath();c.moveTo(x1,y1);c.lineTo(x2-ux*h*.8,y2-uy*h*.8);c.stroke();c.beginPath();c.moveTo(x2,y2);c.lineTo(x2-ux*h-uy*h*.55,y2-uy*h+ux*h*.55);c.lineTo(x2-ux*h+uy*h*.55,y2-uy*h-ux*h*.55);c.closePath();c.fill();c.restore();
 if(label){var up=Math.abs(ux)>.5;K.text(c,label,up?(x1+x2)/2:x2+12,up?Math.min(y1,y2)-14:(y1+y2)/2,{color:col||'a',align:up?'center':'left',size:15})}};
 K.shadow=function(c,x,y,w){c.save();c.translate(x,y);c.scale(1,.22);var g=c.createRadialGradient(0,0,0,0,0,w);g.addColorStop(0,'rgba(0,0,0,.3)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.beginPath();c.arc(0,0,w,0,7);c.fill();c.restore()};
@@ -154,8 +154,8 @@ ART DIRECTION. The result must look like a finished product from a good studio, 
 MOTION SCENE pattern (car on a road, fixed view):
 const gy = h * 0.72, S = Math.max(100, Math.min(w * 0.28, h * 0.5)), x0 = S * 0.6, x1 = w - S * 0.6, X = m => x0 + m / max * (x1 - x0);
 const ry = K.scene(c, w, h, gy, 'road'); K.ruler(c, {x0, x1, y: ry, min: 0, max, unit: 'м'});
-K.marks(c, marks.map(X), gy - S * 0.95, 'b'); K.car(c, X(x), gy, S, 'a', X(x)); K.arrow(c, X(x), gy - S * 0.68, X(x) + v * k, gy - S * 0.68, 'b', 'v');
-max is chosen from the current parameters so the object uses the whole width.
+K.marks(c, marks.map(X), gy - S * 0.95, 'b'); K.car(c, X(x), gy, S, 'a', X(x)); K.arrow(c, X(x), gy - S * 0.68, X(x) + v / vMax * w * 0.2, gy - S * 0.68, 'b', 'v');
+marks holds the real positions at t = 0, 1, 2... s (or every 2 s), pushed while moving. max is chosen from the current parameters so the object uses the whole width.
 
 EXAMPLE of the expected structure and style (another topic, do not copy its content):
 \`\`\`html
