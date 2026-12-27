@@ -142,7 +142,8 @@ export async function handle(req: Request): Promise<Response> {
   }
   const sys = RULES + (kind === "edit" ? "\n\n" + CHANGE : kind === "fix" ? "\n\n" + REPAIR : "");
   const work = write(kind, [{ role: "system", content: sys }, { role: "user", content: user }])
-    .then((r) => put({ status: "done", error: "", code: r.code.slice(0, MAX), prev: row.code || null, lang: r.lang, model: r.model, ver: row.ver + 1, ...(kind === "make" && r.title ? { title: r.title } : {}) }))
+    .then((r) => put({ status: "done", error: "", code: r.code.slice(0, MAX), // Түзету «алдыңғы нұсқаға» тимейді: онда соңғы істеп тұрған бағдарлама тұр
+      prev: kind === "fix" ? row.prev : row.code || null, lang: r.lang, model: r.model, ver: row.ver + 1, ...(kind === "make" && r.title ? { title: r.title } : {}) }))
     .catch((e) => {
       console.log("code fail", kind, String((e as Error).message || e).slice(0, 300), ((e as AggregateError).errors || []).map((x: Error) => x.message).join(" || ").slice(0, 400));
       // Өзгерту шықпаса, бұрынғы код орнында қалады

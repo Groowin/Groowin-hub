@@ -70,6 +70,7 @@
     W.addEventListener('error', function (e) {
       var t = e.target;
       if (t && t !== W && t.nodeType === 1) { say('err', 'Blocked external resource: ' + (t.src || t.href || t.nodeName)); return; }
+      if (/ResizeObserver loop/.test(e.message)) return; // браузердің зиянсыз ескертуі
       var n = e.lineno > OFF ? e.lineno - OFF : 0;
       say('err', (e.message || 'Error') + (n ? ' @' + n : ''));
     }, true);

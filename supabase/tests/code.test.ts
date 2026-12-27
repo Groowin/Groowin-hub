@@ -61,6 +61,7 @@ Deno.test("өзгерту, сақтау, қайтару, бөгде бағдар
   const e = await run({ op: "edit", id: ID, ask: "түсін қызыл қыл" }, { row: row() });
   assert(e.ai[0].body.messages[1].content.includes(HTML) && e.ai[0].body.messages[1].content.includes("қызыл"));
   assertEquals([e.puts.at(-1).prev, e.puts.at(-1).ver, e.puts.at(-1).title], [HTML, 4, undefined]);
+  assertEquals((await run({ op: "fix", id: ID, error: "x is not defined" }, { row: row({ prev: "ескі" }) })).puts.at(-1).prev, "ескі");
   assertEquals((await run({ op: "edit", id: ID, ask: "түсі" }, { row: row({ status: "running" }) })).status, 409);
   assertEquals((await run({ op: "get", id: ID })).status, 404);
   assertEquals((await run({ op: "get", id: "x" })).status, 400);
