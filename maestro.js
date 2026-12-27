@@ -760,7 +760,7 @@
     const b = log.querySelector(`[data-speak="${key}"]`);
     if (b && err) { const n = document.createElement('span'); n.className = 'm-g-err m-say-err'; n.setAttribute('role', 'status'); n.textContent = err; b.after(n); setTimeout(() => n.remove(), 6000); }
   });
-  function paintVoice() { const b = $('m-voice'); b.hidden = !V; if (V) { b.setAttribute('aria-pressed', String(V.on())); b.title = V.on() ? 'Дауыс қосулы' : 'Дауыс өшірулі'; } }
+  function paintVoice() { const b = $('m-voice'); b.hidden = !V; if (V) { b.setAttribute('aria-pressed', String(V.on())); b.title = V.on() ? 'Дауыс қосулы' : 'Дауыс өшірулі'; } intro.paint(); }
   function mailCard(a, i, m) {
     const what = `✉️ ${esc(a.subject || 'Хат')}<small>${esc(a.to || 'алушы көрсетілмеген')}</small>`;
     return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail"><button type="button" class="m-g-go" data-mail="${m.at}:${i}">Gmail-да ашу</button><button type="button" class="m-g-open" data-gcopy="${m.at}:${i}">Көшіру</button></span></div>`;
@@ -1004,7 +1004,42 @@
       setTimeout(() => say(go.v), 350);
     },
   };
+  /* Алғаш кірген адамға Маэстро өзін таныстырады. ЖИ шақырылмайды, сондықтан қызметтер бос болмаса да шығады */
+  const intro = {
+    KEY: 'groowin-intro',
+    blank: () => !chat.length && !archive().length && !memory.read().length && !plan.read().length && !(window.groowinCode && window.groowinCode.recent().length),
+    push() {
+      const n = firstName();
+      store.set(this.KEY, 1);
+      chat.push({ role: 'assistant', local: true, at: Date.now(), actions: [{ do: 'intro' }], content: `Сәлем${n ? ', ' + n : ''}! Мен Маэстромын, Groowin ішіндегі көмекшіңмін. Досыңа жазғандай жаза бер.\n\n- Кез келген тақырыпты түсіндіремін, есеп шығарамын\n- Жоспар, ҚМЖ, хат жазып беремін\n- Ойын мен анимация жасаймын, бірден іске қосасың${alarms.can() ? '\n- Уақыты келгенде телефоныңа еске саламын' : ''}\n\nБіреуін басып көр:` });
+      saveChat(); renderChat();
+    },
+    // Бұлттағы деректер келген соң ғана шақырылады: басқа құрылғыда жүрген адам жаңа болып көрінбеуі керек
+    auto(n = 0) {
+      if (store.get(this.KEY, 0)) return;
+      if (!this.blank()) { store.set(this.KEY, 1); return; }
+      const sp = $('splash');
+      if (location.hash || busy) return;
+      if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]') || (sp && getComputedStyle(sp).display !== 'none' && getComputedStyle(sp).visibility !== 'hidden')) { if (n < 20) setTimeout(() => this.auto(n + 1), 1500); return; }
+      openMaestro('chat');
+      this.push();
+    },
+    command(text) {
+      if (!/^\s*(?:маэстро[,!]?\s+)?(?:өзіңді таныстыр\S*|(?:сен )?не істей аласың|не істей алатыныңды айт\S*)[.!?]*\s*$/i.test(text)) return false;
+      chat.push({ role: 'user', local: true, content: text, at: Date.now() - 1 });
+      this.push();
+      return true;
+    },
+    card() {
+      const T = window.groowinTheme, sw = (k, name, sub, on) => `<li class="conn-row"><span class="conn-txt"><b>${name}</b><small>${sub}</small></span><button type="button" class="conn-sw" role="switch" data-intro="${k}" aria-checked="${!!on}" aria-label="${name}"><i></i></button></li>`;
+      const says = ['Неге аспан көк? Қарапайым түсіндір', 'Доптың секіруін анимация етіп жаса', 'Маған апталық жоспар құрып бер'];
+      return `<div class="m-intro"><div class="m-starters">${says.map((x) => `<button type="button" class="chip" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div><ul class="conn-list">${T ? sw('winter', 'Қысқы режим', 'Экранда қар жауады', T.winter()) : ''}${V ? sw('voice', 'Дауыспен жауап беру', 'Жауабымды дауыстап оқимын', V.on()) : ''}</ul></div>`;
+    },
+    paint() { log.querySelectorAll('[data-intro]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.intro === 'voice' ? V.on() : window.groowinTheme.winter()))); },
+  };
+  document.addEventListener('groowin:pulled', () => setTimeout(() => intro.auto(), 1500));
   function gCard(a, i, m) {
+    if (a && a.do === 'intro') return intro.card();
     if (a && a.do === 'habit') return habit.card(a, i, m);
     if (a && a.do === 'checkin') return checkin.card(a);
     if (a && a.do === 'code') return codeCard(a, i, m);
@@ -1201,7 +1236,7 @@
   const PLUG = '<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v4"/></svg>';
   function gChip() {
     const c = conn.read();
-    const n = 2 + ['unem', 'wiki'].filter((k) => c[k]).length;
+    const n = (IOS ? 1 : 2) + ['unem', 'wiki'].filter((k) => c[k]).length;
     return `<button type="button" class="m-conn-btn" data-openconn title="Маэстро қандай деректерді көреді">${PLUG}<span>Қосылымдар</span><b>${n}</b></button>`;
   }
 
@@ -1218,6 +1253,7 @@
     weather: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="4" fill="#F2DDAE" stroke="#C98A1B" stroke-width="1.8"/><path d="M8 20h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.5A2.8 2.8 0 0 0 8 20z" fill="#CFE0F5" stroke="#2F6BD8" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     soon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#E2D6F3" stroke="#7A5BC7" stroke-width="1.8"/><path d="M12 7v5l3 2" fill="none" stroke="#7A5BC7" stroke-width="1.8" stroke-linecap="round"/></svg>',
   };
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   function renderConn() {
     const box = document.getElementById('conn-list');
     if (!box) return;
@@ -1238,7 +1274,7 @@
       row('unem', 'Үнем', n ? `Шығындар қорытындысы · ${n} жазба` : 'Бұл құрылғыда әзірге жазба жоқ', sw('unem')),
       row('wiki', 'Уикипедия', 'Маэстро фактіні Уикипедиядан тексереді', sw('wiki')),
       row('board', 'Groowin платформасы', acc ? 'Кітапхана (оқулықтар, беттерімен), ҚМЖ, жоспарлағыш, материалдар' : 'Жоғарыда аккаунтқа кірсең, Маэстро кітапхана мен ҚМЖ-ларыңды көреді', acc ? on : '<span class="conn-off">кіру керек</span>'),
-      row('cal', 'Күнтізбе', !app ? 'Оқиға Google Calendar-да дайын тұрып ашылады'
+      IOS ? '' : row('cal', 'Күнтізбе', !app ? 'Оқиға Google Calendar-да дайын тұрып ашылады'
         : calOk ? 'Маэстро телефон күнтізбесін көреді және оған жазады (Google-мен синхрон)'
         : permDenied.calendar ? 'Рұқсат берілмеді. Баптаудан «Күнтізбе» рұқсатын қос' : 'Қоссаң, телефон бір рет рұқсат сұрайды',
         !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>'),
@@ -1318,6 +1354,9 @@
 
   /* Соңғы хабарламаға түсу және «төмен» батырмасы */
   function scrollEnd(smooth) {
+    // Таныстыру ұзын: басынан оқылсын
+    const l = chat[chat.length - 1], top = !smooth && l && (l.actions || []).some((a) => a && a.do === 'intro') && log.querySelector('.m-msg:last-of-type');
+    if (top) { log.scrollTop += top.getBoundingClientRect().top - log.getBoundingClientRect().top - 12; return; }
     [log, $('m-chat')].forEach((el) => { if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); });
   }
   const down = document.createElement('button');
@@ -1719,7 +1758,7 @@
   async function say(text, opts = {}) {
     text = String(text || '').trim();
     if (busy || (!text && !opts.again && !att)) return;
-    if (!opts.again && !att && habit.command(text)) return;
+    if (!opts.again && !att && (habit.command(text) || intro.command(text))) return;
     if (!opts.again) {
       const u = { role: 'user', content: (text || 'Осы құжатты қарап шық: негізгі ойын қысқаша айт.').slice(0, 2000), at: Date.now() };
       if (att) { u.doc = att; att = null; renderAtt(); }
@@ -1838,6 +1877,8 @@
   }
 
   log.addEventListener('click', (e) => {
+    const sw = e.target.closest('[data-intro]');
+    if (sw) { if (sw.dataset.intro === 'voice') V.turn(!V.on()); else window.groowinTheme.setWinter(!window.groowinTheme.winter()); paintVoice(); return; }
     const s = e.target.closest('[data-say]');
     if (s) { const t = s.dataset.say; if (/^Қысқаша/.test(t) && deep.on) deep.set(false); say(t); return; }
     const gp = e.target.closest('[data-goplan]');

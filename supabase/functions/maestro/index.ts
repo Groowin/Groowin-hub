@@ -420,8 +420,11 @@ async function answer(msgs: { role: string; content: string }[], ctx: string) {
   const hint = wantsMessage(msgs) ? MSG_HINT : wantsCode(msgs) ? CODE_HINT : tellsEvent(msgs) ? CHECK_HINT : "";
   const sm = small(ctx, msgs);
   sm[0].content += hint;
+  const hard = isHard(last, total);
   const res = await llm({
-    tier: isHard(last, total) ? "smart" : "chat", tag: "chat", json: true, effort: "medium", temperature: 0.5, maxTokens: 6000,
+    // Күшті модель 25 с үнсіз тұрса, бос емес деген сөз: келесісіне өтеміз
+    ...(hard ? { onText: () => {}, first: 25e3 } : {}),
+    tier: hard ? "smart" : "chat", tag: "chat", json: true, effort: "medium", temperature: 0.5, maxTokens: 6000,
     until: Date.now() + 115e3, each: 50e3,
     messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx + hint }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
     small: sm,

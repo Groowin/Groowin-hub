@@ -94,3 +94,9 @@ Deno.test("суыту уақыты", () => {
   assertEquals([coolFor(429, "free-models-per-day"), coolFor(429, "per minute"), coolFor(503, ""), coolFor(413, "")], [1800e3, 60e3, 20e3, 0]);
   assertEquals(parseJson('Міне: {"a":"\\\\(x\\\\)"} болды'), { a: "\\(x\\)" });
 });
+Deno.test("Groq жоқ құралды шақырып қателессе, бір рет қайталаймыз", async () => {
+  let n = 0;
+  await withLlm((m) => (/gpt-oss-120b/.test(m) ? (n++ ? ok("болды") : { status: 400, body: { error: { code: "tool_use_failed" } } }) : { status: 503, body: {} }), async () => {
+    assertEquals([(await llm({ tier: "chat", tag: "t", messages: msg(), maxTokens: 100 })).text, n], ["болды", 2]);
+  });
+});

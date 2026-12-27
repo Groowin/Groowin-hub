@@ -53,7 +53,7 @@ Deno.test("жауаптан код алынады, үзілгені алынба
 Deno.test("жасау: кірмеген өтпейді, Gemini бірінші, ол бос болмаса Nemotron (ойлауы өшірілген), нәтиже сақталады", opt, async () => {
   assertEquals((await run({ op: "make", task: "маятник" }, { tok: "bad" })).status, 401);
   const r = await run({ op: "make", task: "маятник жаса", said: "маятник" });
-  assertEquals([r.d.id, r.ai.length, r.ai[0].body.model], [ID, 2, "gemini-3.8-flash"]);
+  assertEquals([r.d.id, r.ai.length, r.ai[0].body.model], [ID, 2, "gemini-3.6-flash"]);
   const nem = await run({ op: "make", task: "маятник" }, { ai: (m) => /nemotron/.test(m) ? J({ choices: [{ message: { content: HTML }, finish_reason: "stop" }] }) : J({}, 503) }), nb = nem.ai.find((x) => /nemotron/.test(x.body.model))!.body;
   assertEquals([nb.reasoning.enabled, /nemotron/.test(nem.puts.at(-1).model)], [false, true]);
   const p = r.puts.at(-1);

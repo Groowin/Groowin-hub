@@ -29,13 +29,14 @@ const NEMC: M = { ...NEM, think: NEM.url === ORT ? "off" : undefined };
 const NEMU: M = { ...NEMC, name: "nemotron-ultra", model: "nvidia/nemotron-3-ultra-550b-a55b:free" };
 const GLM: M = { ...NEMC, name: "glm", model: "z-ai/glm-5.3:free", think: "low" };
 
+// 3.8 тегін деңгейде жиі бос емес (24 сағатта бірде-бір жауап бермеді), сондықтан ауыр жұмыста 3.6 бірінші
 const TIERS: Record<Tier, M[]> = {
   chat: [LITE, F36, F38, G120, CER, MIS, ORF],
-  smart: [F38, F36, LITE, G120, CER, MIS, ORF],
+  smart: [F36, F38, LITE, G120, CER, MIS, ORF],
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
-  code: [F38, F36, LITE, NEMC, ...(NEMC.think ? [GLM, NEMU] : []), G120],
-  review: [F38, LITE, F36], // жазылған кодты тексеріп, түзетеді
+  code: [F36, F38, LITE, NEMC, ...(NEMC.think ? [GLM, NEMU] : []), G120],
+  review: [F36, F38, LITE], // жазылған кодты тексеріп, түзетеді
 };
 
 const keysOf = (base: string) => [base, base + "_2"].filter((k, i, a) => env(k) && a.findIndex((x) => env(x) === env(k)) === i);
@@ -82,7 +83,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
     told = true;
     console.log("llm keys", ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GROQ_API_KEY", "GROQ_API_KEY_2", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "TAVILY_API_KEY", "MAESTRO_KEY"].map((k) => k.replace("_API_KEY", "") + (env(k) ? "+" : "-")).join(" "));
   }
-  type T = { m: M; k: string; id: string; max: number; msgs: Msg[] };
+  type T = { m: M; k: string; id: string; max: number; msgs: Msg[]; again?: boolean };
   const now: T[] = [], later: T[] = [];
   for (const m of TIERS[o.tier]) {
     keysOf(m.key).forEach((k) => {
@@ -96,7 +97,8 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
   }
   const errs: string[] = [];
   // later: суып тұрған не үлкен сұрау сыймайтындар. Басқасы қалмаса, бәрібір байқап көреміз
-  for (const t of [...now, ...later.slice(0, 8)]) {
+  const line = [...now, ...later.slice(0, 8)];
+  for (const t of line) {
     if (o.signal?.aborted) { errs.push("тоқтатылды"); break; }
     if (left() < 4000) { errs.push("уақыт бітті"); break; }
     const t0 = Date.now();
@@ -119,6 +121,8 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
       });
       if (!r.ok) {
         const b = (await r.text().catch(() => "")).replace(/\s+/g, " ");
+        // Groq кейде жоқ құралды шақырып қателеседі: дәл сол сұрау екінші ретте әдетте өтеді
+        if (r.status === 400 && /tool_use_failed/.test(b) && !t.again) line.splice(line.indexOf(t) + 1, 0, { ...t, again: true });
         const c = coolFor(r.status, b);
         if (c) cool.set(t.id, Date.now() + c);
         errs.push(`${t.id} ${r.status}`);
