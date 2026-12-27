@@ -1440,6 +1440,14 @@ p.m-habit { font-weight: 500; }
 .cr.is-busy .cr-view, .cr-view:has(.cr-empty) { background: var(--paper); color: var(--ink); }
 .cr-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: .75rem; padding: 1.5rem; text-align: center; }
 .cr-wait p, .cr-empty { margin: 0; font-variant-numeric: tabular-nums; }
+.cr-wait ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; max-width: 34rem; text-align: left; line-height: 1.45; }
+.cr-wait ul[hidden] { display: none; }
+.cr-wait li { padding-left: 1rem; border-left: 2px solid var(--accent); overflow-wrap: anywhere; }
+.cr-wait small { color: var(--graphite); font-size: .875rem; line-height: 1.4; max-width: 34ch; }
+.cr-wait button { min-height: 44px; }
+.m-wait p { margin: 0; }
+.m-wait .m-acts { margin-top: .6rem; display: flex; }
+.m-wait button { min-height: 40px; }
 .cr-empty { padding: 2rem 1.25rem; max-width: 60ch; line-height: 1.5; }
 .cr-note { display: flex; align-items: center; gap: .75rem; padding: .6rem .75rem; background: var(--wash-ochre); color: var(--ink); font-size: .9375rem; line-height: 1.4; }
 .cr-note[hidden] { display: none; }

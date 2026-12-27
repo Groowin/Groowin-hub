@@ -11,7 +11,7 @@ import { flush, later, notify, reset, TRIES } from "../_shared/notify.ts";
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const LIM_DAY = Number(Deno.env.get("CODE_LIMIT_DAY") ?? 80), KEEP = 100, MAX = 200_000;
 /** Nemotron-ға осынша уақыт береміз, сосын қосалқысы қатар басталады */
-const LEAD = Number(Deno.env.get("CODE_LEAD_MS") ?? 50_000);
+const LEAD = Number(Deno.env.get("CODE_LEAD_MS") ?? 30_000);
 
 const RULES = `You are an expert creative front-end engineer. You write complete programs that run without errors on the first try. The user is a Kazakh physics teacher or student.
 
@@ -34,7 +34,11 @@ QUALITY:
 - Animate with requestAnimationFrame and a clamped time step (dt <= 0.05 s). Never write infinite or blocking loops.
 - Physics must be correct: SI units, right formulas, stable integration (semi-implicit Euler or RK4), live values with units, sliders for the main parameters, start/pause and reset.
 - Games: clear start, score, end and restart, playable by touch.
-- Clean modern look, readable contrast, calm palette. All interface text in the user's language (Kazakh by default).
+- The page has no LaTeX or Markdown renderer: never write $...$, \\frac, ** in visible text. Write formulas with HTML (<sub>, <sup>, ·, √, Δ), for example x = x<sub>0</sub> + v·t.
+- On a phone the main canvas or game and the start button must be visible without scrolling. Put sliders and formulas below them.
+- When a run ends, the start button must begin again from zero. Changing a slider updates the picture at once.
+- Show the physics, not only a moving object: for motion leave marks at equal time intervals, draw the vectors, plot the graph next to it.
+- Design: choose 3-5 colours that fit this topic, one clear accent, generous spacing, no emoji, no decorative cards inside cards. Do not default to dark navy with cyan. All interface text in the user's language (Kazakh by default).
 - Use getElementById only for ids that exist. Declare every variable before use. Guard against division by zero and NaN. Run the init code after the DOM is ready.
 - Finish the whole program: no TODO, no placeholders, no "rest of the code". Prefer compact code, usually 150-450 lines.
 Before answering, silently trace the code once from load to the first interaction and correct any mistake.`;
@@ -83,7 +87,7 @@ export function join(part: string, more: string): string {
   for (let k = Math.min(400, part.length, m.length); k >= 8; k--) if (part.endsWith(m.slice(0, k))) return part + m.slice(k);
   return part + m;
 }
-type Job = { kind: "make" | "edit" | "fix"; user: string; lang?: string; part?: string };
+type Job = { n?: string; kind: "make" | "edit" | "fix"; user: string; lang?: string; part?: string };
 
 async function write(job: Job, tries: number, onText: (t: string) => void): Promise<{ title: string; lang: string; code: string; model: string }> {
   const { kind, part } = job;
@@ -120,8 +124,8 @@ const BUSY = "ЖИ қызметтері қазір бос емес";
 /** Бір айналым: жазады, шықпаса кезекке қояды */
 async function step(row: any): Promise<void> {
   const T = () => db.from("maestro_code"), job = row.job as Job;
-  // Адам тоқтатса не басқа айналым аяқтаса, жазба енді running емес: үстінен жазбаймыз
-  const put = (ch: Record<string, unknown>) => T().update({ ...ch, updated_at: new Date().toISOString() }).eq("id", row.id).eq("status", "running").select("seen_at");
+  // Адам тоқтатса не басқа тапсырма берсе (job.n ауысады), үстінен жазбаймыз
+  const put = (ch: Record<string, unknown>) => T().update({ ...ch, updated_at: new Date().toISOString() }).eq("id", row.id).eq("status", "running").eq("job->>n", job.n ?? "").select("seen_at");
   let last = "", at = 0, wrote = Promise.resolve() as Promise<unknown>;
   const live = (t: string) => {
     last = t;
@@ -134,6 +138,7 @@ async function step(row: any): Promise<void> {
     if (Date.now() - new Date(seen || 0).getTime() > 10e3) await notify(row.email, new Date(row.created_at).getTime(), title, body, "code-" + row.id);
   };
   try {
+    if (row.tries >= TRIES) throw new Error("айналым бітті");
     const r = await write(job, row.tries, live);
     clearInterval(beat); await wrote;
     // Түзету «алдыңғы нұсқаға» тимейді: онда соңғы істеп тұрған бағдарлама тұр
@@ -235,9 +240,9 @@ export async function handle(req: Request): Promise<Response> {
     const said = str(b.said, 2000);
     const hist = (Array.isArray(b.history) ? b.history : []).filter((m: any) => typeof m?.content === "string").slice(-4).map((m: any) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 700)}`).join("\n");
     user = `${hist ? `CONVERSATION BEFORE (context only):\n${hist}\n\n` : ""}TASK:\n${task}${said && said !== task ? `\n\nUSER'S OWN WORDS:\n${said}` : ""}\n\nLANGUAGE: ${lang}`;
-  } else user = `PROGRAM (${row.lang}):\n\`\`\`${row.lang}\n${row.code}\n\`\`\`\n\n${kind === "edit" ? "CHANGE REQUEST:\n" + ask : "ERRORS:\n" + err}\n\nLANGUAGE: ${row.lang}`;
+  } else user = `PROGRAM (${row.lang}):\n\`\`\`${row.lang}\n${row.code}\n\`\`\`\n\n${kind === "edit" ? "CHANGE REQUEST:\n" + ask + (str(b.said, 2000) && str(b.said, 2000) !== ask ? "\n\nUSER'S OWN WORDS:\n" + str(b.said, 2000) : "") : "ERRORS:\n" + err}\n\nLANGUAGE: ${row.lang}`;
   const now = new Date().toISOString();
-  const start = { job: { kind, user, ...(lang ? { lang } : {}) }, tries: 0, status: wait ? "wait" : "running", next_at: wait || null, error: wait ? "Бүгінгі код лимиті бітті" : "", draft: "", plan: "", seen_at: now, updated_at: now };
+  const start = { job: { n: crypto.randomUUID(), kind, user, ...(lang ? { lang } : {}) }, tries: 0, status: wait ? "wait" : "running", next_at: wait || null, error: wait ? "Бүгінгі код лимиті бітті" : "", draft: "", plan: "", seen_at: now, updated_at: now };
   const q = op === "make" ? T().insert({ email, task: str(b.said, 2000) || task, title: str(b.title, 80), ...start }) : T().update(start).eq("id", row.id);
   const { data, error } = await q.select("*").single();
   if (error || !data) { console.log("code save", error?.message); return json({ error: "Бағдарлама құрылмады. Қайта көр." }, 503); }

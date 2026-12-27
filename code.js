@@ -3,6 +3,7 @@
 
   Код серверде (code функциясы, maestro_code кестесі) тұрады, чатта тек нөмірі бар: сондықтан компьютерде де, телефонда да сол бағдарлама ашылады.
   Іске қосу: sandbox="allow-scripts" iframe. Хабтың дерегіне, желіге, телефон көпіріне (GroowinApp) шықпайды.
+  Код серверде фонда жазылады: жоспары, стилі, анимациясы жазылып жатқаны тірідей көрінеді. Терезе жабылса да тоқтамайды.
   Қате шықса, өзі серверге қайтарып түзеттіреді (ең көбі екі рет), одан кейін шешім қолданушыда.
 */
 (function () {
@@ -132,7 +133,7 @@
   addEventListener('message', (e) => {
     if (!frame || e.source !== frame.contentWindow || !e.data || !e.data.crun) return;
     if (e.data.crun === 'err') fail(String(e.data.t));
-    else if (e.data.crun === 'ok') { clearTimeout(startT); if (!dlg.contains(document.activeElement) || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) frame.focus({ preventScroll: true }); }
+    else if (e.data.crun === 'ok') { clearTimeout(startT); if (!errs.length && cur && !cur.ok) { cur.ok = true; call({ op: 'ok', id: cur.id, ver: cur.ver }).catch(() => {}); } if (!dlg.contains(document.activeElement) || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) frame.focus({ preventScroll: true }); }
   });
   /** Қатені жинаймыз: бір себептен бірнешеуі қатар келеді */
   function fail(t) {
@@ -164,6 +165,35 @@
     n.append(Object.assign(document.createElement('span'), { textContent: text }));
     if (btn) { const b = Object.assign(document.createElement('button'), { type: 'button', className: 'm-g-go', textContent: btn }); b.onclick = act; n.append(b); }
   }
+  /** Жазылып жатқан кодтың соңғы белгісі бойынша қай бөлігі екенін айтады */
+  const STAGES = [[/<style/gi, 'Түстері мен стилін жазып жатыр'], [/@media/gi, 'Телефон мен компьютерге бейімдеп жатыр'], [/@keyframes/gi, 'Анимациясын жазып жатыр'], [/<body/gi, 'Экранның құрылымын құрып жатыр'], [/<script/gi, 'Есептеуін жазып жатыр'], [/new THREE\./g, '3D көрінісін құрып жатыр'], [/getContext|\.fillRect|\.arc\(|\.lineTo/g, 'Суретін салып жатыр'], [/addEventListener|\.onclick/g, 'Батырмаларын қосып жатыр'], [/requestAnimationFrame/g, 'Анимациясын жазып жатыр'], [/<\/html>/gi, 'Соңғы тексеру']];
+  function stage(d) {
+    let at = -1, name = '';
+    STAGES.forEach(([re, n]) => { let m, last = -1; re.lastIndex = 0; while ((m = re.exec(d))) last = m.index; if (last > at) { at = last; name = n; } });
+    return name;
+  }
+  const clean = (d) => { const i = d.search(/<!doctype|<html/i); return i < 0 ? '' : d.slice(i).replace(/```\s*$/, ''); };
+  /** Әр сұраған сайын: жоспар, кезең, жазылып жатқан код */
+  function progress(d) {
+    if (d.title && !/^Бағдарлама$/.test(d.title)) $('cr-title').textContent = d.title;
+    const w = $('cr-view').querySelector('.cr-wait');
+    if (!w) return;
+    const wait = d.status === 'wait', code = clean(d.draft || '');
+    const far = d.next_at ? Date.parse(d.next_at) - Date.now() : 0;
+    label = wait ? (far > 90 * 6e4 ? `${d.error || 'Лимит бітті'}. Жадымда тұр, сағат ${new Date(Date.parse(d.next_at)).toTimeString().slice(0, 5)}-де өзім жалғастырамын` : `${d.error || 'Кідіріп тұр'}. Өзім қайталап жатырмын`)
+      : code ? stage(code) || 'Код жазып жатыр' : d.plan ? 'Жоспарын құрып жатыр' : base;
+    const ul = w.querySelector('ul'), plan = String(d.plan || '').split('\n').filter(Boolean);
+    if (ul.children.length !== plan.length || (ul.lastChild && ul.lastChild.textContent !== plan[plan.length - 1])) { ul.textContent = ''; plan.forEach((t) => ul.append(Object.assign(document.createElement('li'), { textContent: t }))); }
+    ul.hidden = !plan.length;
+    lines = code ? code.split('\n').length : 0;
+    if (code && !(cur && cur.code)) { const t = $('cr-src'), end = t.scrollHeight - t.scrollTop - t.clientHeight < 60; t.value = code; if (end) t.scrollTop = t.scrollHeight; }
+    paint();
+  }
+  let label = '', base = '', lines = 0, t0 = 0;
+  function paint() {
+    const p = $('cr-view').querySelector('.cr-wait p');
+    if (p) p.textContent = `${label}… ${Math.round((Date.now() - t0) / 1000)} с` + (lines ? `, ${lines} жол` : '');
+  }
   function busy(text) {
     clearInterval(tick);
     dlg.classList.toggle('is-busy', !!text);
@@ -172,10 +202,9 @@
     $('cr-src').readOnly = !!text;
     if (!text) return;
     stop(); note(''); tab('view');
-    const t0 = Date.now(), box = $('cr-view');
-    box.innerHTML = '<div class="cr-wait"><span class="dots"><i></i><i></i><i></i></span><p></p></div>';
-    const p = box.querySelector('p'), show = () => { p.textContent = `${text}… ${Math.round((Date.now() - t0) / 1000)} с`; };
-    show(); tick = setInterval(show, 1000);
+    t0 = Date.now(); base = label = text; lines = 0;
+    $('cr-view').innerHTML = '<div class="cr-wait"><span class="dots"><i></i><i></i><i></i></span><p role="status"></p><ul hidden></ul><small>Терезені жаба берсең де болады: дайын болғанда хабарлама келеді</small><button type="button" class="m-g-open" data-cr-stop>Тоқтату</button></div>';
+    paint(); tick = setInterval(paint, 1000);
   }
   function show(d) {
     cur = d;
@@ -186,14 +215,15 @@
   }
   /** Дайын болғанша сұраймыз. Терезе жабылса тоқтаймыз, сервер бәрібір аяғына дейін жазады */
   async function wait(id, my) {
-    const until = Date.now() + 200e3;
     let lost = 0;
     while (my === live && dlg.open) {
       let d = null;
       try { d = await call({ op: 'get', id }); lost = 0; } catch (e) { if (e.status || ++lost > 8) throw e; }
-      if (d && d.status !== 'running') return d;
-      if (Date.now() > until) throw new Error('Тым ұзаққа созылды. Сәлден соң қайта аш.');
-      await new Promise((r) => setTimeout(r, 2500));
+      if (d && !/^(running|wait)$/.test(d.status)) return d;
+      if (d) progress(d);
+      await new Promise((r) => setTimeout(r, d && d.status === 'wait' ? 5000 : 2500));
+      // Экран өшсе не басқа қосымшаға өтсе, сұрамаймыз: сервер мұны көріп, дайын болғанда хабарлама жібереді
+      while (document.visibilityState !== 'visible' && my === live) await new Promise((r) => { const f = () => { document.removeEventListener('visibilitychange', f); r(); }; document.addEventListener('visibilitychange', f); });
     }
     return null;
   }
@@ -201,6 +231,7 @@
     pid = id;
     const d = await wait(id, my);
     if (!d || my !== live) return;
+    changed(d);
     const old = cur;
     busy('');
     if (d.code) show(d);
@@ -212,6 +243,7 @@
     }
     await run();
   }
+  const changed = (d) => document.dispatchEvent(new CustomEvent('groowin:code', { detail: { id: d.id, status: d.status, title: d.title } }));
   let last = null, pid = ''; // соңғы сұрау: сәтсіз болса қайталау үшін
   const again = () => {
     // Алғашқы жазуы шықпаса, сол нөмірмен қайталаймыз: чаттағы карточка соған сілтейді
@@ -267,8 +299,9 @@
     try {
       let d = await call({ op: 'get', id });
       if (my !== live) return;
-      if (d.status === 'running') { tries = 0; busy('Код жазып жатыр'); await finish(id, my); return; }
-      busy(''); show(d);
+      if (/^(running|wait)$/.test(d.status)) { tries = 0; pid = id; busy('Код жазып жатыр'); progress(d); await finish(id, my); return; }
+      busy(''); show(d); changed(d);
+      if (!d.ok) tries = 0; // фонда жазылған, әлі бірде-бір рет іске қосылмаған: қатесі болса, өзі түзейді
       if (d.code) await run(); else { $('cr-view').textContent = ''; pid = id; note(d.error || 'Код жазылмаған', 'Қайта', again); }
     } catch (e) {
       if (my !== live) return;
@@ -280,7 +313,7 @@
   }
   /** Чаттан: жаңа бағдарлама не бар бағдарламаның өзгерісі. Нөмірін бірден қайтарады, терезе өзі ашылады */
   async function start(o) {
-    const b = o.id ? { op: 'edit', id: o.id, ask: o.task } : { op: 'make', task: o.task, title: o.title, said: o.said, history: o.history };
+    const b = o.id ? { op: 'edit', id: o.id, ask: o.task, said: o.said } : { op: 'make', task: o.task, title: o.title, said: o.said, history: o.history };
     const r = await call(b);
     if (o.show) {
       const my = up(o.title), text = o.id ? 'Өзгертіп жатыр' : 'Код жазып жатыр';
@@ -322,12 +355,30 @@
     setTimeout(() => { if (/көшір/i.test($('cr-note').textContent)) note(''); }, 1800);
   });
   $('cr-close').addEventListener('click', () => close());
-  dlg.addEventListener('click', (e) => { const b = e.target.closest('[data-cr]'); if (b) tab(b.dataset.cr); });
+  dlg.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-cr]'); if (b) tab(b.dataset.cr);
+    if (!e.target.closest('[data-cr-stop]') || !(pid || cur)) return;
+    const my = ++live, id = pid || cur.id;
+    busy(''); $('cr-view').textContent = '';
+    try { const d = await call({ op: 'cancel', id }); if (my !== live) return; changed(d); if (d.code) { show(d); tries = FIXES; run(); } else note('Тоқтатылды', 'Қайта', again); } catch (x) { if (my === live) note(x.message); }
+  });
   dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   dlg.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('cr-run').disabled) { e.preventDefault(); $('cr-run').click(); }
     if (e.key === 'Tab' && !e.shiftKey && e.target.id === 'cr-src' && !e.target.readOnly) { e.preventDefault(); e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end'); }
   });
 
-  window.groowinCode = { start, open, close, isOpen: () => dlg.open, wide };
+  /** Соңғы бағдарламалар: басқа құрылғыда не бұрынғы сөйлесуде жасалғаны да көрінеді */
+  const LIST = 'groowin-code-list';
+  const recent = () => { try { return JSON.parse(localStorage.getItem(LIST)) || []; } catch (e) { return []; } };
+  let listAt = 0;
+  async function refresh() {
+    if (Date.now() - listAt < 15000) return recent();
+    listAt = Date.now();
+    const l = (await call({ op: 'list' })).list.map((x) => ({ id: x.id, title: x.title, status: x.status, at: Date.parse(x.updated_at) }));
+    try { localStorage.setItem(LIST, JSON.stringify(l)); } catch (e) {}
+    return l;
+  }
+  const status = (id) => call({ op: 'get', id, light: true });
+  window.groowinCode = { recent, refresh, status, start, open, close, isOpen: () => dlg.open, wide };
 })();

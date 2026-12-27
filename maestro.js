@@ -525,6 +525,8 @@
       if (al) lines.push(`\nЕСКЕРТКІШТЕР (Groowin хабарландыруы${al.notif ? '' : '; ⚠ ХАБАРЛАНДЫРУҒА РҰҚСАТ ЖОҚ: профильден «Рұқсат беру» басуын сұра'}): ` + (al.alarms.length ? al.alarms.map((x) => `${x.at} ${x.title}`).join('; ') : 'жоқ'));
     } else lines.push('\nЕСКЕРТКІШТЕР: тек Groowin Android қосымшасында. Сайтта remind әрекеті жоспарға қадам болып қосылады.');
     lines.push('\nӨЗІҢ СҰРАУҒА ҚОЙҒАН СӘТТЕР (checkin): ' + checkin.text());
+    const pr = window.groowinCode ? window.groowinCode.recent().slice(0, 6) : [];
+    lines.push('\nБАҒДАРЛАМАЛАР (сен жазған код, жаңасы бірінші): ' + (pr.length ? pr.map((x) => `«${x.title || 'атаусыз'}» — ${{ done: 'дайын', running: 'жазылып жатыр', wait: 'кезекте, өзі қайталанады', error: 'шықпай қалды' }[x.status] || x.status}`).join('; ') + '. Біреуін өзгертуді сұраса: code, change:true (соңғысы өзгереді).' : 'жоқ'));
     const ph = phoneCal(-1, 14);
     if (ph && ph.perm) {
       lines.push('ТЕЛЕФОН КҮНТІЗБЕСІ (кешеден бастап 14 күн, Google Calendar-мен синхрон):' + (ph.events.length ? '' : ' оқиға жоқ'));
@@ -722,22 +724,30 @@
   }
   /* Код режимі: бағдарлама code.js терезесінде іске қосылады, чатта тек нөмірі тұрады */
   function codeCard(a, i, m) {
-    const tail = a.id ? `<button type="button" class="m-g-go" data-code="${esc(a.id)}" data-title="${esc(a.title || '')}">Ашу</button>`
+    const st = { run: ['ok', 'Жазып жатыр…'], wait: ['ok', 'Кезекте, өзім қайталаймын'], done: ['ok', '✓ Дайын'], err: ['err', 'Жазылмады'] }[a.st];
+    const tail = a.id ? `${st ? `<span class="m-g-${st[0]}" role="status">${st[1]}</span>` : ''}<button type="button" class="m-g-go" data-code="${esc(a.id)}" data-title="${esc(a.title || '')}">${a.st === 'run' || a.st === 'wait' ? 'Қарау' : 'Ашу'}</button>`
       : a.err ? `<span class="m-g-err">${esc(a.err)}</span><button type="button" class="m-g-open" data-code-again="${m.at}:${i}">Қайта</button>` : '<span class="m-g-ok">Бастап жатыр…</span>';
     return `<div class="m-gcard"><span class="m-g-what">${esc(a.title || 'Бағдарлама')}</span><span class="m-g-tail">${tail}</span></div>`;
   }
   const lastCode = () => { for (const m of [...chat].reverse()) for (const a of m.actions || []) if (a && a.do === 'code' && a.id) return a; return null; };
+  // Синхрон хабарламаны ауыстырып жіберуі мүмкін: күйін кілтімен тауып жазамыз
+  const codePut = (ok, ch) => { let n = 0; chat.forEach((m) => (m.actions || []).forEach((x) => { if (x && x.do === 'code' && ok(x)) { Object.assign(x, ch); n++; } })); if (n) { saveChat(); renderChat(); } };
+  document.addEventListener('groowin:code', (e) => {
+    const { id, status, title } = e.detail, st = { done: 'done', error: 'err', running: 'run', wait: 'wait' }[status];
+    codePut((x) => x.id === id && x.st && (x.st !== st || (!x.title && title)), { st, ...(title ? { title } : {}) });
+  });
   function runCode(a) {
-    const old = a.change && !a.err ? lastCode() : null, C = window.groowinCode;
+    const C = window.groowinCode, rec = C.recent()[0];
+    // Осы сөйлесуде болмаса, соңғы екі күнде жасалған бағдарламаны өзгертеді
+    const old = a.change && !a.err ? lastCode() || (rec && Date.now() - rec.at < 2 * 864e5 ? rec : null) : null;
     a.key = a.key || 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     if (a.change && !old && !a.from) a.change = false;
     if (old) { a.from = old.id; a.title = a.title || old.title; }
     a.err = '';
-    const l = chat.filter((m) => !m.error && !m.local), said = [...l].reverse().find((m) => m.role === 'user');
-    // Синхрон хабарламаны ауыстырып жіберуі мүмкін: күйін кілтімен тауып жазамыз
-    const put = (ch) => { Object.assign(a, ch); chat.forEach((m) => (m.actions || []).forEach((x) => { if (x && x.key === a.key) Object.assign(x, ch); })); saveChat(); renderChat(); };
+    const l = chat.filter((m) => !m.error && !m.local && !m.wait), said = a.said ? { content: a.said } : [...l].reverse().find((m) => m.role === 'user');
+    const put = (ch) => { Object.assign(a, ch); codePut((x) => x.key === a.key, ch); };
     C.start({ id: a.from || '', task: a.task, title: a.title, said: said && said.content, history: l.slice(-5, -1).map((m) => ({ role: m.role, content: m.content.slice(0, 700) })), show: dlg.open && document.visibilityState === 'visible' })
-      .then((id) => put({ id }), (e) => put({ err: e.status ? e.message : 'Желі жоқ сияқты' }));
+      .then((id) => put({ id, st: 'run' }), (e) => put({ err: e.status ? e.message : 'Желі жоқ сияқты' }));
   }
   /* Дауыс: жауаптың астындағы батырма. Күйі voice.js-те, бетті қайта сызбай жаңарады */
   const V = window.groowinVoice && window.groowinVoice.can() ? window.groowinVoice : null;
@@ -755,15 +765,17 @@
     const what = `✉️ ${esc(a.subject || 'Хат')}<small>${esc(a.to || 'алушы көрсетілмеген')}</small>`;
     return `<div class="m-gcard"><span class="m-g-what">${what}</span><span class="m-g-tail"><button type="button" class="m-g-go" data-mail="${m.at}:${i}">Gmail-да ашу</button><button type="button" class="m-g-open" data-gcopy="${m.at}:${i}">Көшіру</button></span></div>`;
   }
+  const evTime = (a) => (/^\d\d:\d\d$/.test(a.event || '') ? a.event : '');
   function remindCard(a) {
-    const what = `⏰ ${esc(a.title || a.text || 'Ескерткіш')}<small>${esc(String(a.at || '').replace('T', ' ').slice(0, 16))}</small>`;
+    const t = String(a.at || '').replace('T', ' ').slice(0, 16), dd = plan.fmtDue ? plan.fmtDue(t.slice(0, 10)) : '';
+    const what = `⏰ ${esc(a.title || a.text || 'Ескерткіш')}<small>Хабарлама келеді: ${esc(`${dd && dd !== 'кешікті' ? dd : t.slice(0, 10)} ${t.slice(11)}`)}${evTime(a) && evTime(a) !== t.slice(11) ? `, оқиға ${esc(evTime(a))}` : ''}</small>`;
     let tail;
     const app = window.GroowinApp && window.GroowinApp.addEvent;
     const calTail = a.cal === 'intent' ? intentTxt
       : a.cal === 'done' && syncBad(a.sync) ? `<span class="m-g-err">${SYNC_TXT[a.sync][0]}</span>${intentBtn(a.key || '')}`
       : a.cal === 'done' ? `<span class="m-g-ok">✓ Күнтізбеге де қосылды${a.calWhere ? ' · ' + esc(a.calWhere) : ''}</span>`
       : a.cal === 'busy' ? '<span class="m-g-ok">Күнтізбеге жазып жатыр…</span>'
-      : app ? `<button type="button" class="m-g-go" data-remcal="${esc(a.key || '')}">📅 Күнтізбеге де қосу</button>${a.cal === 'err' ? `<span class="m-g-err">${esc(a.calWhere || 'Қосылмады')}</span>` : ''}` : '';
+      : app ? `<button type="button" class="m-g-open" data-remcal="${esc(a.key || '')}">Күнтізбеге де қосу</button>${a.cal === 'err' ? `<span class="m-g-err">${esc(a.calWhere || 'Қосылмады')}</span>` : ''}` : '';
     if (a.state === 'done') tail = `<span class="m-g-ok">✓ Хабарландыру қойылды</span>${a.notif === false ? '<button type="button" class="m-g-go" data-notif>Хабарландыруға рұқсат беру</button>' : ''}<button type="button" class="m-g-open" data-alarm-off="${esc(a.aid)}">Болдырмау</button>${calTail}`;
     else if (a.state === 'off') tail = '<span class="m-g-ok">Болдырылмады</span>';
     else if (a.state === 'plan') tail = '<span class="m-g-ok">Жоспарға қосылды. Телефонда Groowin ашылғанда ескерту сонда қойылады</span>';
@@ -1073,6 +1085,7 @@
     .map((a) => `<div class="pics" data-pics="${esc(String(a.query).slice(0, 80))}" data-pics-n="${Math.max(2, Math.min(8, parseInt(a.n, 10) || 4))}"></div>`).join('');
   function bubble(m) {
     if (m.role === 'user') return `<li class="m-msg me"><div class="m-body">${m.doc ? `<span class="m-doc">📄 <b>${esc(m.doc.name)}</b><small>${docSize(m.doc.text)}</small></span>` : ''}<p>${esc(m.content)}</p></div></li>`;
+    if (m.wait) return waitBubble(m);
     const known = knownUrls();
     const acts = (m.actions || []).map((a) => actionButton(a, known)).filter(Boolean).join('');
     const viz = (m.actions || []).filter((a) => a && (a.do === 'show' || a.do === 'draw')).slice(0, 2)
@@ -1098,7 +1111,7 @@
     wrong: { name: 'Қате бар', ask: 'Бұл жауапта қате бар сияқты. Қайта тексеріп, түзетіп берші' },
   };
   function fixRow(m, open) {
-    if (m.error || m.local || m.ck) return '';
+    if (m.error || m.local || m.ck || m.wait) return '';
     return `<li class="m-fix">${open ? Object.entries(FIX).map(([k, v]) => `<button type="button" class="chip" data-fix="${k}">${v.name}</button>`).join('') : '<button type="button" data-fix-open>Жауапты түзету</button>'}</li>`;
   }
   async function fix(k) {
@@ -1289,6 +1302,7 @@
         <div class="m-starters">${starters().map((x) => `<button type="button" class="chip" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div>
         <div class="m-conn">${gChip()}<button type="button" class="m-conn-btn" id="m-mem-chip" hidden></button></div>
         <div class="m-mem" id="m-mem" hidden></div>
+        ${progHtml()}
         ${histHtml()}
       </li>`;
       renderMemory();
@@ -1393,6 +1407,13 @@
     saveChat();
     renderChat();
   }
+  /* Соңғы бағдарламалар: басқа құрылғыда не бұрынғы сөйлесуде жасалғаны да осында */
+  function progHtml() {
+    const l = window.groowinCode ? window.groowinCode.recent() : [];
+    if (!l.length) return '';
+    const st = { running: 'жазылып жатыр', wait: 'кезекте', error: 'шықпады' };
+    return `<div class="m-hist"><p class="m-mem-title">Бағдарламаларым</p><ul>${l.slice(0, 5).map((x) => `<li><button type="button" data-code="${esc(x.id)}" data-title="${esc(x.title || '')}"><span>${esc(x.title || 'Бағдарлама')}</span><time>${esc(st[x.status] || '')}</time></button></li>`).join('')}</ul></div>`;
+  }
   function histHtml() {
     const list = archive().filter((x) => !(sess && x.id === sess.id));
     if (!list.length) return '';
@@ -1450,7 +1471,13 @@
         const m = known[Number(a.n) - 1];
         if (m) { memory.remove(m.id); notes.push({ text: 'Ұмыттым: ' + m.fact }); }
       } else if (a.do === 'remind' && a.at) {
-        const at = String(a.at).replace('T', ' ').slice(0, 16);
+        let at = String(a.at).replace('T', ' ').slice(0, 16);
+        // Баратын іс: оқиғаның өз сағатында ескерту кеш, жарты сағат бұрын хабарлаймыз
+        if (evTime(a) && at.slice(11) >= evTime(a)) {
+          const d = new Date(`${at.slice(0, 10)}T${evTime(a)}`); d.setMinutes(d.getMinutes() - 30);
+          if (d > new Date() && iso(d) === at.slice(0, 10)) at = `${iso(d)} ${d.toTimeString().slice(0, 5)}`;
+        }
+        a.at = at;
         if (alarms.can()) {
           const r = alarms.set({ id: 'm' + Date.now() + Math.random().toString(36).slice(2, 5), title: cut(a.title || a.text || 'Ескерткіш', 120), text: cut(a.text || '', 300), at });
           if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; a.exact = r.exact; if (a.ask !== false) evening.track(r.id, cut(a.title || a.text || 'Ескерткіш', 120), at); } else { a.state = 'err'; a.err = r.error || 'Қойылмады'; }
@@ -1510,13 +1537,177 @@
       return what.trim() + ' — ' + st;
     }).join('; ') + ']';
   }
-  const history4api = () => chat.filter((m) => !m.local && !m.error).slice(-16).map((m, i, arr) => ({
+  const history4api = () => chat.filter((m) => !m.local && !m.error && !m.wait).slice(-16).map((m, i, arr) => ({
     role: m.role,
     content: (i < arr.length - 4 && m.content.length > 1500 ? m.content.slice(0, 1500) + ' …' : m.content) + (m.role === 'assistant' ? actNote(m) : '')
       + (m.doc ? `\n\n[ҚОЛДАНУШЫ ҚОСҚАН ҚҰЖАТ «${m.doc.name}»${m.doc.text.length > (i < arr.length - 4 ? 1500 : 14000) ? ', қысқартылған' : ''}]:\n` + m.doc.text.slice(0, i < arr.length - 4 ? 1500 : 14000) : ''),
   }));
   let ctl = null;
   let thinkNote = '';
+
+  /* ---------- Фондағы жауап ----------
+     Әр сұраудың нөмірі (rid) бар: сервер жауапты сол нөмірмен сақтайды. Қосымша жабылса, желі үзілсе, ЖИ бос болмаса
+     не лимит бітсе, жауап серверде қалады, телефонға хабарлама келеді, ал чат оны take арқылы алады (бір-ақ рет). */
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
+  const post = async (body, signal) => fetch(ENDPOINT, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device(), 'x-hub-token': (window.groowinGate && await window.groowinGate.token()) || '' }, body: JSON.stringify(body) });
+  async function take(id, drop) {
+    const r = await post({ take: id, ...(drop ? { drop: true } : {}) }), d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.status) throw new Error(d.error || 'take');
+    return d;
+  }
+  // Экран өшіп тұрса, жауапты «алдым» демейміз: сонда сервер телефонға хабарлама жібереді
+  const unacked = [];
+  const ack = (id, now) => { if (now || document.visibilityState === 'visible') take(id).catch(() => {}); else unacked.push(id); };
+  const parked = (rid, o) => Object.assign(new Error('wait'), { wait: rid, ...o });
+
+  async function askServer(messages, rid, signal) {
+    const t0 = Date.now();
+    let r, d = null;
+    try { r = await post({ rid, messages, context: context() }, signal); d = await r.json().catch(() => null); }
+    catch (e) {
+      if (signal.aborted && signal.reason !== 'timeout') { take(rid, true).catch(() => {}); throw e; }
+      // Беттен шығып барады: бұл қате емес, rid чатта қалады. Бет жабылмай қалса, жауапты төменде серверден сұраймыз
+      const left = leaving;
+      while (leaving) await new Promise((ok) => setTimeout(ok, 300));
+      if (!left && Date.now() - t0 < 3000) throw e; // желі мүлде жоқ: сұрау кетпеген
+    }
+    if (d && d.wait) { if (d.quota) showQuota(d.quota); throw parked(rid, { why: d.limit ? 'limit' : 'busy' }); }
+    if (d && r.ok && d.reply) return d;
+    if (d && d.quota) showQuota(d.quota);
+    if (d && d.error) throw new Error(d.error);
+    // Байланыс жолда үзілді: жауап серверде жазылып жатыр не дайын тұр
+    const t = await take(rid).catch(() => null);
+    if (t && t.status === 'done') return t.result;
+    if (t && /^(gone|error)$/.test(t.status)) throw new Error('Маэстро қазір жауап бере алмады. Сәлден соң қайта көр.');
+    throw parked(rid, {});
+  }
+
+  /** Агент циклі: Маэстро құрал шақырса, нәтижесін беріп қайта сұраймыз (ең көбі 3 айналым).
+      s: { rid, d — бұрын алынған жауап, steps, found, rekey(rid), step(мәтін) } */
+  async function agent(base, s, signal) {
+    for (let n = base.filter((m) => m.role === 'user' && m.content.startsWith('ҚҰРАЛ НӘТИЖЕСІ')).length; ; n++) {
+      const d = s.d || await askServer(base, s.rid, signal);
+      s.d = null;
+      if (d.quota) showQuota(d.quota);
+      const calls = (d.actions || []).filter((a) => a && a.do === 'tool' && TOOLS[a.name]).slice(0, 3);
+      const last = !calls.length || n >= 3;
+      ack(s.rid, !last);
+      if (last) return d;
+      calls.forEach((c) => s.steps.push((TOOL_LABEL[c.name] || (() => c.name))(c.args || {})));
+      if (s.step) s.step(s.steps[s.steps.length - 1]);
+      const res = await Promise.all(calls.map(runTool));
+      if (signal.aborted) throw Object.assign(new Error('abort'), { name: 'AbortError' });
+      res.forEach((x) => { if (x.result && x.result._card) { s.found.push(x.result._card); delete x.result._card; } });
+      base = [...base, { role: 'assistant', content: JSON.stringify({ reply: d.reply, actions: calls }) },
+        { role: 'user', content: 'ҚҰРАЛ НӘТИЖЕСІ (қолданушы көрмейді, сен оқы):\n' + JSON.stringify(res).slice(0, 6000) + '\nЕнді осыған сүйеніп қолданушыға толық жауап бер (дереккөзін көрсет). Тағы дерек керек болса ғана тағы құрал шақыр.' }];
+      s.rid = uuid();
+      s.rekey(s.rid);
+    }
+  }
+  function compose(d, s, asked) {
+    const next = Array.isArray(d.next) ? d.next : [];
+    if (d.cut) next.unshift('Жалғастыр');
+    let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|events|files|evening|habit)$/.test(a.do)));
+    acts.push(...s.found.slice(-3));
+    // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
+    if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test(asked || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
+    return { role: 'assistant', content: d.reply, actions: acts, next, steps: s.steps };
+  }
+
+  /* Күтіп тұрған сұрақ: чатта жауаптың орнында тұрады, дайын болғанда сол жерге жауабы түседі */
+  const WAIT_TXT = {
+    limit: 'Бүгінгі лимит бітті. Сұрағың жадымда: лимит жаңарғанда өзім жауап беріп, хабарлаймын.',
+    busy: 'ЖИ қызметтері қазір бос емес. Сұрағың жадымда: өзім қайталап жатырмын, дайын болғанда хабарлаймын.',
+    '': 'Жауабыңды дайындап жатырмын. Қосымшаны жапсаң да болады, дайын болғанда хабарлаймын.',
+  };
+  const waitMsg = (rid, why, at, s) => ({ role: 'assistant', wait: rid, why: why || '', at, content: WAIT_TXT[why || ''], ...(s && s.steps.length ? { steps: s.steps } : {}), ...(s && s.found.length ? { found: s.found } : {}) });
+  const goneAt = {}, nextAt = {};
+  const isGone = (m) => goneAt[m.wait] && Date.now() - goneAt[m.wait] > 20000;
+  function waitBubble(m) {
+    const gone = isGone(m);
+    return `<li class="m-msg ai" data-at="${m.at}"><div class="m-body m-wait" role="status"><p>${esc(gone ? 'Бұл сұрақтың жауабы табылмады.' : m.content)}</p><div class="m-acts">${gone ? `<button type="button" class="m-g-go" data-rewait="${m.at}">Қайта жіберу</button>` : `<button type="button" class="m-g-open" data-unwait="${m.at}">Болдырмау</button>`}</div></div></li>`;
+  }
+  const waitAt = (at) => chat.findIndex((x) => x.wait && x.at === at);
+  const swap = (at, msg) => { const i = waitAt(at); if (i < 0) return false; if (msg) chat[i] = msg; else chat.splice(i, 1); saveChat(); renderChat(); return true; };
+  async function settle(m, t) {
+    const base = t.messages || [], at = m.at;
+    const asked = ([...base].reverse().find((x) => x.role === 'user' && !x.content.startsWith('ҚҰРАЛ НӘТИЖЕСІ')) || {}).content || '';
+    const s = { rid: m.wait, d: t.result, steps: m.steps || [], found: m.found || [], rekey: (rid) => { const i = waitAt(at); if (i >= 0) { chat[i] = waitMsg(rid, '', at, s); if (m.pre) chat[i].pre = m.pre; saveChat(); } } };
+    try {
+      const d = await agent(base, s, new AbortController().signal);
+      if (waitAt(at) < 0) return false; // адам күтпеймін деді
+      const msg = { ...compose(d, s, asked), at };
+      if (m.pre) msg.content = `«${m.pre}» деген сұрағыңа:\n\n${msg.content}`;
+      (msg.actions || []).forEach((a) => { if (a && a.do === 'code') a.said = asked.slice(0, 2000); });
+      swap(at, msg);
+      msg.notes = applyActions(msg.actions);
+      saveChat(); renderChat();
+      return true;
+    } catch (e) {
+      const w = e.wait ? { ...waitMsg(e.wait, e.why, at, s), ...(m.pre ? { pre: m.pre } : {}) } : { role: 'assistant', error: true, at, content: e.message };
+      swap(at, w);
+      return false;
+    }
+  }
+
+  let leaving = false, leaveT = 0;
+  addEventListener('beforeunload', () => { leaving = true; clearTimeout(leaveT); leaveT = setTimeout(() => { leaving = false; }, 6000); });
+  addEventListener('pagehide', () => { clearTimeout(leaveT); leaving = true; });
+  addEventListener('pageshow', () => { leaving = false; });
+  let shownAt = Date.now(), watching = false;
+  // Хабарламаны басып кірді: жауап пен бағдарлама бірден алдынан шығады. Басқа терезе ашық тұрса, кедергі жасамаймыз
+  const justCame = () => Date.now() - shownAt < 12000 && !document.querySelector('dialog[open]:not(#maestro)');
+  async function watch() {
+    if (watching || document.visibilityState !== 'visible' || !navigator.onLine) return;
+    if (window.groowinGate && !(await window.groowinGate.token().catch(() => ''))) return;
+    if (watching) return;
+    watching = true;
+    try {
+      const due = (id, at) => { if (Date.now() < (nextAt[id] || 0)) return false; nextAt[id] = Date.now() + (Date.now() - at < 180e3 ? 4000 : 20000); return true; };
+      unacked.splice(0).forEach((id) => take(id).catch(() => {}));
+      if (store.get('groowin-maestro-fresh', 0)) { localStorage.removeItem('groowin-maestro-fresh'); if (!dlg.open && justCame()) openMaestro('chat'); }
+      const last = chat[chat.length - 1];
+      // Жауап күтіп тұрғанда қосымша жабылған: сұрау серверде қалған
+      if (!busy && last && last.role === 'user' && last.rid) { chat.push(waitMsg(last.rid, '', last.at + 1)); saveChat(); renderChat(); }
+      const C = window.groowinCode;
+      const run = chat.flatMap((m) => (m.actions || []).filter((a) => a && a.do === 'code' && a.id && /^(run|wait)$/.test(a.st)).map((a) => [a, m.at]));
+      for (const [a, at] of C && !C.isOpen() ? run : []) {
+        if (!due(a.id, at)) continue;
+        const d = await C.status(a.id).catch((e) => (e.status === 404 ? { status: 'error' } : null));
+        if (!d) continue;
+        document.dispatchEvent(new CustomEvent('groowin:code', { detail: { id: a.id, status: d.status, title: d.title } }));
+        if (d.status === 'done' && justCame() && !C.isOpen()) { openMaestro('chat'); C.open(a.id, d.title || a.title); }
+      }
+      // Бұрынғы сөйлесуде қалған сұрақ: жауабы қазіргі сөйлесуге түседі
+      const all = store.get(ARCH_KEY, []);
+      for (const x of archive()) for (const m of x.chat.filter((y) => y.wait)) {
+        if (busy || !due(m.wait, m.at)) continue;
+        const t = await take(m.wait).catch(() => null);
+        if (!t || /^(running|wait)$/.test(t.status)) continue;
+        const it = all.find((y) => y && y.id === x.id), k = it ? it.chat.findIndex((y) => y.wait === m.wait) : -1;
+        if (k >= 0) { it.chat.splice(k, 1); store.set(ARCH_KEY, all); }
+        if (t.status !== 'done') continue;
+        const q = [...(t.messages || [])].reverse().find((y) => y.role === 'user' && !y.content.startsWith('ҚҰРАЛ НӘТИЖЕСІ'));
+        const w = { ...waitMsg(m.wait, '', Date.now(), { steps: m.steps || [], found: m.found || [] }), pre: cut(q && q.content, 80) };
+        chat.push(w);
+        if (await settle(w, t) && !dlg.open && justCame()) openMaestro('chat');
+      }
+      for (const m of chat.filter((x) => x.wait)) {
+        if (busy) break;
+        if (!due(m.wait, m.at)) { if (isGone(m) && !log.querySelector(`[data-rewait="${m.at}"]`)) renderChat(); continue; }
+        const t = await take(m.wait).catch(() => null);
+        if (!t || waitAt(m.at) < 0) continue;
+        // Басқа құрылғы алып қойса, жауабы синхронмен келеді, соны сәл күтеміз
+        if (t.status === 'gone') { goneAt[m.wait] = goneAt[m.wait] || Date.now(); continue; }
+        if (t.status === 'wait' && !m.why) swap(m.at, { ...m, why: 'busy', content: WAIT_TXT.busy });
+        if (t.status === 'error') swap(m.at, { role: 'assistant', error: true, at: m.at, content: 'ЖИ қызметтері ұзақ уақыт бос болмады. Қайта жіберіп көр.' });
+        if (t.status === 'done' && await settle(m, t) && !dlg.open && justCame()) openMaestro('chat');
+      }
+    } finally { watching = false; }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { shownAt = Date.now(); Object.keys(nextAt).forEach((k) => delete nextAt[k]); watch(); } });
+  setInterval(watch, 4000);
+  setTimeout(watch, 700);
 
   const deepMsg = (d, id) => ({ role: 'assistant', content: d.reply, sources: (d.sources || []).slice(0, 20), steps: (d.steps || (d.queries || []).map((x) => 'Іздеді: ' + x)), actions: d.image ? [{ do: 'images', query: d.image }] : [], deep: true, jobId: id, next: ['Қысқаша жазып бер', 'Толығырақ айтшы', 'Тағы ізде'], at: Date.now() });
 
@@ -1544,6 +1735,7 @@
       const s = Math.round((Date.now() - t0) / 1000);
       el.textContent = s < 2 ? '' : thinkNote ? `${thinkNote}… ${s} с` : `${STEPS[Math.min(STEPS.length - 1, Math.floor(s / 8))]} ${s} с`;
     }, 1000);
+    const s = { rid: '', steps: [], found: [], rekey: (rid) => { const u = [...chat].reverse().find((x) => x.role === 'user'); if (u) { u.rid = rid; saveChat(); } }, step: (t) => { thinkNote = t; const el = $('m-think'); if (el) el.textContent = t + '…'; } };
     let msg;
     ctl = new AbortController();
     const guard = setTimeout(() => ctl.abort('timeout'), 150000);
@@ -1585,57 +1777,30 @@
         Promise.race([loadEnglish(), new Promise((r) => setTimeout(r, 2500))]),
       ]);
       wikiCtx = w || '';
-      // Агент циклі: Маэстро құрал шақырса, нәтижесін беріп қайта сұраймыз (ең көбі 3 айналым)
-      const extra = [];
-      const steps = [];
-      const found = []; // табылған вакансиялар мен файлдар: карточкаға тікелей кетеді
-      let d;
-      for (let round = 0; round < 4; round++) {
-        const r = await fetch(ENDPOINT, {
-          method: 'POST',
-          signal: ctl.signal,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + device(), 'x-hub-token': (window.groowinGate && await window.groowinGate.token()) || '' },
-          body: JSON.stringify({ messages: [...history4api(), ...extra], context: context() }),
-        });
-        d = await r.json().catch(() => ({}));
-        if (!r.ok && d.quota) showQuota(d.quota);
-        if (!r.ok || !d.reply) throw new Error(d.error || 'Маэстро қазір жауап бере алмады. Сәлден соң қайта көр.');
-        if (d.quota) showQuota(d.quota);
-        const calls = (d.actions || []).filter((a) => a && a.do === 'tool' && TOOLS[a.name]).slice(0, 3);
-        if (!calls.length || round === 3) break;
-        calls.forEach((c) => steps.push((TOOL_LABEL[c.name] || (() => c.name))(c.args || {})));
-        const el = $('m-think');
-        if (el) el.textContent = steps[steps.length - 1] + '…';
-        thinkNote = steps[steps.length - 1];
-        const res = await Promise.all(calls.map(runTool));
-        res.forEach((x) => { if (x.result && x.result._card) { found.push(x.result._card); delete x.result._card; } });
-        extra.push({ role: 'assistant', content: JSON.stringify({ reply: d.reply, actions: calls }) });
-        extra.push({ role: 'user', content: 'ҚҰРАЛ НӘТИЖЕСІ (қолданушы көрмейді, сен оқы):\n' + JSON.stringify(res).slice(0, 6000) + '\nЕнді осыған сүйеніп қолданушыға толық жауап бер (дереккөзін көрсет). Тағы дерек керек болса ғана тағы құрал шақыр.' });
-      }
+      s.rid = uuid();
+      s.rekey(s.rid); // қосымша осы сәттен кейін жабылса, жауабын осы нөмірмен табамыз
+      const d = await agent(history4api(), s, ctl.signal);
       thinkNote = '';
-      const next = Array.isArray(d.next) ? d.next : [];
-      if (d.cut) next.unshift('Жалғастыр');
-      let acts = (d.actions || []).filter((a) => !(a && /^(tool|jobs|events|files|evening|habit)$/.test(a.do)));
-      acts.push(...found.slice(-3));
-      // «Еске сал» = тек хабарландыру: қолданушы күнтізбені өзі атамаса, remind-пен бірге келген calendar_add алынады (карточкада «Күнтізбеге де қосу» бар)
-      if (acts.some((a) => a && a.do === 'remind') && !/күнтізбе|календар|calendar/i.test((lastQ && lastQ.content) || '')) acts = acts.filter((a) => !(a && a.do === 'calendar_add'));
-      msg = { role: 'assistant', content: d.reply, actions: acts, next, steps, at: Date.now() };
+      msg = { ...compose(d, s, lastQ && lastQ.content), at: Date.now() };
       msg.notes = applyActions(msg.actions);
       }
     } catch (e) {
       const aborted = e && e.name === 'AbortError';
-      msg = { role: 'assistant', error: true, at: Date.now(), content: aborted ? (ctl.signal.reason === 'timeout' ? 'Жауап тым ұзаққа созылды. Қайта жіберіп көр.' : 'Тоқтатылды.') : e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жібер.' : e.message };
+      msg = e.wait ? waitMsg(e.wait, e.why, Date.now(), s) : { role: 'assistant', error: true, at: Date.now(), content: aborted ? (ctl.signal.reason === 'timeout' ? 'Жауап тым ұзаққа созылды. Қайта жіберіп көр.' : 'Тоқтатылды.') : e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жібер.' : e.message };
     }
     clearTimeout(guard);
     clearInterval(tick);
     ctl = null;
     busy = false;
     liveJob = '';
+    thinkNote = '';
     localStorage.removeItem('groowin-maestro-pending');
+    { const u = [...chat].reverse().find((x) => x.role === 'user'); if (u) delete u.rid; }
+    if (document.visibilityState !== 'visible' && !msg.wait) store.set('groowin-maestro-fresh', Date.now());
     if (!(msg.jobId && chat.some((m) => m.jobId === msg.jobId))) chat.push(msg);
     saveChat();
     renderChat();
-    if (V && V.on() && !msg.error && dlg.open && document.visibilityState === 'visible') V.speak(String(msg.at), spoken(msg));
+    if (V && V.on() && !msg.error && !msg.wait && dlg.open && document.visibilityState === 'visible') V.speak(String(msg.at), spoken(msg));
   }
 
   // Қате болса не жауап келмей қалса: соңғы сұрақты қайта жіберу
@@ -1648,7 +1813,7 @@
   // Қосымша жауап күтіп тұрғанда жабылып қалса: қайта ашқанда жалғастыру ұсынылады
   function interrupted() {
     const last = chat[chat.length - 1];
-    return !busy && last && last.role === 'user';
+    return !busy && last && last.role === 'user' && !last.rid;
   }
 
   // Файл жабық қоймада: басқан сәтте бір сағаттық сілтеме алынады. Терезені бірден ашамыз, әйтпесе браузер бұғаттайды
@@ -1739,7 +1904,7 @@
       const t = String(a.at).replace('T', ' ');
       a.cal = 'busy'; renderChat();
       // Хабарландыру бұрыннан бар: күнтізбе екінші рет ескертпейді (remind: -1)
-      window.GroowinApp.addEvent(JSON.stringify({ id: at + ':' + i, title: a.title || a.text, date: t.slice(0, 10), time: t.slice(11, 16), minutes: 30, remind: -1, note: a.text || '' }));
+      window.GroowinApp.addEvent(JSON.stringify({ id: at + ':' + i, title: a.title || a.text, date: t.slice(0, 10), time: evTime(a) || t.slice(11, 16), minutes: 30, remind: -1, note: a.text || '' }));
       return;
     }
     const ml = e.target.closest('[data-mail]');
@@ -1793,6 +1958,16 @@
       return;
     }
     if (e.target.closest('[data-retry]')) { retry(); return; }
+    const uw = e.target.closest('[data-unwait]');
+    if (uw) { const m = chat[waitAt(Number(uw.dataset.unwait))]; if (m) { take(m.wait, true).catch(() => {}); swap(m.at); } return; }
+    const rw = e.target.closest('[data-rewait]');
+    if (rw) {
+      const i = waitAt(Number(rw.dataset.rewait)), q = i > 0 && chat.slice(0, i).reverse().find((x) => x.role === 'user');
+      if (i < 0 || busy) return;
+      chat.splice(i, 1);
+      if (chat[chat.length - 1] === q) say('', { again: true }); else if (q) say(q.content); else { saveChat(); renderChat(); }
+      return;
+    }
     if (e.target.closest('[data-stop]')) { if (ctl) ctl.abort(); return; }
     const hs = e.target.closest('[data-hist]');
     if (hs) { restore(hs.dataset.hist); return; }
@@ -1964,6 +2139,7 @@
     if (window.groowinCode && window.groowinCode.isOpen()) window.groowinCode.close(true); // хабарлама басылды: чат алдыға шығады
     renderChat();
     peekQuota();
+    if (window.groowinCode) { const n = JSON.stringify(window.groowinCode.recent()); window.groowinCode.refresh().then((l) => { if (!chat.length && JSON.stringify(l) !== n) renderChat(); }, () => {}); }
     if (!dlg.open) {
       dlg.classList.remove('closing');
       dlg.showModal();
