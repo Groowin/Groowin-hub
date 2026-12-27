@@ -24,7 +24,7 @@ const NEM: M = env("MAESTRO_KEY")
   ? { name: "nemotron", url: env("MAESTRO_URL") || ORT, key: "MAESTRO_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" }
   : { name: "nemotron", url: ORT, key: "OPENROUTER_API_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" };
 
-// Код: OpenRouter арқылы болса, ойлауын шектейміз, әйтпесе бүкіл лимитті ойға жұмсап, бос жауап қайтарады
+// Код: OpenRouter арқылы болса, ойлауын өшіреміз. Аз ғана ойлауға («low») рұқсат бергенде де 100 с бойы ойлап, бірде-бір жол жазбай үзілген
 const NEMC: M = { ...NEM, think: NEM.url === ORT };
 const NEMU: M = { ...NEMC, name: "nemotron-ultra", model: "nvidia/nemotron-3-ultra-550b-a55b:free" };
 const GLM: M = { ...NEMC, name: "glm", model: "z-ai/glm-5.3:free" };
@@ -113,7 +113,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
           model: t.m.model, messages: t.msgs, temperature: o.temperature ?? 0.4, max_tokens: t.max,
           ...(o.onText ? { stream: true } : {}),
           ...(t.m.effort ? { reasoning_effort: o.effort ?? "low" } : {}),
-          ...(t.m.think ? { reasoning: { effort: "low" } } : {}),
+          ...(t.m.think ? { reasoning: { enabled: false } } : {}),
           ...(o.json && t.m.json ? { response_format: { type: "json_object" } } : {}),
         }),
         signal: AbortSignal.any([AbortSignal.timeout(Math.max(3000, Math.min(o.each ?? 40e3, left() - 1000))), ac.signal, ...(o.signal ? [o.signal] : [])]),

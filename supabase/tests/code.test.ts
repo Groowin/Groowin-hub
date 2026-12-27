@@ -50,10 +50,10 @@ Deno.test("жауаптан код алынады, үзілгені алынба
   assertEquals(extract("```python\nprint('сәлем')\n```")!.lang, "python");
   assert(/<script>\nlet a = 1;/.test(extract("```js\nlet a = 1; a++;\n```")!.code));
 });
-Deno.test("жасау: кірмеген өтпейді, Nemotron бірінші, ойлауы шектелген, нәтиже сақталады", opt, async () => {
+Deno.test("жасау: кірмеген өтпейді, Nemotron бірінші, ойлауы өшірілген, нәтиже сақталады", opt, async () => {
   assertEquals((await run({ op: "make", task: "маятник" }, { tok: "bad" })).status, 401);
   const r = await run({ op: "make", task: "маятник жаса", said: "маятник" });
-  assertEquals([r.d.id, r.ai.length, /nemotron/.test(r.ai[0].body.model), r.ai[0].body.reasoning.effort], [ID, 1, true, "low"]);
+  assertEquals([r.d.id, r.ai.length, /nemotron/.test(r.ai[0].body.model), r.ai[0].body.reasoning.enabled], [ID, 1, true, false]);
   const p = r.puts.at(-1);
   assertEquals([p.status, p.code, p.title, p.ver, p.job], ["done", HTML, "Маятник", 1, null]);
   assert(r.ai[0].body.stream && r.ai[0].body.messages[1].content.endsWith("LANGUAGE: html"));

@@ -76,8 +76,23 @@ K.box=function(c,x,y,w,h,r,col){r=Math.min(r||0,Math.abs(w)/2,Math.abs(h)/2);c.b
 K.car=function(c,x,y,s,col,dist){var r=s*.13;c.save();c.translate(x,y);K.shadow(c,0,0,s*.62);c.fillStyle=K.color(col||'a');K.box(c,-s*.5,-s*.34,s,s*.23,s*.08);c.fill();c.beginPath();c.moveTo(-s*.3,-s*.32);c.quadraticCurveTo(-s*.22,-s*.54,-s*.1,-s*.54);c.lineTo(s*.1,-s*.54);c.quadraticCurveTo(s*.2,-s*.54,s*.32,-s*.32);c.closePath();c.fill();c.fillStyle='rgba(255,255,255,.72)';c.beginPath();c.moveTo(-s*.23,-s*.34);c.lineTo(-s*.13,-s*.49);c.lineTo(-.01*s,-s*.49);c.lineTo(-.01*s,-s*.34);c.closePath();c.moveTo(s*.03,-s*.34);c.lineTo(s*.03,-s*.49);c.lineTo(s*.1,-s*.49);c.lineTo(s*.23,-s*.34);c.closePath();c.fill();
 [-.28,.28].forEach(function(k){c.save();c.translate(k*s,-r);c.rotate((dist||0)/r);c.fillStyle='#1b1d22';c.beginPath();c.arc(0,0,r,0,7);c.fill();c.fillStyle='#d5d9df';c.beginPath();c.arc(0,0,r*.5,0,7);c.fill();c.strokeStyle='#1b1d22';c.lineWidth=Math.max(1,r*.14);c.beginPath();c.moveTo(-r*.5,0);c.lineTo(r*.5,0);c.moveTo(0,-r*.5);c.lineTo(0,r*.5);c.stroke();c.restore()});c.restore()};
 K.ground=function(c,w,h,y,col){c.save();c.fillStyle=K.alpha(col||'ink',.12);c.fillRect(0,y,w,h-y);c.strokeStyle=K.alpha(col||'ink',.55);c.lineWidth=2;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();c.restore()};
+function sun(c,x,y,r){var g=c.createRadialGradient(x,y,r*.8,x,y,r*2.4);g.addColorStop(0,'rgba(255,205,80,.5)');g.addColorStop(1,'rgba(255,205,80,0)');c.fillStyle=g;c.beginPath();c.arc(x,y,r*2.4,0,7);c.fill();c.fillStyle='#FFC63F';c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function hill(c,w,h,y,amp,len,off,col,a){c.fillStyle=K.alpha(col,a);c.beginPath();c.moveTo(0,h);for(var x=0;x<=w+8;x+=8){var u=(x+off)/len;c.lineTo(x,y-amp*(.55+.3*Math.sin(u)+.15*Math.sin(u*2.3+1)))}c.lineTo(w,h);c.closePath();c.fill()}
+function tree(c,x,y,s){c.fillStyle='#7A5A41';c.fillRect(x-s*.05,y-s*.4,s*.1,s*.4);c.fillStyle='#2F8F5B';[[0,-.72,.3],[-.2,-.52,.24],[.2,-.52,.24]].forEach(function(q){c.beginPath();c.arc(x+q[0]*s,y+q[1]*s,q[2]*s,0,7);c.fill()})}
+K.scene=function(c,w,h,gy,kind,shift){shift=shift||0;var u=Math.min(w,h),i,x,g;c.save();
+if(kind==='space'){for(i=0;i<90;i++){var r=Math.abs(Math.sin(i*12.9898)*43758.5453)%1,q=Math.abs(Math.sin(i*78.233)*24634.6345)%1;x=((r*w-shift*(.02+.05*q))%w+w)%w;c.fillStyle=K.alpha('ink',.25+.6*q);c.beginPath();c.arc(x,(q*7919%1)*h,.6+q*1.1,0,7);c.fill()}c.restore();return h-30}
+if(kind==='lab'){c.fillStyle=K.alpha('ink',.05);c.fillRect(0,0,w,gy);c.strokeStyle=K.alpha('ink',.07);c.lineWidth=1;for(x=u*.12;x<w;x+=u*.24){c.beginPath();c.moveTo(x,0);c.lineTo(x,gy);c.stroke()}for(i=gy-u*.24;i>0;i-=u*.24){c.beginPath();c.moveTo(0,i);c.lineTo(w,i);c.stroke()}
+g=c.createLinearGradient(0,gy,0,h);g.addColorStop(0,'#DDB382');g.addColorStop(.12,'#CF9F69');g.addColorStop(1,'#B07F4C');c.fillStyle=g;c.fillRect(0,gy,w,h-gy);c.fillStyle='rgba(255,255,255,.35)';c.fillRect(0,gy,w,3);c.restore();return gy+12}
+if(kind==='water'){sun(c,w*.8,h*.17,u*.065);for(i=0;i<3;i++){g=c.createLinearGradient(0,gy,0,h);g.addColorStop(0,K.alpha('a',.28));g.addColorStop(1,K.alpha('a',.6));c.fillStyle=g;c.beginPath();c.moveTo(0,h);for(x=0;x<=w+6;x+=6)c.lineTo(x,gy+i*(h-gy)*.22+Math.sin((x+shift*(1+i*.4))/(u*.11)+i*2)*u*.012);c.lineTo(w,h);c.closePath();c.fill()}c.restore();return h-34}
+sun(c,w*.82,Math.min(gy*.3,h*.2),u*.07);c.fillStyle=K.alpha('surface',.85);[[.2,.2,1],[.55,.12,.75]].forEach(function(q){var X=((q[0]*w*1.2-shift*.05)%(w*1.2)+w*1.2)%(w*1.2)-w*.1,Y=q[1]*gy+u*.04,R=u*.05*q[2];c.beginPath();c.arc(X,Y,R,0,7);c.arc(X+R*1.2,Y-R*.5,R*1.25,0,7);c.arc(X+R*2.5,Y,R,0,7);c.rect(X,Y,R*2.5,R);c.fill()});
+hill(c,w,gy,gy,u*.42,u*.55,shift*.12,'#5B93CF',.32);hill(c,w,gy,gy,u*.24,u*.36,shift*.3+90,'#4FA673',.45);
+var gap=u*.62,n=Math.ceil(w/gap)+2,o=(shift*.6)%gap;for(i=-1;i<n;i++){var v=Math.abs(Math.sin((i+Math.floor(shift*.6/gap))*3.7));tree(c,i*gap-o+gap*.3+v*gap*.3,gy,u*(.16+.08*v))}
+c.fillStyle=K.color('surface');c.fillRect(0,gy,w,h-gy);c.fillStyle='rgba(98,178,104,.42)';c.fillRect(0,gy,w,h-gy);
+if(kind==='road'){var R=Math.max(16,Math.min(26,(h-gy)*.35));c.fillStyle='#454B57';c.fillRect(0,gy-4,w,R+4);c.fillStyle='rgba(255,255,255,.85)';for(x=-((shift%56)+56)%56;x<w;x+=56)c.fillRect(x,gy+R*.5-1.5,30,3);c.restore();return gy+R+6}
+c.restore();return gy+8};
+K.marks=function(c,xs,y,col){c.save();xs.forEach(function(x){c.fillStyle=K.color(col||'b');c.strokeStyle=K.color('surface');c.lineWidth=2;c.beginPath();c.arc(x,y,5,0,7);c.fill();c.stroke()});c.restore()};
 function nice(d){var p=Math.pow(10,Math.floor(Math.log(d)/Math.LN10)),m=d/p;return (m<=1?1:m<=2?2:m<=5?5:10)*p}
-K.ruler=function(c,o){var span=o.max-o.min,px=o.x1-o.x0,st=o.step||nice(span/Math.max(2,Math.floor(px/64)));c.save();c.strokeStyle=K.color('muted');c.lineWidth=1.5;for(var v=Math.ceil(o.min/st)*st;v<=o.max+1e-9;v+=st){var x=o.x0+(v-o.min)/span*px;c.beginPath();c.moveTo(x,o.y);c.lineTo(x,o.y+8);c.stroke();K.text(c,K.num(v,st<1?1:0),x,o.y+20,{size:12,weight:500,color:'muted'})}if(o.unit)K.text(c,o.unit,o.x1,o.y+36,{size:12,weight:600,color:'muted',align:'right'});c.restore()};
+K.ruler=function(c,o){var span=o.max-o.min,px=o.x1-o.x0,st=o.step||nice(span/Math.max(2,Math.floor(px/64)));c.save();c.strokeStyle=K.color('ink');c.lineWidth=1.5;for(var v=Math.ceil(o.min/st)*st;v<=o.max+1e-9;v+=st){var x=o.x0+(v-o.min)/span*px;c.beginPath();c.moveTo(x,o.y);c.lineTo(x,o.y+8);c.stroke();var L=v+st>o.max+1e-9&&o.unit;K.text(c,K.num(v,st<1?1:0)+(L?' '+o.unit:''),L?Math.min(x+12,o.x1+16):x,o.y+20,{size:13,weight:650,color:'ink',halo:'surface',align:L&&x+12>o.x1?'right':'center'})}c.restore()};
 K.graph=function(cv,o){o.series=o.series||[];var s=K.stage(cv,function(c,w,h){var L=46,R=12,T=22,B=28,X0=o.x0==null?0:o.x0,X1=X0+1,Y0=o.y0==null?0:o.y0,Y1=o.y1==null?Y0+1:o.y1;if(o.x1!=null)X1=o.x1;
 o.series.forEach(function(q){(q.pts||[]).forEach(function(p){if(!isFinite(p[0])||!isFinite(p[1]))return;X1=Math.max(X1,p[0]);Y0=Math.min(Y0,p[1]);Y1=Math.max(Y1,p[1])})});
 var sx=nice((X1-X0)/Math.max(2,Math.floor((w-L-R)/62))),sy=nice((Y1-Y0)/Math.max(2,Math.floor((h-T-B)/34)));Y1=Math.ceil(Y1/sy-1e-9)*sy;Y0=Math.floor(Y0/sy+1e-9)*sy;
@@ -112,17 +127,18 @@ export function dress(code: string): string {
 export const GUIDE = `DESIGN KIT. A stylesheet and a small library named K are already in the page. Use them for every program: do not redefine, copy or import them. Write only the extra CSS you need, with the kit variables.
 
 Palette: set it on the root, <html lang="kk" data-k="...">. Choose by topic, do not always take the same one:
-(none) = clear sky, motion and mechanics · chalk = green blackboard, maths and proofs · space = night, gravity, stars, optics, atoms · heat = thermodynamics, electricity, fire · wave = oscillation, sound, water, fluids · leaf = biology, ecology, geography · play = games and quizzes · mono = tools, timers, calculators, tables.
+sky = clear day, motion and mechanics · chalk = green blackboard, maths and proofs · space = night, gravity, stars, optics, atoms · heat = thermodynamics, electricity, fire · wave = oscillation, sound, water, fluids · leaf = biology, ecology, geography · play = games and quizzes · mono = tools, timers, calculators, tables.
 CSS variables: --bg --surface --ink --muted --line, accents --a (main) --b --c --d, --stage. Never hard-code greys or blues. One meaning = one colour in the scene, the graph, the numbers and the formula (for example velocity is always b).
 
 Layout classes: .k-app (page grid: scene left, controls right on desktop, stacked on phones) > .k-head (h1 + one short p) + .k-stage (holds the main canvas, already sized; .k-hud inside for live text; .k-over inside for start / game over) + .k-side > .k-panel. Inside a panel: .k-bar with .k-btn and .k-btn.alt; .k-range; dl.k-stats (div > dt + dd); canvas.k-graph; p.k-formula; p.k-note; .k-seg (buttons with aria-pressed). Never put a panel inside a panel.
 Slider: <label class="k-range">Жылдамдық<output></output><input type="range" id="v" min="1" max="20" step="1" value="5" data-unit="м/с"></label>. The kit prints the value and unit in <output>. After changing a value from JS call K.ranges().
 
 Library:
+K.scene(c, w, h, groundY, 'road' | 'field' | 'lab' | 'space' | 'water', shiftPx) paints a complete layered background (sun, clouds, hills, trees, asphalt / lab wall and table / stars / waves) and returns the y for K.ruler. Make it the FIRST call in the draw function of every real-world scene. Never cover it with a full-size fillRect. Pass shiftPx to scroll it when the camera follows the object, 0 when the object crosses a fixed view.
 K.stage(id, (c, w, h) => {...}) sharp responsive 2D canvas, clears itself, returns {w, h, draw(), redraw()}. Draw everything from the state, positions as fractions of w and h.
 K.loop(dt => {...}) returns {on, start(), stop(), toggle()}, dt is in seconds and already clamped.
 K.color('a'), K.alpha('a', 0.3), K.num(value, digits)
-K.text(c, text, x, y, {size, color, align, halo:'bg'}), K.arrow(c, x1, y1, x2, y2, 'b', 'v'), K.ball(c, x, y, r, 'a'), K.box(c, x, y, w, h, radius, 'c'), K.car(c, x, groundY, length, 'a', travelledPixels), K.shadow(c, x, groundY, width), K.ground(c, w, h, y), K.ruler(c, {x0, x1, y, min, max, unit:'м'})
+K.text(c, text, x, y, {size, color, align, halo:'bg'}), K.arrow(c, x1, y1, x2, y2, 'b', 'v'), K.ball(c, x, y, r, 'a'), K.box(c, x, y, w, h, radius, 'c'), K.car(c, centreX, groundY, length, 'a', travelledPixels) (has its own shadow; length 26-32% of w on phones, at least 100), K.shadow(c, x, groundY, width), K.marks(c, [x1, x2], y, 'b') dots at equal time intervals, K.ruler(c, {x0, x1, y, min, max, unit:'м'})
 g = K.graph(id, {x:'t, с', y:'x, м', x1:10, y1:50, series:[{name:'x(t)', color:'a', pts:[[0,0]]}]}); push points into g.series[0].pts, then g.draw()
 fx = K.burst(); fx.add(x, y, 'a'), fx.step(dt), fx.draw(c): short particle burst for a hit or a win. K.sound(440, 0.15): short tone.
 Never call K.stage on a canvas that THREE renders to; for 3D put the renderer canvas inside .k-stage and read colours with K.color.
@@ -134,6 +150,12 @@ ART DIRECTION. The result must look like a finished product from a good studio, 
 - Teach at a glance: label the vectors, show live numbers with units, mark equal time intervals, draw the graph in step with the scene. The first frame, before pressing start, must already look complete and explain itself.
 - One accent leads, the others only carry meaning. Empty space is good. No emoji, no neon glow, no glass panels, no gradient text, no ALL CAPS labels.
 - Short, natural Kazakh for every label. Decimal comma (use K.num).
+
+MOTION SCENE pattern (car on a road, fixed view):
+const gy = h * 0.72, S = Math.max(100, Math.min(w * 0.28, h * 0.5)), x0 = S * 0.6, x1 = w - S * 0.6, X = m => x0 + m / max * (x1 - x0);
+const ry = K.scene(c, w, h, gy, 'road'); K.ruler(c, {x0, x1, y: ry, min: 0, max, unit: 'м'});
+K.marks(c, marks.map(X), gy - S * 0.95, 'b'); K.car(c, X(x), gy, S, 'a', X(x)); K.arrow(c, X(x), gy - S * 0.68, X(x) + v * k, gy - S * 0.68, 'b', 'v');
+max is chosen from the current parameters so the object uses the whole width.
 
 EXAMPLE of the expected structure and style (another topic, do not copy its content):
 \`\`\`html
@@ -164,7 +186,7 @@ const T = () => 2 * Math.PI * Math.sqrt(m / k), x = () => A * Math.cos(2 * Math.
 const g = K.graph('graph', { x: 't, с', y: 'x, м', x1: 6, y0: -0.2, y1: 0.2, series: [{ name: 'x(t)', color: 'a', pts: [] }] });
 const scene = K.stage('scene', (c, w, h) => {
   const top = h * 0.12, rest = h * 0.55, y = rest + x() * h * 0.9, s = Math.min(w, h) * 0.2, cx = w / 2;
-  K.ground(c, w, h, h * 0.92); K.shadow(c, cx, h * 0.92, s * 0.8);
+  K.scene(c, w, h, h * 0.86, 'lab'); K.shadow(c, cx, h * 0.88, s * 0.8);
   K.box(c, w * 0.2, top - 12, w * 0.6, 12, 4, 'ink');
   c.strokeStyle = K.color('muted'); c.lineWidth = 4; c.beginPath(); c.moveTo(cx, top);
   for (let i = 1; i < 14; i++) c.lineTo(cx + (i % 2 ? 1 : -1) * s * 0.28, top + (y - s / 2 - top) * i / 14);
