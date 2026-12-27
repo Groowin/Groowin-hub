@@ -1,6 +1,7 @@
-// Фондық жұмыс біткенде телефонға хабарлама. Google-ға тек жалпы сөз кетеді («Бағдарлама дайын»), сұрақ пен жауаптың мәтіні кетпейді.
+// Фондық жұмыс біткенде телефонға хабарлама. Google мен Apple-ге тек жалпы сөз кетеді («Бағдарлама дайын»), сұрақ пен жауаптың мәтіні кетпейді.
 import { db } from "./access.ts";
 import { parseKey, send } from "./fcm.ts";
+import { isWeb, sendWeb } from "./webpush.ts";
 
 const MIN = 60e3, KZ = 5 * 3600e3;
 /** Түнде (23:00–08:00, Алматы) көптен күткен жұмыс оятпайды, таңғы 08:00-ге қалады. Жаңа ғана сұраған болса, бірден барады */
@@ -12,15 +13,17 @@ export function when(asked: number, now = Date.now()): number {
 
 async function deliver(n: { email: string; title: string; body: string; tag: string }): Promise<void> {
   const k = parseKey(Deno.env.get("FCM_KEY"));
-  if (typeof k === "string") { console.log("notify key", k); return; }
+  if (typeof k === "string") console.log("notify key", k);
   const { data } = await db.from("push_devices").select("id,token").eq("email", n.email).not("token", "is", null);
   await Promise.all((data || []).map(async (x: { id: string; token: string }) => {
+    const web = isWeb(x.token);
+    if (!web && typeof k === "string") return;
     // Қосымша жабық болса, хабарламаны Android өзі көрсетеді. Арна мен белгі қосымшада бар (Alarms.kt, ic_stat)
-    const r = await send(k, x.token, false, {
+    const r = await (web ? sendWeb(x.token, { t: n.title, b: n.body, g: n.tag.slice(0, 60), go: "#maestro" }) : send(k as Exclude<typeof k, string>, x.token, false, {
       notification: { title: n.title, body: n.body },
       android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: "groowin_alarm", icon: "ic_stat", tag: n.tag.slice(0, 60), default_sound: true } },
-    }).catch((e) => (e as Error).message);
-    console.log("notify", x.id.slice(0, 8), r);
+    })).catch((e) => (e as Error).message);
+    console.log(web ? "notify web" : "notify", x.id.slice(0, 8), r);
     if (r === "dead") await db.from("push_devices").update({ token: null }).eq("id", x.id).eq("token", x.token);
   }));
 }

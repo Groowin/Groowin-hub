@@ -8,7 +8,7 @@
   if (!pane) return;
   const API = 'https://okgphzubuldtdzsfqkap.supabase.co/functions/v1/events';
   const KEY = 'groowin-events', GO = 'groowin-events-go', CITY = 'groowin-events-city';
-  const A = window.GroowinApp && window.GroowinApp.setAlarm ? window.GroowinApp : null;
+  const A = window.GroowinApp && window.GroowinApp.setAlarm ? window.GroowinApp : window.groowinPush ? window.groowinPush.bridge() : null;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -100,7 +100,7 @@
     else {
       g[id] = { id: e.id, title: e.title, day: e.day, time: e.time, place: e.place, cat: e.cat, city: e.city || view.city };
       const r = ring(g[id]), t = times(e).filter(Boolean);
-      if (!A) msg = 'Белгіленді. Ескерту телефондағы Groowin қосымшасында ғана келеді.';
+      if (!A) msg = window.groowinPush ? 'Белгіленді. Ескерту келуі үшін: Профиль → Хабарландыру.' : 'Белгіленді. Ескерту телефондағы Groowin қосымшасында ғана келеді.';
       else if (!t.length) msg = 'Белгіленді. Шара бүгін, бөлек ескерту болмайды.';
       else if (!r || !r.ok) msg = 'Белгіленді, бірақ ескерту қойылмады.';
       else if (r.notif === false) { msg = 'Хабарландыруға рұқсат берсең, ескертемін.'; try { A.askNotify(); } catch (er) {} }

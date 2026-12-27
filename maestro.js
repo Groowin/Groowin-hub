@@ -199,10 +199,14 @@
 
   /* ---------- Ескерткіштер (Android: нақты уақытта хабарландыру) ---------- */
   const alarms = {
-    can: () => !!(window.GroowinApp && window.GroowinApp.setAlarm),
+    // Android көпірі, iPhone-да үй экранындағы хаб (push.js)
+    app: () => (window.GroowinApp && window.GroowinApp.setAlarm ? window.GroowinApp : window.groowinPush ? window.groowinPush.bridge() : null),
+    can() { return !!this.app(); },
     // en-* — Groowin English-тің күнделікті еске салуы: Маэстро тізіміне кірмейді
-    list() { try { const d = JSON.parse(window.GroowinApp.alarms()); d.alarms = (d.alarms || []).filter((x) => !/^(en-\d|test|ck\w+)$/.test(x.id)); return d; } catch (e) { return null; } },
-    set(a) { try { return JSON.parse(window.GroowinApp.setAlarm(JSON.stringify(a))); } catch (e) { return { ok: false, error: e.message }; } },
+    list() { try { const d = JSON.parse(this.app().alarms()); d.alarms = (d.alarms || []).filter((x) => !/^(en-\d|test|ck\w+)$/.test(x.id)); return d; } catch (e) { return null; } },
+    set(a) { try { return JSON.parse(this.app().setAlarm(JSON.stringify(a))); } catch (e) { return { ok: false, error: e.message }; } },
+    cancel(id) { try { this.app().cancelAlarm(id); } catch (e) {} },
+    ask() { try { this.app().askNotify(); } catch (e) {} },
   };
 
   let wikiCtx = '';
@@ -443,7 +447,7 @@
     const tom = new Date(now.getTime() + 864e5);
     lines.push(`Ертең: ${iso(tom)} (${tom.toLocaleDateString('kk-KZ', { weekday: 'long' })}).`);
     lines.push('Groowin хабын және Маэстроны жасаған — Аскеров Алмас. Кім жасады деп сұраса, осыны айт.');
-    lines.push(`Құрылғы: ${/GroowinApp/.test(navigator.userAgent) ? 'Groowin Android қосымшасы' : 'браузер'}. Тақырып: ${window.groowinTheme ? window.groowinTheme.current() : 'milk'}.`);
+    lines.push(`Құрылғы: ${/GroowinApp/.test(navigator.userAgent) ? 'Groowin Android қосымшасы' : window.groowinPush ? 'iPhone/iPad' : 'браузер'}. Тақырып: ${window.groowinTheme ? window.groowinTheme.current() : 'milk'}.`);
     const user = window.groowinUser && window.groowinUser();
     if (habit.H && habit.H.can()) lines.push(`Әдет байқау: ${habit.H.read().on ? 'қосулы' : 'өшірулі'}. Тек Groowin ішіндегі әрекеттің түрі мен уақыты осы телефонда жазылады, сен ол деректі көрмейсің; чатқа «әдет байқауды өшір» не «әдет байқауды қос» деп жазып басқарады.`);
     lines.push('Groowin English-тің күнделікті ескерту уақыты сол қосымшаның өз ішінде қойылады: ағылшынды «Күнделікті» тізіміне өздігіңнен қоспа.');
@@ -523,7 +527,8 @@
     if (alarms.can()) {
       const al = alarms.list();
       if (al) lines.push(`\nЕСКЕРТКІШТЕР (Groowin хабарландыруы${al.notif ? '' : '; ⚠ ХАБАРЛАНДЫРУҒА РҰҚСАТ ЖОҚ: профильден «Рұқсат беру» басуын сұра'}): ` + (al.alarms.length ? al.alarms.map((x) => `${x.at} ${x.title}`).join('; ') : 'жоқ'));
-    } else lines.push('\nЕСКЕРТКІШТЕР: тек Groowin Android қосымшасында. Сайтта remind әрекеті жоспарға қадам болып қосылады.');
+    } else lines.push(window.groowinPush ? '\nЕСКЕРТКІШТЕР: iPhone-да хабарландыру үшін хабты үй экранына қосу керек (Профиль → Хабарландыру). Оған дейін remind әрекеті жоспарға қадам болып қосылады.' : '\nЕСКЕРТКІШТЕР: тек Groowin Android қосымшасында. Сайтта remind әрекеті жоспарға қадам болып қосылады.');
+    if (window.groowinPush && alarms.can()) lines.push('iPhone: еске салу, checkin және күнделікті «Өз ісім» хабарлама болып келеді. Жаңалық, ауа райы, вакансия, таңғы шолу хабарламасы тек Android қосымшасында, iPhone-да оны уәде етпе.');
     lines.push('\nӨЗІҢ СҰРАУҒА ҚОЙҒАН СӘТТЕР (checkin): ' + checkin.text());
     const pr = window.groowinCode ? window.groowinCode.recent().slice(0, 6) : [];
     lines.push('\nБАҒДАРЛАМАЛАР (сен жазған код, жаңасы бірінші): ' + (pr.length ? pr.map((x) => `«${x.title || 'атаусыз'}» — ${{ done: 'дайын', running: 'жазылып жатыр', wait: 'кезекте, өзі қайталанады', error: 'шықпай қалды' }[x.status] || x.status}`).join('; ') + '. Біреуін өзгертуді сұраса: code, change:true (соңғысы өзгереді).' : 'жоқ'));
@@ -916,7 +921,7 @@
         const d = new Date(x.at);
         if (alarms.set({ id: x.id, title: 'Маэстро', text: x.ask, at: `${iso(d)} ${p(d.getHours())}:${p(d.getMinutes())}` }).ok) now[x.id] = x.at;
       });
-      Object.keys(was).forEach((id) => { if (!now[id]) try { window.GroowinApp.cancelAlarm(id); } catch (e) {} });
+      Object.keys(was).forEach((id) => { if (!now[id]) alarms.cancel(id); });
       store.set(this.ARM, now);
     },
     ready() { return this.waiting().filter((x) => x.at <= Date.now()); },
@@ -1278,7 +1283,7 @@
         : calOk ? 'Маэстро телефон күнтізбесін көреді және оған жазады (Google-мен синхрон)'
         : permDenied.calendar ? 'Рұқсат берілмеді. Баптаудан «Күнтізбе» рұқсатын қос' : 'Қоссаң, телефон бір рет рұқсат сұрайды',
         !app ? on : calOk ? on : permDenied.calendar ? '<button type="button" class="conn-btn" data-appset>Баптау</button>' : '<button type="button" class="conn-btn" data-calperm>Қосу</button>'),
-      (window.groowinInbox && window.groowinInbox.row(CONN_ICON.bell)) || row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
+      (window.groowinInbox && window.groowinInbox.row(CONN_ICON.bell)) || (window.groowinPush && window.groowinPush.row(CONN_ICON.bell)) || row('bell', 'Хабарландыру', alarms.can() ? (al && al.notif ? `Маэстро нақты уақытта хабарландыру жібереді${al.alarms.length ? ' · алдағы: ' + al.alarms.length : ''}` : 'Хабарландыруға рұқсат керек') : 'Хабарландыру тек Groowin қосымшасында (сайтта жоспарға қосылады)', alarms.can() ? (al && al.notif ? on : '<button type="button" class="conn-btn" data-notif>Рұқсат беру</button>') : '<span class="conn-off">қосымшада</span>'),
       row('weather', 'Ауа райы', wxs.lat ? `${esc(wxs.city)} · <button type="button" class="conn-link" data-wx-city>қаланы ауыстыру</button>` : '<button type="button" class="conn-link" data-wx-city>Қаланы көрсет</button>', sw('weather')),
       app && window.GroowinApp.setMorning ? timed('Таңғы шолу', 'morning', window.GroowinApp.morningOn(), window.GroowinApp.setMorningTime && window.GroowinApp.morningTime(),
         'Күнде осы уақытта: ауа райы, бүгінгі жоспар, мереке не тарихи күн', 'Өшірулі. Қоссаң, күнде таңертең ауа райы, жоспар, мереке хабарланады') : '',
@@ -1301,7 +1306,7 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-conn-toggle]');
     if (t) { conn.toggle(t.dataset.connToggle); renderConn(); return; }
-    if (e.target.closest('#conn-list [data-notif]')) { window.GroowinApp.askNotify(); setTimeout(renderConn, 2500); return; }
+    if (e.target.closest('#conn-list [data-notif]')) { alarms.ask(); setTimeout(renderConn, 2500); return; }
     const wc = e.target.closest('[data-wx-city]');
     if (wc) {
       const v = prompt('Қай қала? (мысалы: Алматы, Шымкент)', wx.read().city || '');
@@ -1411,13 +1416,13 @@
       if (!same) stash(shared().length ? shared()[shared().length - 1].at : 0);
       const mine = new Map(shared().map((m) => [k(m), m]));
       const got = d.chat.map((m) => { const o = mine.get(k(m)); return o && JSON.stringify(plainObj(slim(o))) === JSON.stringify(m) ? o : o && o.doc && m.doc ? { ...m, doc: o.doc } : m; });
-      if (alarms.can()) got.forEach((m) => (m.actions || []).forEach((a, i) => {
+      if (alarms.can() && !(window.groowinPush && !window.groowinPush.on())) got.forEach((m) => (m.actions || []).forEach((a, i) => {
         if (!a || a.do !== 'remind') return;
         // Компьютерде қойылған ескерту: осы телефонда қойылады, ал болдырылмағаны алынады
         if (a.state === 'plan' && new Date(String(a.at).replace(' ', 'T')) > new Date()) {
           const r = alarms.set({ id: `s${m.at}-${i}`, title: cut(a.title || a.text || 'Ескерткіш', 120), text: cut(a.text || '', 300), at: String(a.at).replace('T', ' ').slice(0, 16) });
           if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; }
-        } else if (a.state === 'off' && a.aid) { try { window.GroowinApp.cancelAlarm(a.aid); } catch (e) {} }
+        } else if (a.state === 'off' && a.aid) alarms.cancel(a.aid);
       }));
       if (!same) { sess = { id: d.id, start: d.t }; store.set(SID_KEY, sess); }
       chat = [...got, ...(same ? chat.filter((m) => m.local || m.error || !m.at) : [])].sort((x, y) => (x.at || 0) - (y.at || 0));
@@ -1971,10 +1976,10 @@
     const sp = e.target.closest('[data-speak]');
     if (sp) { const m = chat.find((x) => String(x.at) === sp.dataset.speak); if (m) V.speak(sp.dataset.speak, spoken(m)); return; }
     if (cko) { checkin.set(cko.dataset.ckOff, { st: 'off' }); renderChat(); return; }
-    if (e.target.closest('[data-notif]')) { window.GroowinApp.askNotify(); return; }
+    if (e.target.closest('[data-notif]')) { alarms.ask(); return; }
     const ao = e.target.closest('[data-alarm-off]');
     if (ao) {
-      window.GroowinApp.cancelAlarm(ao.dataset.alarmOff);
+      alarms.cancel(ao.dataset.alarmOff);
       evening.drop(ao.dataset.alarmOff);
       chat.forEach((m) => (m.actions || []).forEach((a) => { if (a && a.aid === ao.dataset.alarmOff) a.state = 'off'; }));
       saveChat(); renderChat(); return;

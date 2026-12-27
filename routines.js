@@ -154,6 +154,7 @@
   }
   const tiles = () => `<div class="rt-tiles">${Object.entries(KIND).map(([k, v]) => `<button type="button" class="rt-tile" data-new-r="${k}" style="${tint(k)}"><span class="rt-ic">${v.icon}</span><b>${v.name}</b><small>${v.sub}</small></button>`).join('')}</div>`;
   function notice() {
+    if (window.groowinPush) return window.groowinPush.note() + (read().some((x) => x.on && x.kind !== 'todo') ? '<p class="rt-note">Жаңалық, ауа райы, вакансия хабарламасы әзірге тек Android қосымшасында.</p>' : '');
     if (!window.GroowinApp) return '<p class="rt-note">Хабарландыру телефондағы Groowin қосымшасында келеді. Мұнда қойған іс телефонда Groowin ашылғанда сонда көшеді.</p>';
     if (!A) return '<p class="rt-note">Хабарландыру келуі үшін қосымшаны жаңарт: Профиль → жаңарту.</p>';
     if (status.notif === false) return '<p class="rt-note rt-warn">Хабарландыруға рұқсат жоқ, сондықтан ештеңе келмейді. <button type="button" class="conn-link" data-r-notif>Рұқсат беру</button></p>';
