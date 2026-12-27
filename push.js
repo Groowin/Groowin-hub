@@ -3,7 +3,7 @@
 
   Ескерту мәтіні телефонда қалады: сервер уақыты келгенде мәтінсіз белгі жібереді, мәтінді sw.js осы жерде сақталған тізімнен алады.
   Келетіндері: еске салу, Маэстроның өз сұрағы, «Барамын» шаралары, «Өз ісім», жауап пен бағдарлама дайын болғаны.
-  Жаңалық, ауа райы, вакансия және таңғы шолу мәтінін Android қосымшасының өзі жинайды, мұнда жоқ.
+  Жаңалық, ауа райы, вакансия, таңғы шолу, кешкі сұрау, жоспар мерзімі, English пен терең зерттеу хабарламасын Android қосымшасының өзі жасайды, мұнда жоқ.
   bridge() Android көпірінің setAlarm/cancelAlarm/alarms/askNotify әдістерін қайталайды, сондықтан қалған код екеуін бірдей шақырады.
 */
 (function () {
@@ -15,7 +15,8 @@
   const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const home = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const can = () => home() && 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator && 'caches' in window;
-  const on = () => can() && Notification.permission === 'granted' && !!rd(KEY, {}).key;
+  // bad — Apple алғашқы хабарламаны қабылдамаған: қайта қосылғанша «қосулы» деп көрсетпейміз
+  const on = () => { const k = rd(KEY, {}); return can() && Notification.permission === 'granted' && !!k.key && !k.bad; };
   const user = () => window.groowinAccount && window.groowinAccount.user && window.groowinAccount.user();
   let busy = false, err = '';
 
@@ -65,7 +66,7 @@
     const old = rd(KEY, {});
     if (old.key && old.uid === u.id) return old.key;
     const d = await call({ op: 'register' }, await window.groowinGate.token());
-    wr(KEY, { key: d.key, uid: u.id });
+    wr(KEY, { ...rd(KEY, {}), key: d.key, uid: u.id });
     return d.key;
   }
 
@@ -89,9 +90,10 @@
     let d;
     try { d = await call(await body()); } catch (e) {
       if (e.status !== 401 || !rd(KEY, {}).key) throw e;
-      wr(KEY, { uid: u.id }); // сервер бұл құрылғыны ұмытқан: қайта тіркелеміз
+      wr(KEY, { ...rd(KEY, {}), uid: u.id, key: '' }); // сервер бұл құрылғыны ұмытқан: қайта тіркелеміз
       d = await call(await body());
     }
+    if (hello) wr(KEY, { ...rd(KEY, {}), bad: d.sent === 'ok' ? '' : String(d.sent).slice(0, 80) });
     if (hello && d.sent !== 'ok') throw new Error('Apple қабылдамады: ' + d.sent);
     sent = sign; sentAt = Date.now();
   }
@@ -130,10 +132,11 @@
   /** Профильдегі «Хабарландыру» жолы */
   function row(icon) {
     const denied = can() && Notification.permission === 'denied';
-    const sub = err ? `Қосылмады: ${err}` : busy ? 'Қосылып жатыр' : on() ? 'Маэстро уақытында хабарлайды'
+    const bad = rd(KEY, {}).bad, fail = err || (bad && can() && !denied ? 'Apple қабылдамады: ' + bad : '');
+    const sub = fail && !busy ? `Қосылмады: ${fail}` : busy ? 'Қосылып жатыр' : on() ? 'Маэстро уақытында хабарлайды'
       : can() ? (denied ? 'iPhone баптауы → Хабарландыру → Groowin → рұқсат бер' : 'Еске салу мен дайын жауап хабарлама болып келеді')
       : home() ? 'iOS 16.4 не одан жаңасы керек' : 'Safari-де «Бөлісу» → «Үй экранына қосу» (На экран «Домой»), сосын сол белгішеден аш';
-    const tail = busy ? '' : on() && !err ? '<span class="conn-on">қосулы</span>' : can() && !denied ? button : '';
+    const tail = busy ? '' : on() && !fail ? '<span class="conn-on">қосулы</span>' : can() && !denied ? button : '';
     return `<li class="conn-row conn-health"><span class="conn-ic">${icon}</span><span class="conn-txt"><b>Хабарландыру</b><small>${sub.replace(/[&<>]/g, '')}</small></span>${tail || '<span></span>'}</li>`;
   }
   /** «Күнделікті» тізімінің басында: әлі қосылмаса ғана */

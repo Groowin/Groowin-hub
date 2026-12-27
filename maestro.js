@@ -528,7 +528,7 @@
       const al = alarms.list();
       if (al) lines.push(`\nЕСКЕРТКІШТЕР (Groowin хабарландыруы${al.notif ? '' : '; ⚠ ХАБАРЛАНДЫРУҒА РҰҚСАТ ЖОҚ: профильден «Рұқсат беру» басуын сұра'}): ` + (al.alarms.length ? al.alarms.map((x) => `${x.at} ${x.title}`).join('; ') : 'жоқ'));
     } else lines.push(window.groowinPush ? '\nЕСКЕРТКІШТЕР: iPhone-да хабарландыру үшін хабты үй экранына қосу керек (Профиль → Хабарландыру). Оған дейін remind әрекеті жоспарға қадам болып қосылады.' : '\nЕСКЕРТКІШТЕР: тек Groowin Android қосымшасында. Сайтта remind әрекеті жоспарға қадам болып қосылады.');
-    if (window.groowinPush && alarms.can()) lines.push('iPhone: еске салу, checkin және күнделікті «Өз ісім» хабарлама болып келеді. Жаңалық, ауа райы, вакансия, таңғы шолу хабарламасы тек Android қосымшасында, iPhone-да оны уәде етпе.');
+    if (window.groowinPush && alarms.can()) lines.push('iPhone: еске салу, checkin және күнделікті «Өз ісім» хабарлама болып келеді. Жаңалық, ауа райы, вакансия, таңғы шолу, кешкі сұрау, жоспар мерзімі, English және терең зерттеу хабарламасы тек Android қосымшасында, iPhone-да оны уәде етпе.');
     lines.push('\nӨЗІҢ СҰРАУҒА ҚОЙҒАН СӘТТЕР (checkin): ' + checkin.text());
     const pr = window.groowinCode ? window.groowinCode.recent().slice(0, 6) : [];
     lines.push('\nБАҒДАРЛАМАЛАР (сен жазған код, жаңасы бірінші): ' + (pr.length ? pr.map((x) => `«${x.title || 'атаусыз'}» — ${{ done: 'дайын', running: 'жазылып жатыр', wait: 'кезекте, өзі қайталанады', error: 'шықпай қалды' }[x.status] || x.status}`).join('; ') + '. Біреуін өзгертуді сұраса: code, change:true (соңғысы өзгереді).' : 'жоқ'));
