@@ -111,3 +111,25 @@ Deno.test("үзілген жерінен жалғасады, тіл мен жо�
   const py = await run({ op: "make", task: "маятник" }, { ai: () => J({ choices: [{ message: { content: "```python\nprint('сәлем')\n```" }, finish_reason: "stop" }] }) });
   assertEquals(py.puts.at(-1).status, "wait");
 });
+
+Deno.test("дизайн жинағы: қолданса ғана қосылады, қайталанбайды, модельге қайта жіберілмейді, тек HTML-де", opt, async () => {
+  const { dress, GUIDE, strip } = await import("../functions/_shared/kit.ts");
+  const page = HTML.replace("<body>", '<body class="k-app">'), full = dress(page);
+  assert(full.length > page.length + 5000 && full.startsWith("<!doctype html>\n<html><head><style data-kit>"));
+  assertEquals([strip(full), dress(full), dress(HTML)], [page, full, HTML]);
+  assertEquals(full.split("\n").length, page.split("\n").length); // қате жолының нөмірі ауыспайды
+  assert(dress("<!doctype html><html><head></head><body><script>K.loop(f)</script></body></html>").includes("data-kit"));
+  // Нұсқаудағы үлгі мен кітапхана синтаксисі дұрыс
+  const js = [...full.matchAll(/<script data-kit>([\s\S]*?)<\/script>/g)][0][1];
+  new Function(js); new Function(GUIDE.match(/<script>([\s\S]*?)<\/script>/)![1]);
+  for (const f of new Set([...GUIDE.matchAll(/\bK\.([a-z]+)\(/g)].map((m) => m[1]))) assert(js.includes(`K.${f}=function`), f);
+
+  const ans = (c: string, l = "html") => () => J({ choices: [{ message: { content: "TITLE: Маятник\n```" + l + "\n" + c + "\n```" }, finish_reason: "stop" }] });
+  const m = await run({ op: "make", task: "маятник жаса", said: "маятник" }, { ai: ans(page) });
+  assertEquals(m.puts.at(-1).code, full);
+  assert(m.ai[0].body.messages[0].content.includes("DESIGN KIT"));
+  const e = await run({ op: "edit", id: ID, ask: "қызыл қыл" }, { row: row({ code: full }), ai: ans(page) });
+  assert(!e.ai[0].body.messages[1].content.includes("data-kit") && e.puts.at(-1).code === full);
+  const p = await run({ op: "make", task: "сұрыптау", said: "пайтонда сұрыптау жаз" }, { ai: ans("print('k')\nprint(1)", "python") });
+  assert(!p.ai[0].body.messages[0].content.includes("DESIGN KIT") && !p.puts.at(-1).code.includes("data-kit"));
+});

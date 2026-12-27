@@ -37,6 +37,7 @@
       </div>
       <button class="icon-btn" type="button" id="cr-undo" aria-label="Алдыңғы нұсқа" title="Алдыңғы нұсқа" hidden>${ic('M9 7L4 12l5 5M4 12h10a6 6 0 0 1 0 12')}</button>
       <button class="icon-btn" type="button" id="cr-copy" aria-label="Кодты көшіру" title="Кодты көшіру">${ic('M9 9h11v11H9zM5 15H4V4h11v1')}</button>
+      <button class="icon-btn" type="button" id="cr-save" aria-label="Файл етіп жүктеу" title="Файл етіп жүктеу" hidden>${ic('M12 4v11M7 10.5l5 5 5-5M5 20h14')}</button>
       <button class="icon-btn" type="button" id="cr-close" aria-label="Жабу">${ic('M6 6l12 12M18 6L6 18')}</button>
     </header>
     <div class="cr-main">
@@ -58,8 +59,40 @@
 
   /* ---------- Іске қосу ---------- */
 
-  // iframe ішінде бағдарламадан бұрын орындалады
-  function prelude(OFF) {
+  /* Дизайн жинағы (kit.ts) <head> жолында бір жолмен тұрады. Редакторда жасырамыз, іске қосқанда, көшіргенде, жүктегенде орнында болады */
+  const KIT = /<style data-kit>[\s\S]*?<\/style><script data-kit>[\s\S]*?<\/script>/;
+  const bare = (c) => String(c || '').replace(KIT, '');
+  function into(code, add) {
+    const m = /<head[^>]*>/i.exec(code) || /<html[^>]*>/i.exec(code) || /<!doctype[^>]*>/i.exec(code);
+    const at = m ? m.index + m[0].length : 0;
+    return code.slice(0, at) + add + code.slice(at);
+  }
+  /** Редактордағы мәтінге жинақты қайта қосады */
+  const full = (text) => { const k = cur && KIT.exec(cur.code || ''); return k && !KIT.test(text) ? into(text, k[0]) : text; };
+  async function lib3() {
+    if (!three) three = await fetch(new URL('vendor/three.js', document.baseURI)).then((r) => { if (!r.ok) throw new Error('3D кітапханасы жүктелмеді'); return r.text(); });
+    return `<script>${three}<` + '/script>';
+  }
+  // three бұрыннан бар: модель қосып жіберген сыртқы сілтемесі керек емес
+  const no3 = (code) => code.replace(/<script[^>]+src=["'][^"']*three[^"']*["'][^>]*>\s*<\/script>/gi, (m) => m.replace(/[^\n]/g, ''));
+  /** Хабтың қаріптері: бағдарлама желіге шықпайды, сондықтан файлдың ішіне салынады. Шықпаса, жүйе қарпімен жүре береді */
+  let faces = null;
+  function fonts() {
+    faces = faces || (async () => {
+      const rules = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r) => ({ r, base: s.href })); } catch (e) { return []; } }).filter((x) => x.r.type === 5);
+      const css = await Promise.all(rules.map(async ({ r, base }) => {
+        const u = /url\(["']?([^"')]+)["']?\)/.exec(r.cssText);
+        const b = await fetch(new URL(u[1], base || document.baseURI)).then((x) => { if (!x.ok) throw 0; return x.blob(); });
+        const data = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
+        return r.cssText.replace(u[0], `url(${data})`).replace(/\n/g, ' ');
+      }));
+      return css.length ? `<style data-kit-font>${css.join('')}</style>` : '';
+    })().catch(() => { faces = null; return ''; });
+    return faces;
+  }
+
+  // iframe ішінде бағдарламадан бұрын орындалады. KL — дизайн жинағы тұрған жол: қате сонда шықса, оны шақырған жолды айтамыз
+  function prelude(OFF, KL) {
     var W = window, say = function (k, t) { parent.postMessage({ crun: k, t: String(t || '').slice(0, 700) }, '*'); };
     try { Object.defineProperty(W, 'GroowinApp', { value: undefined, writable: false, configurable: false }); } catch (e) { try { delete W.GroowinApp; W.GroowinApp = undefined; } catch (x) {} }
     ['localStorage', 'sessionStorage'].forEach(function (k) {
@@ -72,7 +105,9 @@
       var t = e.target;
       if (t && t !== W && t.nodeType === 1) { say('err', 'Blocked external resource: ' + (t.src || t.href || t.nodeName)); return; }
       if (/ResizeObserver loop/.test(e.message)) return; // браузердің зиянсыз ескертуі
-      var n = e.lineno > OFF ? e.lineno - OFF : 0;
+      var at = e.lineno;
+      if (at === KL && e.error) String(e.error.stack).replace(/:(\d+):\d+/g, function (_, l) { if (at === KL && +l !== KL) at = +l; });
+      var n = at > OFF ? at - OFF : 0;
       say('err', (e.message || 'Error') + (n ? ' @' + n : ''));
     }, true);
     W.addEventListener('unhandledrejection', function (e) { say('err', 'Unhandled rejection: ' + ((e.reason && e.reason.message) || e.reason)); });
@@ -88,18 +123,35 @@
   }
   const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; worker-src blob:; connect-src data: blob:; form-action 'none'; base-uri 'none'";
   async function wrap(code) {
-    let lib = '';
-    if (/\bTHREE\b/.test(code)) {
-      if (!three) three = await fetch(new URL('vendor/three.js', document.baseURI)).then((r) => { if (!r.ok) throw new Error('3D кітапханасы жүктелмеді'); return r.text(); });
-      lib = `<script>${three}<` + '/script>';
-      // three бұрыннан бар: модель қосып жіберген сыртқы сілтемесі керек емес
-      code = code.replace(/<script[^>]+src=["'][^"']*three[^"']*["'][^>]*>\s*<\/script>/gi, (m) => m.replace(/[^\n]/g, ''));
+    let lib = KIT.test(code) ? await fonts() : '';
+    if (/\bTHREE\b/.test(bare(code))) { lib += await lib3(); code = no3(code); }
+    const body = `<meta http-equiv="Content-Security-Policy" content="${CSP}">` + '<script>(' + String(prelude) + ')(__OFF__,__KL__)<' + '/script>' + lib;
+    const off = body.split('\n').length - 1, k = code.search(KIT);
+    return into(code, body.replace('__OFF__', () => String(off)).replace('__KL__', () => String(k < 0 ? 0 : code.slice(0, k).split('\n').length + off)));
+  }
+  /** Файл етіп жүктеу: HTML өз бетімен толық, хабсыз да, желісіз де ашылады */
+  const EXT = { html: 'html', python: 'py', cpp: 'cpp', 'c++': 'cpp', c: 'c', arduino: 'ino', java: 'java', kotlin: 'kt', sql: 'sql', 'c#': 'cs', csharp: 'cs', pascal: 'pas', javascript: 'js', js: 'js' };
+  async function save() {
+    let text = full($('cr-src').value);
+    const html = cur.lang === 'html';
+    if (html) {
+      let add = KIT.test(text) ? await fonts() : '';
+      if (/\bTHREE\b/.test(bare(text))) { add += await lib3(); text = no3(text); }
+      // Кодтау бірінші килобайтта тұруы керек: үлкен қаріптен кейін қалса, қазақ әріптері бұзылады
+      text = into(text, '<meta charset="utf-8">' + add);
     }
-    const body = `<meta http-equiv="Content-Security-Policy" content="${CSP}">` + '<script>(' + String(prelude) + ')(__OFF__)<' + '/script>' + lib;
-    const add = body.replace('__OFF__', () => String(body.split('\n').length - 1));
-    const m = /<head[^>]*>/i.exec(code) || /<html[^>]*>/i.exec(code) || /<!doctype[^>]*>/i.exec(code);
-    const at = m ? m.index + m[0].length : 0;
-    return code.slice(0, at) + add + code.slice(at);
+    const name = ((cur.title || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Бағдарлама') + '.' + (EXT[cur.lang] || 'txt');
+    const type = html ? 'text/html' : 'text/plain', app = window.GroowinApp;
+    if (app) {
+      if (!app.saveFile) return 'Файл сақтау үшін қосымшаны жаңарт: Профиль → жаңарту';
+      const r = app.saveFile(name, type, text);
+      return r === 'ok' ? `Жүктеулер ішіне сақталды: ${name}` : r === 'share' ? '' : 'Файл сақталмады';
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: name });
+    dlg.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return `Жүктелді: ${name}`;
   }
   function stop() {
     clearTimeout(errT); clearTimeout(startT);
@@ -138,7 +190,7 @@
   /** Қатені жинаймыз: бір себептен бірнешеуі қатар келеді */
   function fail(t) {
     const n = Number((/ @(\d+)$/.exec(t) || [])[1]);
-    const line = n && cur.code.split('\n')[n - 1];
+    const line = n && bare(cur.code).split('\n')[n - 1];
     const full = t.replace(/ @\d+$/, '') + (n ? ` (line ${n}: ${String(line || '').trim().slice(0, 160)})` : '');
     if (errs.includes(full) || errs.length > 6) return;
     errs.push(full);
@@ -197,7 +249,7 @@
   function busy(text) {
     clearInterval(tick);
     dlg.classList.toggle('is-busy', !!text);
-    ['cr-run', 'cr-undo', 'cr-in'].forEach((i) => { $(i).disabled = !!text; });
+    ['cr-run', 'cr-undo', 'cr-save', 'cr-in'].forEach((i) => { $(i).disabled = !!text; });
     $('cr-ask').querySelector('[type=submit]').disabled = !!text;
     $('cr-src').readOnly = !!text;
     if (!text) return;
@@ -209,7 +261,8 @@
   function show(d) {
     cur = d;
     $('cr-title').textContent = d.title || 'Бағдарлама';
-    $('cr-src').value = d.code || '';
+    $('cr-src').value = bare(d.code);
+    $('cr-save').hidden = !d.code;
     $('cr-undo').hidden = !d.undo;
     if (d.code) store.put({ id: d.id, title: d.title, lang: d.lang, code: d.code, ver: d.ver });
   }
@@ -277,7 +330,7 @@
     live++;
     cur = null; last = null; pid = ''; stop(); note('');
     $('cr-title').textContent = title || 'Бағдарлама';
-    $('cr-src').value = ''; $('cr-undo').hidden = true; $('cr-in').value = '';
+    $('cr-src').value = ''; $('cr-undo').hidden = true; $('cr-save').hidden = true; $('cr-in').value = '';
     tab('view');
     if (!dlg.open) {
       dlg.showModal();
@@ -325,7 +378,7 @@
   }
 
   function edited() {
-    const v = $('cr-src').value;
+    const v = full($('cr-src').value);
     if (!cur || v === cur.code || v.trim().length < 5) return;
     cur = { ...cur, code: v, undo: true };
     $('cr-undo').hidden = false;
@@ -350,9 +403,17 @@
   });
   $('cr-copy').addEventListener('click', async () => {
     let ok = true;
-    try { await navigator.clipboard.writeText($('cr-src').value); } catch (e) { $('cr-src').select(); ok = document.execCommand('copy'); }
+    try { await navigator.clipboard.writeText(full($('cr-src').value)); } catch (e) { $('cr-src').select(); ok = document.execCommand('copy'); }
     note(ok ? 'Код көшірілді' : 'Көшіру мүмкін болмады');
     setTimeout(() => { if (/көшір/i.test($('cr-note').textContent)) note(''); }, 1800);
+  });
+  $('cr-save').addEventListener('click', async () => {
+    const my = live;
+    let t;
+    try { t = await save(); } catch (e) { t = e.message || 'Файл сақталмады'; }
+    if (my !== live || !t) return;
+    note(t);
+    setTimeout(() => { if ($('cr-note').textContent === t) note(''); }, 5000);
   });
   $('cr-close').addEventListener('click', () => close());
   dlg.addEventListener('click', async (e) => {

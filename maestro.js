@@ -1508,6 +1508,9 @@
       } else if (a.do === 'theme' && /^(white|milk|black)$/.test(a.value) && window.groowinTheme) {
         window.groowinTheme.set(a.value);
         notes.push({ text: 'Тақырып ауысты' });
+      } else if (a.do === 'theme' && /^winter(_off)?$/.test(a.value) && window.groowinTheme) {
+        window.groowinTheme.setWinter(a.value === 'winter');
+        notes.push({ text: a.value === 'winter' ? 'Қысқы режим қосылды' : 'Қысқы режим өшірілді' });
       }
     });
     return notes;

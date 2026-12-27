@@ -160,6 +160,31 @@ class MainActivity : Activity() {
             } catch (_: Exception) {}
         }
 
+        /** Код терезесіндегі бағдарламаны «Жүктеулер» папкасына сақтау: "ok". Android 8-9-да рұқсат сұрамай, бөлісу терезесін ашады: "share" */
+        @JavascriptInterface fun saveFile(name: String, mime: String, text: String): String = try {
+            val safe = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]+"), " ").trim().trimStart('.').takeLast(90).ifEmpty { "groowin.html" }
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val v = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safe)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
+                try {
+                    contentResolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
+                    contentResolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                } catch (e: Exception) { contentResolver.delete(uri, null, null); throw e }
+                "ok"
+            } else {
+                val f = java.io.File(java.io.File(cacheDir, "docs").apply { mkdirs() }, safe)
+                f.writeText(text)
+                val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, packageName + ".fp", f)
+                val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runOnUiThread { try { startActivity(Intent.createChooser(send, safe)) } catch (_: Exception) {} }
+                "share"
+            }
+        } catch (_: Exception) { "" }
+
         /** Жаңартуды қосымша ішінде жүктеп орнату. Барысы: window.__upd(id, 'dl'|'ready'|'err', %) */
         @JavascriptInterface fun installUpdate(id: String, url: String) {
             ApkInstaller.start(this@MainActivity, web, id, url)

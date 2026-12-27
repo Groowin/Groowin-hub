@@ -60,6 +60,20 @@
   --wash-pink: #47263A;  --accent-pink: #F08DBB;
 }
 
+/* Қысқы режим: үш тақырыптың суық нұсқасы (theme.js html[data-winter] қояды) */
+[data-winter][data-theme="milk"] { --bg: #E3ECF4; --paper: #F6FAFD; --ink: #17222E; --on-ink: #F1F7FC; --graphite: #556575; --line: #C6D5E2; --wash: #D3E0EB; }
+[data-winter][data-theme="white"] { --bg: #F4F8FC; --paper: #FFFFFF; --ink: #15202B; --graphite: #5A6875; --line: #D5E0EA; --wash: #E4ECF4; }
+[data-winter][data-theme="black"] { --bg: #0F1722; --paper: #182332; --ink: #EAF2FA; --on-ink: #0F1722; --graphite: #9BACBE; --line: #2A3A4D; --wash: #243447; }
+.snow { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; color: #FFFFFF; }
+[data-winter][data-theme="white"] .snow { color: #BCD2E6; }
+[data-winter][data-theme="black"] .snow { color: #A9C1DA; }
+/* Негізгі карточкалардың үстіне жатқан қар */
+[data-winter] .grid .tile::before {
+  content: ''; position: absolute; left: 18px; right: 18px; top: -9px; height: 25px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 25' preserveAspectRatio='none'%3E%3Cpath fill='%23A9C3DA' d='M0 11C8 5 22 3 38 5c18-5 40-5 58-1 22-4 46-4 66 0 20-4 44-4 62 1 20-3 44-2 58 1 10 1 16 3 18 5-3 4-12 3-20 4-8 6-20 5-27 0-12-2-22-1-31 1-8 8-24 7-31-1-16-3-30-2-44 0-8 6-21 5-28 0-14-2-26-2-37 1-7 7-22 7-29-1-14-3-34 0-53-4z' transform='translate(0 2.5)'/%3E%3Cpath fill='%23FFFFFF' d='M0 11C8 5 22 3 38 5c18-5 40-5 58-1 22-4 46-4 66 0 20-4 44-4 62 1 20-3 44-2 58 1 10 1 16 3 18 5-3 4-12 3-20 4-8 6-20 5-27 0-12-2-22-1-31 1-8 8-24 7-31-1-16-3-30-2-44 0-8 6-21 5-28 0-14-2-26-2-37 1-7 7-22 7-29-1-14-3-34 0-53-4z'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+}
+[data-winter][data-theme="black"] .grid .tile::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 25' preserveAspectRatio='none'%3E%3Cpath fill='%236F8CA8' d='M0 11C8 5 22 3 38 5c18-5 40-5 58-1 22-4 46-4 66 0 20-4 44-4 62 1 20-3 44-2 58 1 10 1 16 3 18 5-3 4-12 3-20 4-8 6-20 5-27 0-12-2-22-1-31 1-8 8-24 7-31-1-16-3-30-2-44 0-8 6-21 5-28 0-14-2-26-2-37 1-7 7-22 7-29-1-14-3-34 0-53-4z' transform='translate(0 2.5)'/%3E%3Cpath fill='%23E3EDF7' d='M0 11C8 5 22 3 38 5c18-5 40-5 58-1 22-4 46-4 66 0 20-4 44-4 62 1 20-3 44-2 58 1 10 1 16 3 18 5-3 4-12 3-20 4-8 6-20 5-27 0-12-2-22-1-31 1-8 8-24 7-31-1-16-3-30-2-44 0-8 6-21 5-28 0-14-2-26-2-37 1-7 7-22 7-29-1-14-3-34 0-53-4z'/%3E%3C/svg%3E"); }
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 button, a, [role="option"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -137,6 +151,9 @@ h1, h2, p { margin: 0; }
 .themes [data-set="milk"] .dot { background: #EDE6D8; }
 .themes [data-set="black"] .dot { background: #141414; border-color: #141414; }
 [data-theme="black"] .themes [data-set="black"] .dot { border-color: var(--graphite); }
+.winter { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--graphite); cursor: pointer; }
+.winter svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.winter[aria-pressed="true"] { color: var(--accent-blue); border-color: currentColor; background: var(--wash-blue); }
 .themes button[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .themes button:hover .dot { transform: scale(1.1); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -596,7 +613,8 @@ kbd {
 .acc-form input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
 .acc-switch { font-size: .9375rem; color: var(--graphite); text-align: center; }
 .acc-theme { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 1rem; }
-.acc-theme > span { color: var(--graphite); }
+.acc-theme > span { color: var(--graphite); margin-right: auto; }
+@media (max-width: 40rem) { .top .winter { display: none; } } /* телефонда профильде тұрады */
 .acc-user { display: flex; align-items: center; gap: .9rem; margin-bottom: 1rem; }
 .acc-who { display: grid; min-width: 0; }
 .acc-who span:first-child { font: 500 1.0625rem/1.3 var(--display); }

@@ -117,7 +117,7 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 {"do":"task_remove","n":<қадам нөмірі>}
 {"do":"remember","fact":"<қысқа дерек, үшінші жақпен: «8-сыныпқа физикадан сабақ береді»>","replace":<ескірген деректің ЕСІМДЕ нөмірі, болмаса жазба>}
 {"do":"forget","n":<ЕСІМДЕ тізіміндегі нөмірі>}
-{"do":"theme","value":"white|milk|black"}
+{"do":"theme","value":"white|milk|black|winter|winter_off"} (winter — қысқы режим: қар жауады)
 {"do":"show","kind":"pendulum|spring|projectile|fall|wave|circular|incline|circuit|lens|magnet|gas","caption":"<қысқа жазу>"}
 {"do":"draw","title":"...","items":[...]}   (жоғарыдағы ереже бойынша)
 {"do":"calendar_add","title":"<оқиға>","date":"YYYY-MM-DD","time":"HH:MM немесе бос","minutes":45,"remind":15,"note":"<қысқа>"}   (телефон күнтізбесі, Google-мен синхрон; Groowin remind минут бұрын хабарландыру жібереді; сабақ, кездесу, кино, дедлайн)

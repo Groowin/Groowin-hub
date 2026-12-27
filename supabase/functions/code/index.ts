@@ -7,6 +7,7 @@
 import { CORS, db, json, member, over } from "../_shared/access.ts";
 import { llm, type LlmOut, type Msg } from "../_shared/llm.ts";
 import { language, prompt } from "../_shared/codejob.ts";
+import { dress, GUIDE, strip } from "../_shared/kit.ts";
 import { flush, later, notify, reset, TRIES } from "../_shared/notify.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -41,12 +42,12 @@ QUALITY:
 - A moving object never leaves the picture: stop the run at the edge or shift the view with it.
 - When a run ends, the start button must begin again from zero. Changing a slider updates the picture at once.
 - Show the physics, not only a moving object: for motion leave marks at equal time intervals, draw the vectors, plot the graph next to it.
-- Design: choose 3-5 colours that fit this topic, one clear accent, generous spacing, no emoji, no decorative cards inside cards. Do not default to dark navy with cyan. All interface text in the user's language (Kazakh by default).
+- All interface text in the user's language (Kazakh by default).
 - Use getElementById only for ids that exist. Declare every variable before use. Guard against division by zero and NaN. Run the init code after the DOM is ready.
 - Finish the whole program: no TODO, no placeholders, no "rest of the code". Prefer compact code, usually 150-450 lines.
-Before answering, silently trace the code once from load to the first interaction and correct any mistake.`;
-const CHANGE = `You get a full program and a change request. Apply the change, keep everything else working, and return the FULL updated program in the same output format.`;
-const REPAIR = `You get a full program and the errors it produced when it ran. Find the root cause, fix it and every similar mistake, and return the FULL corrected program in the same output format. Do not remove features to hide the error.`;
+Before answering, silently trace the code once from load to the first interaction and correct any mistake. Then look at it as a strict art director: is the scene rich and recognisable, are the colours from the palette, does anything overlap or leave the screen on a 360 px phone? Fix it before you answer.`;
+const CHANGE = `You get a full program and a change request. Apply the change, keep everything else working and looking the same, and return the FULL updated program in the same output format.`;
+const REPAIR = `You get a full program and the errors it produced when it ran. Find the root cause, fix it and every similar mistake, and return the FULL corrected program in the same output format. Do not remove features or simplify the design to hide the error.`;
 
 /** Жауаптан атауын, тілін, кодын бөліп алады. Толық болмаса null */
 export function extract(t: string): { title: string; lang: string; code: string } | null {
@@ -89,7 +90,8 @@ type Job = { n?: string; kind: "make" | "edit" | "fix"; user: string; lang?: str
 
 async function write(job: Job, tries: number, onText: (t: string) => void): Promise<{ title: string; lang: string; code: string; model: string }> {
   const { kind, part } = job;
-  const sys = RULES + (kind === "edit" ? "\n\n" + CHANGE : kind === "fix" ? "\n\n" + REPAIR : "");
+  // Дизайн жинағы тек HTML-ге: басқа тілде бет жоқ
+  const sys = RULES + (!job.lang || job.lang === "html" ? "\n\n" + GUIDE : "") + (kind === "edit" ? "\n\n" + CHANGE : kind === "fix" ? "\n\n" + REPAIR : "");
   const messages: Msg[] = [{ role: "system", content: sys }, { role: "user", content: job.user }];
   if (part) messages.push({ role: "assistant", content: part }, { role: "user", content: "Your answer was cut off. Continue exactly from the next character. Output only the remaining text: no title, no plan, no opening fence, no repetition." });
   const full = (t: string) => (part ? join(part, t) : t);
@@ -140,7 +142,7 @@ async function step(row: any): Promise<void> {
     clearInterval(beat); await wrote;
     // Түзету «алдыңғы нұсқаға» тимейді: онда соңғы істеп тұрған бағдарлама тұр
     const { data, error } = await put({
-      status: "done", error: "", job: null, draft: "", ok: false, code: r.code.slice(0, MAX), prev: job.kind === "fix" ? row.prev : row.code || null, lang: r.lang, model: r.model, ver: row.ver + 1,
+      status: "done", error: "", job: null, draft: "", ok: false, code: (r.lang === "html" ? dress(r.code) : r.code).slice(0, MAX), prev: job.kind === "fix" ? row.prev : row.code || null, lang: r.lang, model: r.model, ver: row.ver + 1,
       ...(planOf(last) ? { plan: planOf(last) } : {}), ...(job.kind === "make" && r.title ? { title: r.title } : {}),
     });
     if (error) throw new Error(error.message);
@@ -234,9 +236,9 @@ export async function handle(req: Request): Promise<Response> {
   const lang = kind === "make" ? language(str(b.said, 2000) || task) : undefined;
   let user: string;
   if (kind === "make") user = prompt(task, str(b.said, 2000), b.history, lang!);
-  else user = `PROGRAM (${row.lang}):\n\`\`\`${row.lang}\n${row.code}\n\`\`\`\n\n${kind === "edit" ? "CHANGE REQUEST:\n" + ask + (str(b.said, 2000) && str(b.said, 2000) !== ask ? "\n\nUSER'S OWN WORDS:\n" + str(b.said, 2000) : "") : "ERRORS:\n" + err}\n\nLANGUAGE: ${row.lang}`;
+  else user = `PROGRAM (${row.lang}):\n\`\`\`${row.lang}\n${strip(row.code)}\n\`\`\`\n\n${kind === "edit" ? "CHANGE REQUEST:\n" + ask + (str(b.said, 2000) && str(b.said, 2000) !== ask ? "\n\nUSER'S OWN WORDS:\n" + str(b.said, 2000) : "") : "ERRORS:\n" + err}\n\nLANGUAGE: ${row.lang}`;
   const now = new Date().toISOString();
-  const start = { job: { n: crypto.randomUUID(), kind, user, ...(lang ? { lang } : {}) }, tries: 0, status: wait ? "wait" : "running", next_at: wait || null, error: wait ? "Бүгінгі код лимиті бітті" : "", draft: "", plan: "", seen_at: now, updated_at: now };
+  const start = { job: { n: crypto.randomUUID(), kind, user, lang: lang ?? row.lang }, tries: 0, status: wait ? "wait" : "running", next_at: wait || null, error: wait ? "Бүгінгі код лимиті бітті" : "", draft: "", plan: "", seen_at: now, updated_at: now };
   const q = op === "make" ? T().insert({ email, task: str(b.said, 2000) || task, title: str(b.title, 80), ...start }) : T().update(start).eq("id", row.id);
   const { data, error } = await q.select("*").single();
   if (error || !data) { console.log("code save", error?.message); return json({ error: "Бағдарлама құрылмады. Қайта көр." }, 503); }
