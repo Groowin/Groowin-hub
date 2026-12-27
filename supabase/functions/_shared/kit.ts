@@ -157,6 +157,8 @@ const ry = K.scene(c, w, h, gy, 'road'); K.ruler(c, {x0, x1, y: ry, min: 0, max,
 K.marks(c, marks.map(X), gy - S * 0.95, 'b'); K.car(c, X(x), gy, S, 'a', X(x)); K.arrow(c, X(x), gy - S * 0.68, X(x) + v / vMax * w * 0.2, gy - S * 0.68, 'b', 'v');
 marks holds the real positions at t = 0, 1, 2... s (or every 2 s), pushed while moving. max is chosen from the current parameters so the object uses the whole width.
 
+GAME / QUIZ pattern: inside .k-stage put <div class="k-over" id="over"><h2 id="ot">Name</h2><p id="op">One line on how to play</p><button class="k-btn" id="play">Бастау</button></div>. play.onclick = start; start() resets score and time, sets over.hidden = true and calls loop.start(); at the end call loop.stop(), write the score into ot / op, set the button text to 'Қайта ойнау', over.hidden = false. Show live score and time in .k-hud. Quiz answers are real buttons in a .k-panel grid, not canvas drawings; a right answer gives K.sound(880) and fx.add, a wrong one K.sound(180) and shows the right answer for a moment. The rest of .k-stage must show the theme of the game, not an empty box.
+
 EXAMPLE of the expected structure and style (another topic, do not copy its content):
 \`\`\`html
 <!doctype html>

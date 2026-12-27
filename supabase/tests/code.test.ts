@@ -50,10 +50,12 @@ Deno.test("жауаптан код алынады, үзілгені алынба
   assertEquals(extract("```python\nprint('сәлем')\n```")!.lang, "python");
   assert(/<script>\nlet a = 1;/.test(extract("```js\nlet a = 1; a++;\n```")!.code));
 });
-Deno.test("жасау: кірмеген өтпейді, Nemotron бірінші, ойлауы өшірілген, нәтиже сақталады", opt, async () => {
+Deno.test("жасау: кірмеген өтпейді, Gemini бірінші, ол бос болмаса Nemotron (ойлауы өшірілген), нәтиже сақталады", opt, async () => {
   assertEquals((await run({ op: "make", task: "маятник" }, { tok: "bad" })).status, 401);
   const r = await run({ op: "make", task: "маятник жаса", said: "маятник" });
-  assertEquals([r.d.id, r.ai.length, /nemotron/.test(r.ai[0].body.model), r.ai[0].body.reasoning.enabled], [ID, 2, true, false]);
+  assertEquals([r.d.id, r.ai.length, r.ai[0].body.model], [ID, 2, "gemini-3.8-flash"]);
+  const nem = await run({ op: "make", task: "маятник" }, { ai: (m) => /nemotron/.test(m) ? J({ choices: [{ message: { content: HTML }, finish_reason: "stop" }] }) : J({}, 503) }), nb = nem.ai.find((x) => /nemotron/.test(x.body.model))!.body;
+  assertEquals([nb.reasoning.enabled, /nemotron/.test(nem.puts.at(-1).model)], [false, true]);
   const p = r.puts.at(-1);
   assertEquals([p.status, p.code, p.title, p.ver, p.job], ["done", HTML, "Маятник", 1, null]);
   assert(r.ai[0].body.stream && r.ai[0].body.messages[1].content.endsWith("LANGUAGE: html"));
@@ -62,10 +64,10 @@ Deno.test("жасау: кірмеген өтпейді, Nemotron бірінші,
   assertEquals([w.status, w.d.status, w.ai.length, ins.status, new Date(ins.next_at).getTime() > Date.now()], [200, "wait", 0, "wait", true]);
   assertEquals((await run({ op: "make", task: "маятник" }, { hits: 1000 })).status, 429);
 });
-Deno.test("Nemotron үзіліп не құласа, қосалқысы жазады; бәрі құласа ескі код қалады", opt, async () => {
-  const cut = (m: string) => /nemotron/.test(m) ? J({ choices: [{ message: { content: HTML }, finish_reason: "length" }] }) : J({ choices: [{ message: { content: HTML }, finish_reason: "stop" }] });
+Deno.test("Gemini үзіліп не құласа, қосалқысы жазады; бәрі құласа ескі код қалады", opt, async () => {
+  const cut = (m: string) => /gemini/.test(m) ? J({ choices: [{ message: { content: HTML }, finish_reason: "length" }] }) : J({ choices: [{ message: { content: HTML }, finish_reason: "stop" }] });
   const r = await run({ op: "make", task: "маятник" }, { ai: cut });
-  assertEquals([r.puts.at(-1).status, r.puts.at(-1).model], ["done", "gemini-3.8-flash"]);
+  assertEquals([r.puts.at(-1).status, /nemotron|glm/.test(r.puts.at(-1).model)], ["done", true]);
   const f = await run({ op: "fix", id: ID, error: "x is not defined" }, { row: row(), ai: () => J({ error: "x" }, 500) });
   // ЖИ түгел бос болмаса, жұмыс кезекке тұрады, код өзгермейді
   assertEquals([f.puts[0].status, f.puts.at(-1).status, f.puts.at(-1).code, f.puts.at(-1).job.kind], ["running", "wait", undefined, "fix"]);
@@ -142,4 +144,24 @@ Deno.test("тексеру айналымы: түзетілгені алынад�
   assertEquals((await make(say(HTML.replace(/<p>a<\/p>/g, "")))).puts.at(-1).code, HTML);
   const c = await make(() => J({ error: "x" }, 500));
   assertEquals([c.puts.at(-1).status, c.puts.at(-1).code], ["done", HTML]);
+});
+
+Deno.test("lint: ЖИ нақты жіберген қателерді ұстайды, дұрыс кодқа тиіспейді", opt, async () => {
+  const { broken, lint } = await import("../functions/_shared/lint.ts");
+  const { GUIDE } = await import("../functions/_shared/kit.ts");
+  const ex = GUIDE.match(/```html\n([\s\S]*?)```/)![1], doc = (js: string, body = '<button id="go">Бастау</button>') => HTML.replace("<body>", "<body>" + body).replace("let a=1", js);
+  assertEquals([broken(ex), lint(ex), lint(HTML)], ["", [], []]);
+  assert(broken(doc("const L={a:[2..9]}")) && /syntax/.test(lint(doc("let let=1;;("))[0]));
+  assert(/never started/.test(lint(doc("const loop=K.loop(dt=>{});document.getElementById('go').onclick=()=>{}"))[0]));
+  assertEquals(lint(doc("const loop=K.loop(dt=>{});document.getElementById('go').onclick=()=>loop.toggle()")), []);
+  assert(/"nope"/.test(lint(doc("const $=id=>document.getElementById(id);$('go').onclick=1;$('nope').onclick=2"))[0]));
+  assertEquals(lint(doc("document.body.innerHTML+=[1,2].map(i=>`<b id=\"c-${i}\">`);document.getElementById('c-1')")), []);
+  assert(/slider "m"/.test(lint(doc("K.ranges()", '<input type="range" id="m">'))[0]) && /K\.boom/.test(lint(doc("K.boom(1)"))[0]));
+  assertEquals(lint(doc("m.oninput=()=>1", '<input type="range" id="m">')), []);
+  // Синтаксисі бұзық жауап қабылданбайды, қалған қате түзетушіге тізіммен барады
+  const bad = doc("const loop=K.loop(dt=>{})"), ok = doc("const loop=K.loop(dt=>{});loop.start()");
+  const ans = (c: string) => J({ choices: [{ message: { content: "```html\n" + c + "\n```" }, finish_reason: "stop" }] });
+  let n = 0;
+  const r = await run({ op: "make", task: "маятник" }, { ai: () => ans([doc("let let=("), bad, ok][Math.min(n++, 2)]) });
+  assert(r.ai.some((x) => /BUGS FOUND[\s\S]*never started/.test(x.body.messages[1].content)) && r.puts.at(-1).code.includes("loop.start()"));
 });

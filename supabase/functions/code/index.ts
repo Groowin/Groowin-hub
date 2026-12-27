@@ -1,5 +1,6 @@
 // Маэстроның код режимі (UNEM жобасы): сұрау бойынша тұтас бағдарлама жазады, өзгертеді, қатесін түзетеді.
-// Бірінші жазушы — Nemotron. Ол кешіксе не жарамсыз жауап берсе, күшті қосалқы үлгілер қатар іске қосылып, бірінші дайын болғаны алынады.
+// Бірінші жазушы — Gemini. Ол бос болмаса, бірден Nemotron жазады; кешіксе, екеуі қатар жүріп, бірінші дайын болғаны алынады.
+// Синтаксисі бұзық код қабылданбайды (lint.ts), жазылғанын екінші айналым тексереді (review).
 // Код чаттан бөлек, maestro_code кестесінде тұрады: чат синхроны ауырламайды, кез келген құрылғыдан ашылады.
 // Жұмыс фонда жүреді: жазылып жатқаны (plan, draft) бірден көрінеді, ЖИ бос болмаса cron қайталайды (code_claim), дайын болса телефонға хабарлама барады.
 // {op:"make", task, said, history} · {op:"edit", id, ask} · {op:"fix", id, error} · {op:"save", id, code} · {op:"undo", id} · {op:"get", id} · {op:"retry", id} (алғашқысы шықпаса)
@@ -8,13 +9,14 @@ import { CORS, db, json, member, over } from "../_shared/access.ts";
 import { llm, type LlmOut, type Msg } from "../_shared/llm.ts";
 import { language, prompt } from "../_shared/codejob.ts";
 import { dress, GUIDE, strip } from "../_shared/kit.ts";
+import { broken, lint } from "../_shared/lint.ts";
 import { flush, later, notify, reset, TRIES } from "../_shared/notify.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const LIM_DAY = Number(Deno.env.get("CODE_LIMIT_DAY") ?? 80), KEEP = 100, MAX = 200_000;
-/** Nemotron-ға осынша уақыт береміз, сосын қосалқысы қатар басталады */
+/** Gemini-ге осынша уақыт береміз, сосын Nemotron қатар басталады */
 export { language };
-const LEAD = Number(Deno.env.get("CODE_LEAD_MS") ?? 30_000);
+const LEAD = Number(Deno.env.get("CODE_LEAD_MS") ?? 20_000);
 
 const RULES = `You are an expert creative front-end engineer. You write complete programs that run without errors on the first try. The user is a Kazakh physics teacher or student.
 
@@ -53,7 +55,8 @@ const REVIEW = `You are a senior reviewer: a physics teacher, a native Kazakh ed
 3. Physics: right formulas, units, signs, axes. The graph's x axis is time when it plots x(t). Marks at equal time intervals are computed from time, not from distance.
 4. At the smallest and largest slider values the object, vectors and labels stay inside the picture and do not cover each other.
 5. Kazakh text: natural, correct grammar and school physics terms, no invented words. Rewrite awkward sentences.
-6. The scene is rich and uses the kit well. Keep the design, improve it where it is weak.
+6. Own CSS must not redefine .k-* classes: the kit already styles them.
+7. The scene is rich and uses the kit well. Keep the design, improve it where it is weak.
 Return the FULL corrected program in the same output format, even when little has changed.`;
 const CHANGE = `You get a full program and a change request. Apply the change, keep everything else working and looking the same, and return the FULL updated program in the same output format.`;
 const REPAIR = `You get a full program and the errors it produced when it ran. Find the root cause, fix it and every similar mistake, and return the FULL corrected program in the same output format. Do not remove features or simplify the design to hide the error.`;
@@ -104,17 +107,17 @@ async function write(job: Job, tries: number, onText: (t: string) => void): Prom
   const messages: Msg[] = [{ role: "system", content: sys }, { role: "user", content: job.user }];
   if (part) messages.push({ role: "assistant", content: part }, { role: "user", content: "Your answer was cut off. Continue exactly from the next character. Output only the remaining text: no title, no plan, no opening fence, no repetition." });
   const full = (t: string) => (part ? join(part, t) : t);
-  const good = (t: string) => { const e = extract(full(t)); return !!e && (e.lang === "html" || (job.lang ?? "") === "" || job.lang !== "html"); };
-  const until = Date.now() + 104e3, ac = new AbortController();
+  const good = (t: string) => { const e = extract(full(t)); return !!e && !(e.lang === "html" && broken(e.code)) && (e.lang === "html" || (job.lang ?? "") === "" || job.lang !== "html"); };
+  const until = Date.now() + 90e3, ac = new AbortController();
   const got = ["", ""];
   const seen = (i: number) => (t: string) => { got[i] = t; if (t.length >= got[1 - i].length) onText(full(t)); };
   const base = { messages, maxTokens: 32000, temperature: kind === "fix" ? 0.1 : 0.3, whole: true, accept: good, until, effort: "low" as const, signal: ac.signal };
-  const nem = () => llm({ ...base, tier: "code", tag: "code " + kind, each: 104e3, first: 60e3, idle: 30e3, onText: seen(0) });
-  const alt = () => llm({ ...base, tier: "coder2", tag: "code2 " + kind, each: 100e3, first: 40e3, onText: seen(1) });
+  const nem = () => llm({ ...base, tier: "code", tag: "code " + kind, each: 90e3, first: 40e3, idle: 20e3, onText: seen(0) });
+  const alt = () => llm({ ...base, tier: "coder2", tag: "code2 " + kind, each: 80e3, first: 20e3, onText: seen(1) });
   let r: LlmOut;
   try {
-    // Қатені түзетуде қосалқы үлгілер мықтырақ, сондықтан олар бірінші. Қайталағанда екеуі бірге басталады
-    r = await (kind === "fix" ? race(alt, nem, tries ? 3e3 : 60e3) : race(nem, alt, tries ? 3e3 : LEAD)).finally(() => ac.abort());
+    // Қайталағанда екеуі бірге басталады
+    r = await race(alt, nem, tries ? 3e3 : LEAD).finally(() => ac.abort());
   } catch (e) {
     const best = full(got[0].length > got[1].length ? got[0] : got[1]);
     // Жартысы жазылып қалды: келесі айналым сол жерден жалғастырады (бір рет)
@@ -125,18 +128,24 @@ async function write(job: Job, tries: number, onText: (t: string) => void): Prom
   return { ...extract(full(r.text))!, model: r.model };
 }
 
-/** Екінші көз: жазылған бағдарламаны басқа айналым тексеріп, түзетеді. Үлгермесе не нашарласа, алғашқысы қалады */
-async function review(job: Job, was: { title: string; lang: string; code: string; model: string }): Promise<typeof was> {
-  const code = strip(was.code);
-  const good = (t: string) => { const e = extract(t); return e?.lang === "html" && strip(e.code).length > code.length * 0.7; };
-  try {
-    const r = await llm({
-      tier: "review", tag: "code review", maxTokens: 32000, temperature: 0.1, whole: true, accept: good, until: Date.now() + 62e3, each: 50e3, first: 15e3, idle: 20e3, onText: () => {},
-      messages: [{ role: "system", content: RULES + "\n\n" + GUIDE + "\n\n" + REVIEW }, { role: "user", content: `REQUEST:\n${job.user}\n\nPROGRAM:\n\`\`\`html\n${code}\n\`\`\`` }],
-    });
-    const e = extract(r.text)!;
-    return { ...e, title: e.title || was.title, model: was.model };
-  } catch { return was; }
+type Out = { title: string; lang: string; code: string; model: string };
+/** Екінші көз: жазылған бағдарламаны басқа айналым тексеріп, түзетеді. Ереже тапқан қателер (lint) тізіммен беріледі, қалса тағы бір рет. Үлгермесе не нашарласа, алдыңғысы қалады */
+async function review(job: Job, was: Out, until: number): Promise<Out> {
+  let now = was;
+  for (let i = 0; i < 2 && until - Date.now() > 12e3; i++) {
+    const code = strip(now.code), bugs = lint(code);
+    if (!bugs.length && (i || job.kind !== "make")) break;
+    const good = (t: string) => { const e = extract(t); return e?.lang === "html" && strip(e.code).length > code.length * 0.6 && !broken(e.code) && lint(e.code).length <= bugs.length; };
+    try {
+      const r = await llm({
+        tier: "review", tag: "code review", maxTokens: 32000, temperature: 0.1, whole: true, accept: good, until, each: 45e3, first: 12e3, idle: 15e3, onText: () => {},
+        messages: [{ role: "system", content: RULES + "\n\n" + GUIDE + "\n\n" + REVIEW }, { role: "user", content: `REQUEST:\n${job.kind === "make" ? job.user : "The program was just changed. Keep everything, only repair it."}\n\n${bugs.length ? "BUGS FOUND BY A CHECKER, all must be fixed:\n- " + bugs.join("\n- ") + "\n\n" : ""}PROGRAM:\n\`\`\`html\n${code}\n\`\`\`` }],
+      });
+      const e = extract(r.text)!;
+      now = { ...e, title: e.title || was.title, model: was.model };
+    } catch { break; }
+  }
+  return now;
 }
 
 const str = (x: unknown, n: number) => (typeof x === "string" ? x : "").trim().slice(0, n);
@@ -164,7 +173,7 @@ async function step(row: any): Promise<void> {
     const t0 = Date.now();
     let r = await write(job, row.tries, live);
     // Серверде бір айналымға ~150 с беріледі: уақыт қалса ғана тексеріледі
-    if (job.kind === "make" && r.lang === "html" && Date.now() - t0 < 70e3) r = await review(job, r);
+    if (r.lang === "html") r = await review(job, r, t0 + 138e3);
     clearInterval(beat); await wrote;
     // Түзету «алдыңғы нұсқаға» тимейді: онда соңғы істеп тұрған бағдарлама тұр
     const { data, error } = await put({

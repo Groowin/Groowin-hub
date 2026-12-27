@@ -35,8 +35,8 @@ const TIERS: Record<Tier, M[]> = {
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
   code: NEMC.think ? [NEMC, NEMU] : [NEMC],
-  coder2: NEMC.think ? [F38, GLM, F36] : [F38, F36],
-  review: NEMC.think ? [F38, NEMC, F36] : [F38, F36], // жазылған кодты тексеріп, түзетеді
+  coder2: NEMC.think ? [F38, F36, GLM] : [F38, F36],
+  review: [F38, LITE, F36], // жазылған кодты тексеріп, түзетеді
   coder3: [LITE, G120], // тез, бірақ әлсіздеу (G120-ға шағын бағдарлама ғана сыяды): мықтылары шықпаса ғана
 };
 
