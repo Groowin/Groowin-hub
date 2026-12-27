@@ -30,9 +30,9 @@ canvas{display:block;max-width:100%}
 .k-btn:hover{filter:brightness(1.08)}.k-btn:active{transform:scale(.97)}.k-btn:disabled{opacity:.45;cursor:default}
 .k-btn.alt{flex:0 1 auto;background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
 :focus-visible{outline:3px solid var(--b);outline-offset:2px}
-.k-range{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;font-weight:500}
-.k-range output{font-weight:650;font-variant-numeric:tabular-nums;color:var(--a)}
-.k-range input{grid-column:1/-1}
+.k-range{display:block;font-weight:500}.k-range sub,.k-range sup{font-size:.7em;line-height:0}
+.k-range output{float:right;margin-left:12px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--a)}
+.k-range input{display:block;clear:both}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
 input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--a) var(--p,50%),var(--line) var(--p,50%))}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-9px;border-radius:50%;background:var(--surface);border:4px solid var(--a);box-shadow:0 2px 6px rgba(0,0,0,.18)}
@@ -140,7 +140,7 @@ K.loop(dt => {...}) returns {on, start(), stop(), toggle()}, dt is in seconds an
 K.color('a'), K.alpha('a', 0.3), K.num(value, digits)
 K.text(c, text, x, y, {size, color, align, halo:'bg'}), K.arrow(c, x1, y1, x2, y2, 'b', 'v'), K.ball(c, x, y, r, 'a'), K.box(c, x, y, w, h, radius, 'c'), K.car(c, centreX, groundY, length, 'a', travelledPixels) (has its own shadow; length 26-32% of w on phones, at least 100), K.shadow(c, x, groundY, width), K.marks(c, [x1, x2], y, 'b') dots at equal time intervals, K.ruler(c, {x0, x1, y, min, max, unit:'м'})
 g = K.graph(id, {x:'t, с', y:'x, м', x1:10, y1:50, series:[{name:'x(t)', color:'a', pts:[[0,0]]}]}); push points into g.series[0].pts, then g.draw()
-fx = K.burst(); fx.add(x, y, 'a'), fx.step(dt), fx.draw(c): short particle burst for a hit or a win. K.sound(440, 0.15): short tone.
+fx = K.burst(); fx.add(x, y, 'a'), fx.step(dt), fx.draw(c): short particle burst for a hit or a win (x, y are scene canvas pixels, not page coordinates). K.sound(440, 0.15): short tone.
 Never call K.stage on a canvas that THREE renders to; for 3D put the renderer canvas inside .k-stage and read colours with K.color.
 All colour arguments take a kit name (a, b, c, d, ink, muted, line, surface) or any CSS colour.
 
