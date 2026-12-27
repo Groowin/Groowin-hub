@@ -36,6 +36,7 @@ QUALITY:
 - Touch and mouse through pointer events, plus keyboard where it makes sense. Buttons at least 44 px. Set touch-action: none on draggable or game canvases.
 - Animate with requestAnimationFrame and a clamped time step (dt <= 0.05 s). Never write infinite or blocking loops.
 - Physics must be correct: SI units, right formulas, stable integration (semi-implicit Euler or RK4), live values with units, sliders for the main parameters, start/pause and reset.
+- Never invent or shrink real data. Labels show the true value with its unit (Jupiter is 5.2 AU from the Sun, not 2.3). If true sizes or distances do not fit, compress only the drawing (square root or log scale) and say on the page that the picture is not to scale.
 - Games: clear start, score, end and restart, playable by touch.
 - The page has no LaTeX or Markdown renderer: never write $...$, \\frac, ** in visible text. Write formulas with HTML (<sub>, <sup>, ·, √, Δ), for example x = x<sub>0</sub> + v·t.
 - On a phone the main canvas or game and the start button must be visible without scrolling. Put sliders and formulas below them.

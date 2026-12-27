@@ -29,14 +29,14 @@ const NEMC: M = { ...NEM, think: NEM.url === ORT ? "off" : undefined };
 const NEMU: M = { ...NEMC, name: "nemotron-ultra", model: "nvidia/nemotron-3-ultra-550b-a55b:free" };
 const GLM: M = { ...NEMC, name: "glm", model: "z-ai/glm-5.3:free", think: "low" };
 
-// 3.8 тегін деңгейде жиі бос емес (24 сағатта бірде-бір жауап бермеді), сондықтан ауыр жұмыста 3.6 бірінші
+// 3.8 тегін деңгейде жиі бос емес (24 сағатта бірде-бір жауап бермеді), сондықтан lite-тен кейін тұр
 const TIERS: Record<Tier, M[]> = {
   chat: [LITE, F36, F38, G120, CER, MIS, ORF],
-  smart: [F36, F38, LITE, G120, CER, MIS, ORF],
+  smart: [F36, LITE, F38, G120, CER, MIS, ORF],
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
-  code: [F36, F38, LITE, NEMC, ...(NEMC.think ? [GLM, NEMU] : []), G120],
-  review: [F36, F38, LITE], // жазылған кодты тексеріп, түзетеді
+  code: [F36, LITE, F38, NEMC, ...(NEMC.think ? [GLM, NEMU] : []), G120],
+  review: [LITE, F36, NEMC], // жазылған кодты тексеріп, түзетеді
 };
 
 const keysOf = (base: string) => [base, base + "_2"].filter((k, i, a) => env(k) && a.findIndex((x) => env(x) === env(k)) === i);
@@ -126,7 +126,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
         const c = coolFor(r.status, b);
         if (c) cool.set(t.id, Date.now() + c);
         errs.push(`${t.id} ${r.status}`);
-        console.log("llm fail", o.tag, t.id, r.status, b.slice(0, 220));
+        console.log("llm fail", o.tag, t.id, r.status, (/quotaId\W+([\w-]+)/.exec(b)?.[1] ?? ""), b.slice(0, 220));
         continue;
       }
       let raw: string, finish: string;
