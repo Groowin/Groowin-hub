@@ -51,7 +51,11 @@
   function hash() {
     const m = /^#inbox=([\w.-]+)$/.exec(location.hash);
     if (!m) return;
+    // Суық іске қосылуда maestro.js әлі жүктелмеген: соны күтеміз
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', hash, { once: true }); return; }
     history.replaceState(null, '', location.pathname + location.search);
+    // Маэстроның өз сұрағы болса, қоңырау емес, чат ашылады
+    if (window.groowinCheckins && window.groowinCheckins.tap(m[1])) return;
     if (window.groowinBell) window.groowinBell.open(m[1]);
   }
 
@@ -77,13 +81,6 @@
       if (h.xiaomi && !good && (!p || missed)) out.push(['autostart', 'Автоқосылу: тізімнен Groowin-ді қос']);
       return out;
     },
-    /** Соңғы сынақтың нәтижесі: телефон Groowin жабық тұрғанда жеткізді ме */
-    test(h) {
-      const at = pressed().test || 0, r = (h.log || []).find((x) => x.k === 'a:test' && x.at >= at - 1000);
-      if (!at || Date.now() - at > 864e5) return null;
-      if (r) return r.s === 'ok' || r.s === 'push' || r.s === 'late' ? ['ok', 'Сынақ хабарландыруы келді.'] : r.s === 'block' ? ['bad', 'Сынақ шықпады: хабарландыруға рұқсат жоқ.'] : ['bad', 'Сынақ келмеді: телефон Groowin-ді фонда тоқтатып тұр.'];
-      return at > Date.now() ? ['wait', `Groowin-ді жауып, ${clock(at)}-ге дейін күт. Хабарландыру келуі керек.`] : null;
-    },
     /** Белдеу дұрыс болса, ештеңе айтпаймыз */
     zone(h) {
       if (KZ.test(h.tz) && h.tzMin !== 300) return `Телефон белдеуі UTC${h.tzMin >= 0 ? '+' : ''}${h.tzMin / 60}, Қазақстанда UTC+5`;
@@ -95,11 +92,9 @@
   function alert() {
     const h = health.read();
     if (!h) return '';
-    const steps = health.steps(h), t = health.test(h);
-    if (!steps.length && !t) return '';
-    const bad = steps.length || (t && t[0] === 'bad');
-    return `<div class="n-alert${bad ? '' : ' ok'}">${steps.length ? `<b>Телефон хабарландыруды жеткізбей тұр</b><ul class="conn-steps">${steps.map(([k, x]) => `<li><span>${esc(x)}</span><button type="button" class="conn-btn" data-nfix="${k}">Қосу</button></li>`).join('')}</ul>` : ''}
-      ${t ? `<p role="status">${esc(t[1])}</p>` : ''}${t && t[0] === 'wait' ? '' : '<button type="button" class="conn-btn" data-ntest>Сынап көру</button>'}</div>`;
+    const steps = health.steps(h);
+    if (!steps.length) return '';
+    return `<div class="n-alert"><b>Телефон хабарландыруды жеткізбей тұр</b><ul class="conn-steps">${steps.map(([k, x]) => `<li><span>${esc(x)}</span><button type="button" class="conn-btn" data-nfix="${k}">Қосу</button></li>`).join('')}</ul></div>`;
   }
 
   /** Профильдегі «Хабарландыру» жолы. Ескі қосымшада null */
@@ -121,13 +116,7 @@
       if (go.dataset.inboxGo[0] === '#') location.hash = go.dataset.inboxGo; else location.href = go.dataset.inboxGo;
     } else if (t('[data-inbox-more]')) { limit += PAGE; render(); }
     else if (t('[data-inbox-clear]')) { if (confirm('Барлық хабарлама мәтіні өшсін бе?')) { A.inboxClear(); render(); } }
-    else if (t('[data-ntest]')) {
-      const d = new Date(Date.now() + 90e3); d.setSeconds(0, 0); if (d - Date.now() < 45e3) d.setMinutes(d.getMinutes() + 1);
-      const p = (n) => String(n).padStart(2, '0');
-      const r = json(() => A.setAlarm(JSON.stringify({ id: 'test', title: 'Хабарландыру жұмыс істеп тұр', text: 'Groowin жабық тұрса да келді.', at: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}` })), {});
-      if (r.ok) try { localStorage.setItem(FIX, JSON.stringify({ ...pressed(), test: d.getTime() })); } catch (x) {}
-      repaint();
-    } else if (fix) {
+    else if (fix) {
       if (fix.dataset.nfix === 'autostart') try { localStorage.setItem(FIX, JSON.stringify({ ...pressed(), autostart: Date.now() })); } catch (e) {}
       if (fix.dataset.nfix === 'notif' && !(health.read() || {}).notif) A.askNotify(); else A.notifFix(fix.dataset.nfix);
     }

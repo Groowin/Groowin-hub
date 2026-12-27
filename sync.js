@@ -1,5 +1,5 @@
 /*
-  Құрылғылар арасындағы синхрон (хабта ғана): ағымдағы сөйлесу, «Күнделікті» тізімі, «Барамын» белгілері.
+  Құрылғылар арасындағы синхрон (хабта ғана): ағымдағы сөйлесу, «Күнделікті» тізімі, «Барамын» белгілері, Маэстро өзі сұрайтын сәттер.
   Үш жақты біріктіру: соңғы ортақ күй (base) сақталады, сондықтан бір жақта өшкені екінші жақтан қайтып келмейді.
   Тасымалдайтын — gate.js (pull/push), кілттері app:maestro:*. Телефон хабарландыруының күйі де осында (мәтінсіз).
 */
@@ -36,6 +36,12 @@
       get: () => window.groowinEvents.going(),
       merge: (b, m, t) => three(b, m, t || {}),
       set: (v) => window.groowinEvents.adopt(v),
+    },
+    checkins: {
+      ready: () => !!window.groowinCheckins,
+      get: () => window.groowinCheckins.get(),
+      merge: (b, m, t) => Object.values(three(b && byId(b), byId(m), byId(t))),
+      set: (v) => window.groowinCheckins.adopt(v),
     },
     chat: {
       ready: () => window.groowinChat && !window.groowinChat.busy(),
