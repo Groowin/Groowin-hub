@@ -1,5 +1,5 @@
 // Маэстроның код режимі (UNEM жобасы): сұрау бойынша тұтас бағдарлама жазады, өзгертеді, қатесін түзетеді.
-// Бірінші жазушы — Gemini. Ол бос болмаса, бірден Nemotron жазады; кешіксе, екеуі қатар жүріп, бірінші дайын болғаны алынады.
+// Жазушылар ретпен: Gemini 3.8, 3.6, lite; Nemotron мен GLM Gemini лимиті біткенде ғана (ойлауы ұзақ, ойлаусыз қатесі көп, қазақшасы әлсіз).
 // Синтаксисі бұзық код қабылданбайды (lint.ts), жазылғанын екінші айналым тексереді (review).
 // Код чаттан бөлек, maestro_code кестесінде тұрады: чат синхроны ауырламайды, кез келген құрылғыдан ашылады.
 // Жұмыс фонда жүреді: жазылып жатқаны (plan, draft) бірден көрінеді, ЖИ бос болмаса cron қайталайды (code_claim), дайын болса телефонға хабарлама барады.
@@ -14,9 +14,7 @@ import { flush, later, notify, reset, TRIES } from "../_shared/notify.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const LIM_DAY = Number(Deno.env.get("CODE_LIMIT_DAY") ?? 80), KEEP = 100, MAX = 200_000;
-/** Gemini-ге осынша уақыт береміз, сосын Nemotron қатар басталады */
 export { language };
-const LEAD = Number(Deno.env.get("CODE_LEAD_MS") ?? 20_000);
 
 const RULES = `You are an expert creative front-end engineer. You write complete programs that run without errors on the first try. The user is a Kazakh physics teacher or student.
 
@@ -79,17 +77,6 @@ export function extract(t: string): { title: string; lang: string; code: string 
   return { title: named, lang: lang.replace(/[^a-z0-9+#-]/g, "").slice(0, 20), code };
 }
 
-/** Алдымен бірінші топ. LEAD ішінде дайын болмаса не құласа, екіншісі қатар басталады. Бірінші жарамды жауап алынады */
-export async function race(first: () => Promise<LlmOut>, second: () => Promise<LlmOut>, lead: number): Promise<LlmOut> {
-  const a = first();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const wait = new Promise<void>((res) => { timer = setTimeout(res, lead); });
-  const early = await Promise.race([a.then((x) => x, () => null), wait.then(() => null)]);
-  clearTimeout(timer);
-  if (early) return early;
-  return await Promise.any([a, second()]);
-}
-
 export const planOf = (t: string) => (t.match(/^\s*\**PLAN:?\**:?\s*\n((?:\s*(?:[-•*]|\d+[.)])\s+[^\n]+\n)+)/m)?.[1] || "").split("\n").map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "").replace(/[*`<>]/g, "").trim()).filter(Boolean).slice(0, 5).join("\n").slice(0, 700);
 
 /** Үзілген жерінен жалғасын қосады: модель соңғы сөздерін қайталаса, қабаттасқаны алынады */
@@ -100,7 +87,7 @@ export function join(part: string, more: string): string {
 }
 type Job = { n?: string; kind: "make" | "edit" | "fix"; user: string; lang?: string; part?: string };
 
-async function write(job: Job, tries: number, onText: (t: string) => void): Promise<{ title: string; lang: string; code: string; model: string }> {
+async function write(job: Job, onText: (t: string) => void): Promise<{ title: string; lang: string; code: string; model: string }> {
   const { kind, part } = job;
   // Дизайн жинағы тек HTML-ге: басқа тілде бет жоқ
   const sys = RULES + (!job.lang || job.lang === "html" ? "\n\n" + GUIDE : "") + (kind === "edit" ? "\n\n" + CHANGE : kind === "fix" ? "\n\n" + REPAIR : "");
@@ -108,22 +95,17 @@ async function write(job: Job, tries: number, onText: (t: string) => void): Prom
   if (part) messages.push({ role: "assistant", content: part }, { role: "user", content: "Your answer was cut off. Continue exactly from the next character. Output only the remaining text: no title, no plan, no opening fence, no repetition." });
   const full = (t: string) => (part ? join(part, t) : t);
   const good = (t: string) => { const e = extract(full(t)); return !!e && !(e.lang === "html" && broken(e.code)) && (e.lang === "html" || (job.lang ?? "") === "" || job.lang !== "html"); };
-  const until = Date.now() + 90e3, ac = new AbortController();
-  const got = ["", ""];
-  const seen = (i: number) => (t: string) => { got[i] = t; if (t.length >= got[1 - i].length) onText(full(t)); };
-  const base = { messages, maxTokens: 32000, temperature: kind === "fix" ? 0.1 : 0.3, whole: true, accept: good, until, effort: "low" as const, signal: ac.signal };
-  const nem = () => llm({ ...base, tier: "code", tag: "code " + kind, each: 90e3, first: 40e3, idle: 20e3, onText: seen(0) });
-  const alt = () => llm({ ...base, tier: "coder2", tag: "code2 " + kind, each: 80e3, first: 20e3, onText: seen(1) });
-  let r: LlmOut;
+  let best = "", r: LlmOut;
   try {
-    // Қайталағанда екеуі бірге басталады
-    r = await race(alt, nem, tries ? 3e3 : LEAD).finally(() => ac.abort());
+    // 15 с ішінде жаза бастамаса, келесі модельге өтеміз: үнсіз тұрғаны бос емес деген сөз
+    r = await llm({
+      tier: "code", tag: "code " + kind, messages, maxTokens: 32000, temperature: kind === "fix" ? 0.1 : 0.3, whole: true, accept: good, effort: "low", until: Date.now() + 110e3, each: 80e3, first: 15e3, idle: 20e3,
+      onText: (t) => { if (t.length > best.length) best = t; onText(full(t)); },
+    });
   } catch (e) {
-    const best = full(got[0].length > got[1].length ? got[0] : got[1]);
     // Жартысы жазылып қалды: келесі айналым сол жерден жалғастырады (бір рет)
     if (!part && best.length > 2500 && /<html/i.test(best) && !extract(best)) throw Object.assign(new Error("үзілді, жалғасады"), { part: best.slice(0, MAX) });
-    // Мықты үлгілер бос болмады: тезірегі жазады, бос қалғаннан жақсы
-    r = await llm({ ...base, signal: undefined, until: Date.now() + 34e3, tier: "coder3", tag: "code3 " + kind, each: 30e3, first: 15e3, onText: (t) => onText(full(t)) });
+    throw e;
   }
   return { ...extract(full(r.text))!, model: r.model };
 }
@@ -171,7 +153,7 @@ async function step(row: any): Promise<void> {
   try {
     if (row.tries >= TRIES) throw new Error("айналым бітті");
     const t0 = Date.now();
-    let r = await write(job, row.tries, live);
+    let r = await write(job, live);
     // Серверде бір айналымға ~150 с беріледі: уақыт қалса ғана тексеріледі
     if (r.lang === "html") r = await review(job, r, t0 + 138e3);
     clearInterval(beat); await wrote;

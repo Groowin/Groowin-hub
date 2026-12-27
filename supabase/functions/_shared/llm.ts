@@ -1,7 +1,7 @@
 // Ортақ ЖИ қабаты: Маэстро чаты мен терең зерттеу осы арқылы сұрайды.
 // Бір үлгі не кілт істемесе, келесісіне өтеді. Әр Gemini үлгісінің квотасы бөлек, сондықтан бірнешеуі тізбекте тұрады.
 export type Msg = { role: string; content: string };
-export type Tier = "chat" | "smart" | "fast" | "critic" | "code" | "coder2" | "coder3" | "review";
+export type Tier = "chat" | "smart" | "fast" | "critic" | "code" | "review";
 export type LlmOut = { text: string; model: string; cut: boolean };
 type M = { name: string; url: string; key: string; model: string; tpm?: number; effort?: boolean; json?: boolean; think?: "off" | "low" };
 
@@ -19,7 +19,7 @@ const G20: M = { name: "groq-20b", url: GRQ, key: "GROQ_API_KEY", model: "openai
 const CER: M = { name: "cerebras", url: "https://api.cerebras.ai/v1/chat/completions", key: "CEREBRAS_API_KEY", model: env("CEREBRAS_MODEL") || "gpt-oss-120b", effort: true, json: true };
 const MIS: M = { name: "mistral", url: "https://api.mistral.ai/v1/chat/completions", key: "MISTRAL_API_KEY", model: env("MISTRAL_MODEL") || "mistral-small-latest", json: true };
 const ORF: M = { name: "openrouter", url: ORT, key: "OPENROUTER_API_KEY", model: env("OPENROUTER_MODEL") || "openai/gpt-oss-120b:free" };
-// Nemotron: терең зерттеуде тексеруші-агент, код режимінде бірінші жазушы. Жай чатқа кірмейді (қазақша жазуы әлсіз)
+// Nemotron: терең зерттеуде тексеруші-агент, код режимінде Gemini лимиті біткендегі қосалқы. Жай чатқа кірмейді (қазақша жазуы әлсіз)
 const NEM: M = env("MAESTRO_KEY")
   ? { name: "nemotron", url: env("MAESTRO_URL") || ORT, key: "MAESTRO_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" }
   : { name: "nemotron", url: ORT, key: "OPENROUTER_API_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" };
@@ -34,10 +34,8 @@ const TIERS: Record<Tier, M[]> = {
   smart: [F38, F36, LITE, G120, CER, MIS, ORF],
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
-  code: NEMC.think ? [NEMC, NEMU] : [NEMC],
-  coder2: NEMC.think ? [F38, F36, GLM] : [F38, F36],
+  code: [F38, F36, LITE, NEMC, ...(NEMC.think ? [GLM, NEMU] : []), G120],
   review: [F38, LITE, F36], // жазылған кодты тексеріп, түзетеді
-  coder3: [LITE, G120], // тез, бірақ әлсіздеу (G120-ға шағын бағдарлама ғана сыяды): мықтылары шықпаса ғана
 };
 
 const keysOf = (base: string) => [base, base + "_2"].filter((k, i, a) => env(k) && a.findIndex((x) => env(x) === env(k)) === i);

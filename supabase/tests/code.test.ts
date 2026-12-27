@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://db.test", SUPABASE_SERVICE_ROLE_KEY: "x", MAESTRO_KEY: "m", GEMINI_API_KEY: "g", CODE_LEAD_MS: "30" })) Deno.env.set(k, v);
-const { extract, handle, join, language, planOf, race } = await import("../functions/code/index.ts");
+for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://db.test", SUPABASE_SERVICE_ROLE_KEY: "x", MAESTRO_KEY: "m", GEMINI_API_KEY: "g" })) Deno.env.set(k, v);
+const { extract, handle, join, language, planOf } = await import("../functions/code/index.ts");
 const J = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 const HTML = "<!doctype html>\n<html><head><title>Маятник</title></head><body>" + "<p>a</p>".repeat(30) + "<script>let a=1</script></body></html>";
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -74,12 +74,6 @@ Deno.test("Gemini үзіліп не құласа, қосалқысы жазад�
   // Соңғы айналымда да шықпаса, бұрынғы код орнында қалады
   const z = await run({ op: "tick" }, { claim: [row({ status: "running", tries: 15, job: { kind: "edit", user: "x" } })], ai: () => J({ error: "x" }, 500) });
   assertEquals([z.d.n, z.puts.at(-1).status, z.puts.at(-1).code, z.puts.at(-1).job], [1, "done", undefined, null]);
-});
-Deno.test("баяу бірінші топ екіншісін бөгемейді", async () => {
-  const mk = (model: string, ms: number) => () => new Promise<any>((r) => setTimeout(() => r({ text: "", model, cut: false }), ms));
-  assertEquals((await race(mk("a", 200), mk("b", 10), 20)).model, "b");
-  assertEquals((await race(mk("a", 5), mk("b", 1), 50)).model, "a");
-  assertEquals((await race(() => Promise.reject(new Error("x")), mk("b", 1), 5000)).model, "b");
 });
 Deno.test("өзгерту, сақтау, қайтару, бөгде бағдарлама", opt, async () => {
   const e = await run({ op: "edit", id: ID, ask: "түсін қызыл қыл" }, { row: row() });
