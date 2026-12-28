@@ -1339,10 +1339,12 @@
   function renderChat() {
     if (!chat.length) {
       const name = firstName();
-      const sum = summary();
+      const sum = summary(), R = window.groowinRobot, hi = R.hello(name);
       log.innerHTML = `<li class="m-hello">
-        <p class="m-hello-title">${esc(greeting())}${name ? ', ' + esc(name) : ''}!</p>
-        <p class="m-hello-sum">${esc(sum || 'Мен Маэстро. Сұрағыңды қарапайым тілмен жаза бер: түсіндіремін, табамын, жоспар құрамын.')}</p>
+        ${R.html('big')}
+        <p class="m-hello-title">${esc(hi.title)}</p>
+        <p class="m-hello-say">${esc(hi.line)}</p>
+        ${sum ? `<p class="m-hello-sum">${esc(sum)}</p>` : ''}
         ${sum ? '<button type="button" class="m-note-link" data-goplan="">Жобаларымды ашу</button>' : ''}
         <div class="m-starters">${starters().map((x) => `<button type="button" class="chip" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div>
         <div class="m-conn">${gChip()}<button type="button" class="m-conn-btn" id="m-mem-chip" hidden></button></div>
@@ -1353,9 +1355,10 @@
       renderMemory();
     } else {
       const last = chat[chat.length - 1];
-      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) + fixRow(last) : '') + (busy ? '<li class="m-msg ai typing"><div class="m-body"><span class="think"><span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span><button type="button" class="m-stop" data-stop aria-label="Тоқтату">Тоқтату</button></div></li>' : '')
+      log.innerHTML = chat.map(bubble).join('') + (!busy && last && last.role === 'assistant' ? nextChips(last) + fixRow(last) : '') + (busy ? '<li class="m-msg ai typing"><div class="m-body"><span class="think">' + window.groowinRobot.html('mini').replace('rb mini', 'rb mini think') + '<span class="dots"><i></i><i></i><i></i></span><span id="m-think"></span></span><button type="button" class="m-stop" data-stop aria-label="Тоқтату">Тоқтату</button></div></li>' : '')
         + (interrupted() ? '<li class="m-next"><button type="button" class="chip m-resume" data-retry><span>Жауап толмай қалды. Жалғастыру</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></li>' : '');
     }
+    window.groowinRobot.mood(busy ? 'think' : '');
     $('m-clear').hidden = !chat.length;
     typeset(log);
     scrollEnd();
@@ -1789,7 +1792,7 @@
       el.textContent = s < 2 ? '' : thinkNote ? `${thinkNote}… ${s} с` : `${STEPS[Math.min(STEPS.length - 1, Math.floor(s / 8))]} ${s} с`;
     }, 1000);
     const s = { rid: '', steps: [], found: [], rekey: (rid) => { const u = [...chat].reverse().find((x) => x.role === 'user'); if (u) { u.rid = rid; saveChat(); } }, step: (t) => { thinkNote = t; const el = $('m-think'); if (el) el.textContent = t + '…'; } };
-    let msg;
+    let msg, glad = false;
     ctl = new AbortController();
     const guard = setTimeout(() => ctl.abort('timeout'), 150000);
     try {
@@ -1837,6 +1840,7 @@
       msg = { ...compose(d, s, lastQ && lastQ.content), at: Date.now() };
       msg.notes = applyActions(msg.actions);
       }
+      glad = !!(msg.notes && msg.notes.length) || (msg.actions || []).some((a) => a && a.state === 'done');
     } catch (e) {
       const aborted = e && e.name === 'AbortError';
       msg = e.wait ? waitMsg(e.wait, e.why, Date.now(), s) : { role: 'assistant', error: true, at: Date.now(), content: aborted ? (ctl.signal.reason === 'timeout' ? 'Жауап тым ұзаққа созылды. Қайта жіберіп көр.' : 'Тоқтатылды.') : e.message === 'offline' || e instanceof TypeError ? 'Желі жоқ сияқты. Интернет қосылғанда қайта жібер.' : e.message };
@@ -1853,6 +1857,7 @@
     if (!(msg.jobId && chat.some((m) => m.jobId === msg.jobId))) chat.push(msg);
     saveChat();
     renderChat();
+    if (glad) window.groowinRobot.mood('happy');
     if (V && V.on() && !msg.error && !msg.wait && dlg.open && document.visibilityState === 'visible') V.speak(String(msg.at), spoken(msg));
   }
 
@@ -2026,14 +2031,9 @@
     if (e.target.closest('[data-stop]')) { if (ctl) ctl.abort(); return; }
     const pd = e.target.closest('[data-progdel]');
     if (pd) {
-      // Код серверден біржола өшеді, сондықтан екі рет басу арқылы растаймыз (Android WebView-та confirm() сенімсіз)
-      if (!pd.classList.contains('sure')) {
-        pd.classList.add('sure'); pd.textContent = 'Өшіру?';
-        setTimeout(() => { if (pd.isConnected && !pd.disabled) { pd.classList.remove('sure'); pd.textContent = '×'; } }, 4000);
-        return;
-      }
-      pd.disabled = true;
-      window.groowinCode.remove(pd.dataset.progdel).then(renderChat, () => { pd.disabled = false; pd.textContent = 'Өшпеді, қайта бас'; });
+      const P = window.groowinCode.remove(pd.dataset.progdel);
+      renderChat();
+      P.catch(() => { renderChat(); const c = log.querySelector('.m-hist .m-mem-title'); if (c) c.textContent = 'Өшпеді, интернетті тексер'; });
       return;
     }
     const hs = e.target.closest('[data-hist]');
@@ -2204,6 +2204,7 @@
     nudge();
     paintVoice();
     if (window.groowinCode && window.groowinCode.isOpen()) window.groowinCode.close(true); // хабарлама басылды: чат алдыға шығады
+    if (!dlg.open) window.groowinRobot.fresh();
     renderChat();
     peekQuota();
     if (window.groowinCode) { const n = JSON.stringify(window.groowinCode.recent()); window.groowinCode.refresh().then((l) => { if (!chat.length && JSON.stringify(l) !== n) renderChat(); }, () => {}); }

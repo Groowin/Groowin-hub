@@ -120,14 +120,14 @@
   </footer>
 
   <button class="m-fab" id="maestro-open" type="button" aria-label="Маэстро: ЖИ-көмекші" title="Маэстро (Ctrl+J)">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L15 9"/><path class="spark" d="M17.5 3.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/><path class="spark s2" d="M9 4l.5 1.2 1.2.5-1.2.5L9 7.4l-.5-1.2-1.2-.5 1.2-.5z"/></svg>
+    <span id="m-fab-robot"></span>
     <span class="m-badge" data-plan-count hidden></span>
   </button>
 
   <dialog class="maestro" id="maestro" aria-labelledby="m-title" data-tab="chat">
     <div class="m-head">
       <div class="m-name">
-        <h2 id="m-title">Маэстро</h2>
+        <h2 id="m-title"><span id="m-robot"></span>Маэстро</h2>
         <p class="m-know" id="m-know"></p>
       </div>
       <div class="m-quota" id="m-quota" hidden>
@@ -250,6 +250,7 @@
   <script src="live.js"></script>
   <script src="account.js"></script>
   <script src="plans.js"></script>
+  <script src="robot.js"></script>
   <script src="viz.js"></script>
   <script src="google.js"></script>
   <script src="pics.js"></script>

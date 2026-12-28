@@ -1,6 +1,6 @@
 // Хабтың өз файлдарын сақтайды: желі болмаса да ашылады.
 // Файл өзгерсе, VERSION-ды көтер.
-const VERSION = 'groowin-hub-v97';
+const VERSION = 'groowin-hub-v98';
 const BOX = 'groowin-push'; // iPhone ескертулерінің тізімі (push.js), нұсқа ауысса да қалады
 const SHELL = [
   './',
@@ -14,6 +14,7 @@ const SHELL = [
   'inbox.js', 'push.js', 'live.js',
   'account.js',
   'plans.js',
+  'robot.js',
   'viz.js',
   'google.js',
   'pics.js',

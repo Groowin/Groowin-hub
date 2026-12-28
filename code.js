@@ -431,20 +431,22 @@
 
   /** Соңғы бағдарламалар: басқа құрылғыда не бұрынғы сөйлесуде жасалғаны да көрінеді */
   const LIST = 'groowin-code-list';
-  const recent = () => { try { return JSON.parse(localStorage.getItem(LIST)) || []; } catch (e) { return []; } };
+  const gone = new Set();
+  const recent = () => { try { return (JSON.parse(localStorage.getItem(LIST)) || []).filter((x) => !gone.has(x.id)); } catch (e) { return []; } };
   let listAt = 0;
   async function refresh() {
     if (Date.now() - listAt < 15000) return recent();
     listAt = Date.now();
     const l = (await call({ op: 'list' })).list.map((x) => ({ id: x.id, title: x.title, status: x.status, at: Date.parse(x.updated_at) }));
     try { localStorage.setItem(LIST, JSON.stringify(l)); } catch (e) {}
-    return l;
+    return recent();
   }
   const status = (id) => call({ op: 'get', id, light: true });
+  // Тізімнен бірден кетеді; сервер өшіре алмаса, орнына қайтады. Жолда жүрген ескі тізім оны қайтып әкелмейді
   async function remove(id) {
-    await call({ op: 'del', id }).catch((e) => { if (e.status !== 404) throw e; }); // басқа құрылғыда өшіп қойған
-    try { localStorage.setItem(LIST, JSON.stringify(recent().filter((x) => x.id !== id))); } catch (e) {}
-    listAt = Date.now();
+    gone.add(id);
+    try { await call({ op: 'del', id }); } catch (e) { if (e.status !== 404) { gone.delete(id); throw e; } } // 404: басқа құрылғыда өшіп қойған
+    try { localStorage.setItem(LIST, JSON.stringify(recent())); } catch (e) {}
   }
   window.groowinCode = { recent, refresh, remove, status, start, open, close, isOpen: () => dlg.open, wide };
 })();

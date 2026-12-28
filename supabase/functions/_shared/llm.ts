@@ -87,7 +87,7 @@ export async function llm(o: { prefer?: string; again?: boolean; tier: Tier; tag
     told = true;
     console.log("llm keys", ["GEMINI_API_KEY", "GEMINI_API_KEY_2", "GROQ_API_KEY", "GROQ_API_KEY_2", "CEREBRAS_API_KEY", "MISTRAL_API_KEY", "OPENROUTER_API_KEY", "TAVILY_API_KEY", "MAESTRO_KEY"].map((k) => k.replace("_API_KEY", "") + (env(k) ? "+" : "-")).join(" "));
   }
-  type T = { m: M; k: string; id: string; max: number; msgs: Msg[]; again?: boolean };
+  type T = { m: M; k: string; id: string; max: number; msgs: Msg[]; again?: boolean; plain?: boolean };
   const now: T[] = [], later: T[] = [];
   for (const m of TIERS[o.tier]) {
     keysOf(m.key).forEach((k) => {
@@ -121,7 +121,7 @@ export async function llm(o: { prefer?: string; again?: boolean; tier: Tier; tag
           ...(o.onText ? { stream: true } : {}),
           ...(t.m.effort ? { reasoning_effort: o.effort ?? "low" } : {}),
           ...(t.m.think ? { reasoning: t.m.think === "off" ? { enabled: false } : { effort: "low" } } : {}),
-          ...(o.json && t.m.json ? { response_format: { type: "json_object" } } : {}),
+          ...(o.json && t.m.json && !t.plain ? { response_format: { type: "json_object" } } : {}),
         }),
         signal: AbortSignal.any([AbortSignal.timeout(Math.max(3000, Math.min(o.each ?? 40e3, left() - 1000))), ac.signal, ...(o.signal ? [o.signal] : [])]),
       });
@@ -153,7 +153,9 @@ export async function llm(o: { prefer?: string; again?: boolean; tier: Tier; tag
       return { text, model: t.m.model, cut: finish === "length" };
     } catch (e) {
       if (o.signal?.aborted) { errs.push("тоқтатылды"); break; }
-      cool.set(t.id, Date.now() + 45e3);
+      // Groq JSON құрай алмаса, қызмет сау: сол сұрауды JSON талабынсыз қайталаймыз
+      if (/Failed to generate JSON/i.test((e as Error).message) && !t.plain) line.splice(line.indexOf(t) + 1, 0, { ...t, plain: true });
+      else cool.set(t.id, Date.now() + 45e3);
       errs.push(`${t.id} ${(e as Error).name}`);
       console.log("llm err", o.tag, t.id, (e as Error).name, Date.now() - t0, "ms", ...(o.onText ? [got, (e as Error).message.slice(0, 120)] : []));
     } finally { clearTimeout(timer); }

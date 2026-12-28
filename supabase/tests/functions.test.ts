@@ -4,6 +4,7 @@ for (const [k, v] of Object.entries({ GROOWIN_TEST: "1", SUPABASE_URL: "http://d
 const maestro = (await import("../functions/maestro/index.ts"));
 const research = (await import("../functions/research/index.ts"));
 const DEV = "device-1234567890abcd", JOB = "11111111-2222-4333-8444-555555555555";
+let bare: any = null;
 let rep: any = null, hits = 3, codeAct: any = null; const codes: any[] = []; const fcm: any[] = [];
 let job: any = null, llmDown = false, gemDown = false; const groq: any[] = [];
 const real = globalThis.fetch;
@@ -47,6 +48,7 @@ globalThis.fetch = (async (input: any, init?: any) => {
     if (s.includes("PICK") || s.includes('"read"')) return say({ read: [1], queries: [] });
     if (s.includes("дерек жинаушы")) return say({ facts: [{ f: "Мекенжайы: Ескалиева, 107", s: [1] }, { f: "Оқушы саны 1450", s: [1] }] });
     if (s.includes("fact checker")) return say({ drop: [], conflicts: [], confidence: "high" });
+    if (bare) return say(bare);
     if (codeAct) return say({ reply: "Жазамын", actions: [codeAct] });
     return say({ reply: "Сәлем!\\nФормула \\\\(E=mc^2\\\\)", actions: [], next: ["Тағы"] });
   }
@@ -61,6 +63,12 @@ Deno.test({ ...o, name: "чат: жауап, квота; кірмеген ада
   assertEquals([r.status, d.next[0], typeof d.quota.left], [200, "Тағы", "number"]);
   assert(d.reply.startsWith("Сәлем!"), d.reply);
   assertEquals((await maestro.handle(req({ messages: [{ role: "user", content: "a" }] }, "bad"))).status, 401);
+} });
+Deno.test({ ...o, name: "чат: модель тек әрекеттің өзін берсе, ол код болып көрінбейді", fn: async () => {
+  bare = { do: "tool", name: "web_search", args: { query: "Олимп Орал баға" } };
+  const d = await (await maestro.handle(req({ messages: [{ role: "user", content: "бағасын қара" }] }))).json();
+  const x = bare; bare = null;
+  assertEquals([d.actions, d.reply.includes("{")], [[x], false]);
 } });
 Deno.test({ ...o, name: "чат: ЖИ түгел құласа, себебі мен квота қайтады, келесі сұрау қайта істейді", fn: async () => {
   llmDown = true;
