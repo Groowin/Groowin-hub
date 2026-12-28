@@ -80,6 +80,16 @@ Deno.test({ ...o, name: "чат: Gemini құласа, Groq қысқа сұрау
   assert(n / 2.2 + b.max_tokens < 8000, String(n));
   assert(b.messages[0].content.includes("Физика мұғалімі") && !b.messages[0].content.includes("жоба жоба") && b.messages.at(-1).content.includes("Розанова"));
 } });
+Deno.test({ ...o, name: "өтіп кеткен уақытқа ескерту қойылмайды, мәтіні де түзеледі", fn: () => {
+  const now = Date.parse("2026-12-28T10:18:00Z"); // Оралда 15:18
+  const f = (a: any, r = "Оны жоспарға қосып, сағат 13:00-де ескертемін.") => maestro.fixTime(r, [a], now);
+  const a = f({ do: "remind", title: "Олимп", at: "2026-12-28 13:00", event: "" }, "Ас ішпей бару керек. Сағат 13:00-де ескертемін.");
+  assertEquals([a.actions[0].at, a.reply], ["2026-12-29 13:00", "Ас ішпей бару керек. Бүгінгі 13:00 өтіп кетті, сондықтан ескертуді ертең 13:00 уақытына қойдым."]);
+  assertEquals(f({ do: "remind", at: "2026-12-28T15:00", event: "15:40" }).actions[0].at, "2026-12-28 15:20");
+  for (const at of ["2026-12-28 15:30", "2026-12-29 08:00", "жоқ", undefined]) { const x = { do: "remind", at }; assertEquals(f(x, "Жақсы."), { reply: "Жақсы.", actions: [x] }); }
+  assertEquals(f({ do: "plan_add", due: "2026-12-27" }, "Жақсы.").reply, "Жақсы.");
+  assertEquals(maestro.nowText(now), "2026-12-28 15:18, дүйсенбі");
+} });
 Deno.test({ ...o, name: "қиын сұрақты тану", fn: () => { assert(maestro.isHard("Мына есепті шеш", 20) && maestro.isHard("Неге аспан көк?", 20) && !maestro.isHard("Рақмет, жарайсың", 20)); } });
 Deno.test({ ...o, name: "зерттеу: фондық тапсырма дайын болады, ойдан шыққан сан мен Threads жоқ", fn: async () => {
   const a = await (await research.handle(req({ question: "Оралдағы IT лицей туралы", bg: true }))).json();

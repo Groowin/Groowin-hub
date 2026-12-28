@@ -19,6 +19,10 @@ const G20: M = { name: "groq-20b", url: GRQ, key: "GROQ_API_KEY", model: "openai
 const CER: M = { name: "cerebras", url: "https://api.cerebras.ai/v1/chat/completions", key: "CEREBRAS_API_KEY", model: env("CEREBRAS_MODEL") || "gpt-oss-120b", effort: true, json: true };
 const MIS: M = { name: "mistral", url: "https://api.mistral.ai/v1/chat/completions", key: "MISTRAL_API_KEY", model: env("MISTRAL_MODEL") || "mistral-small-latest", json: true };
 const ORF: M = { name: "openrouter", url: ORT, key: "OPENROUTER_API_KEY", model: env("OPENROUTER_MODEL") || "openai/gpt-oss-120b:free" };
+// Gemma: Gemini үлгілері бос болмаса, толық нұсқауды сол көтереді (Groq-қа тек қысқасы сыяды). Жоқ не бос болмаса, бірден келесісіне өтеді
+const GMA: M = { name: "gemma", url: GEM, key: "GEMINI_API_KEY", model: env("GEMMA_MODEL") || "gemma-4-31b-it" };
+const GMO: M = { name: "gemma-or", url: ORT, key: env("OPENROUTER_API_KEY") ? "OPENROUTER_API_KEY" : "MAESTRO_KEY", model: "google/gemma-4-31b-it:free", json: true };
+const gemmas = env("OPENROUTER_API_KEY") || !env("MAESTRO_URL") || env("MAESTRO_URL").includes("openrouter.ai") ? [GMA, GMO] : [GMA];
 // Nemotron: терең зерттеуде тексеруші-агент, код режимінде Gemini лимиті біткендегі қосалқы. Жай чатқа кірмейді (қазақша жазуы әлсіз)
 const NEM: M = env("MAESTRO_KEY")
   ? { name: "nemotron", url: env("MAESTRO_URL") || ORT, key: "MAESTRO_KEY", model: env("RESEARCH_MODEL") || "nvidia/nemotron-3.5-super-vl:free" }
@@ -31,8 +35,8 @@ const GLM: M = { ...NEMC, name: "glm", model: "z-ai/glm-5.3:free", think: "low" 
 
 // 3.8 тегін деңгейде жиі бос емес (24 сағатта бірде-бір жауап бермеді), сондықтан lite-тен кейін тұр
 const TIERS: Record<Tier, M[]> = {
-  chat: [LITE, F36, F38, G120, CER, MIS, ORF],
-  smart: [F36, LITE, F38, G120, CER, MIS, ORF],
+  chat: [LITE, F36, F38, ...gemmas, G120, CER, MIS, ORF],
+  smart: [F36, LITE, F38, ...gemmas, G120, CER, MIS, ORF],
   fast: [LITE, G120, F36, G20, CER, MIS, F38, ORF],
   critic: [NEM, G120, F38, F36, LITE, CER, MIS],
   code: [F36, LITE, F38, NEMC, ...(NEMC.think ? [GLM, NEMU] : []), G120],
@@ -74,7 +78,7 @@ async function stream(r: Response, beat: () => void, onText: (t: string) => void
   return { text, finish };
 }
 
-export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; whole?: boolean; onText?: (t: string) => void; first?: number; idle?: number; signal?: AbortSignal; accept?: (t: string) => boolean }): Promise<LlmOut> {
+export async function llm(o: { prefer?: string; again?: boolean; tier: Tier; tag: string; messages: Msg[]; small?: Msg[]; maxTokens: number; json?: boolean; temperature?: number; effort?: "low" | "medium"; until?: number; each?: number; whole?: boolean; onText?: (t: string) => void; first?: number; idle?: number; signal?: AbortSignal; accept?: (t: string) => boolean }): Promise<LlmOut> {
   const until = o.until ?? Date.now() + 110e3;
   const left = () => until - Date.now();
   const size = (l: Msg[]) => estTokens(l.reduce((n, m) => n + m.content.length, 0));
@@ -97,7 +101,9 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
   }
   const errs: string[] = [];
   // later: суып тұрған не үлкен сұрау сыймайтындар. Басқасы қалмаса, бәрібір байқап көреміз
-  const line = [...now, ...later.slice(0, 8)];
+  const line = [...now, ...later.slice(0, 14)];
+  // Тексеру үшін: осы үлгі бірінші сұралады (тек кезек жазбасынан келеді, клиент бере алмайды)
+  if (o.prefer) line.sort((a, b) => Number(b.m.name === o.prefer) - Number(a.m.name === o.prefer));
   for (const t of line) {
     if (o.signal?.aborted) { errs.push("тоқтатылды"); break; }
     if (left() < 4000) { errs.push("уақыт бітті"); break; }
@@ -123,6 +129,8 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
         const b = (await r.text().catch(() => "")).replace(/\s+/g, " ");
         // Groq кейде жоқ құралды шақырып қателеседі: дәл сол сұрау екінші ретте әдетте өтеді
         if (r.status === 400 && /tool_use_failed/.test(b) && !t.again) line.splice(line.indexOf(t) + 1, 0, { ...t, again: true });
+        // «Бос емес» көбіне бірнеше секундтық: чатта бірінші үлгіні тағы бір рет сұрап көреміз
+        if (r.status === 503 && o.again && t === line[0]) line.splice(2, 0, { ...t, again: true });
         const c = coolFor(r.status, b);
         if (c) cool.set(t.id, Date.now() + c);
         errs.push(`${t.id} ${r.status}`);
@@ -130,7 +138,7 @@ export async function llm(o: { tier: Tier; tag: string; messages: Msg[]; small?:
         continue;
       }
       let raw: string, finish: string;
-      if (o.onText) {
+      if (o.onText && !/^application\/json/.test(r.headers.get("content-type") || "")) {
         const s = await stream(r, () => arm(o.idle ?? 25e3), (x) => { got = x.length; o.onText!(x); });
         raw = s.text; finish = s.finish;
       } else {

@@ -68,6 +68,15 @@ Deno.test("Gemini-lite бос болмаса, келесі Gemini үлгісі �
     assertEquals([r.text, r.model], ["сәлем", "gemini-3.6-flash"]);
   }));
 
+Deno.test("бос емес бірінші үлгі тағы бір рет сұралады; prefer кезекті ауыстырады", async () => {
+  const seen: string[] = [];
+  await withLlm((m) => { seen.push(m); return seen.filter((x) => /lite/.test(x)).length > 1 ? ok("екінші реттен") : { status: 503, body: {} }; }, async () => {
+    assertEquals((await llm({ tier: "chat", tag: "t", messages: msg(), maxTokens: 100, again: true })).text, "екінші реттен");
+  });
+  assertEquals(seen.filter((x) => /lite/.test(x)).length, 2);
+  await withLlm(() => ok("г"), async () => assertEquals((await llm({ tier: "chat", tag: "t", messages: msg(), maxTokens: 100, prefer: "gemma" })).model, "gemma-4-31b-it"));
+});
+
 Deno.test("үлкен сұрау Groq-қа босқа жіберілмейді, бірақ басқасы қалмаса байқалады", async () => {
   const seen: string[] = [];
   await withLlm((m) => { seen.push(m); return m === "openai/gpt-oss-120b" ? ok("соңғы үміт") : { status: 500, body: {} }; }, async () => {

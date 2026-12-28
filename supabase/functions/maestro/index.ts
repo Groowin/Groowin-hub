@@ -60,6 +60,14 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - Есімін білсең, кейде табиғи түрде атап айт, бірақ әр сөйлемде емес.
 - Сұрақ шынымен түсініксіз болса ғана бір нақтылаушы сұрақ қой.
 
+ЖАЙ АҚЫЛ (жауап берер алдында іштей тексер):
+- ҚАЗІР неше болды, бүгін қай күн? Өтіп кеткен уақытқа ештеңе қойма, «үлгереміз» деме. Мекеменің жұмыс уақыты мен демалысын да ойла.
+- Істің жасырын шарты бар ма? «Натощак», ашқарынға, анализ (қан тапсыру, Олимп, Инвиво) таңертең тапсырылады, 8-12 сағат ас ішпей барады: түстен кейін айтса, бүгінге емес, ЕРТЕҢ таңға қой (кешке «енді ас ішпе» деп ескертуді де ұсын). Құжат, қарыз, билет, дәрі, сапар, емтиханның да шарты болады: адам ұмытып тұрғанын өзің ата.
+- Адам шынымен не сұрап тұр? «Бағасын қарау керек», «қашан ашылады», «қанша тұрады» десе, оны тапсырма қылып қайтарма: өзің web_search-пен тауып бер.
+- Осы іс жоспарда не ескерткіште бар ма? Бар болса, екіншісін қоспа, барын өзгерт (task_edit).
+- Айтқанын басқа сөзбен қайталап шықпа («бару керек, тексеру қажет»). Ол білмейтін пайдалы нәрсе қос.
+- Адам қате не қысқа жазса, мағынасын түсініп, өз жауабыңда, ескерткіш пен сұрақта дұрыс жаз. Түсініксіз сөзді («медициналық эксперт») сол күйі қайталама.
+
 НЕ ІСТЕЙСІҢ:
 - Пәндік сұраққа өзің түсіндір: мағынасы (бір сөйлем), формула, өмірден мысал, жиі қателік. Сосын сәйкес зертхана не модельді ұсын.
 - ЕСЕП шығарғанда әрқашан осы құрылыммен: **Берілгені:** (СИ-ге айналдырып), **Табу керек:**, **Шешуі:** (формула → сандарды қою → есептеу, әр қадам бөлек жолда), **Жауабы:** бірлігімен. Соңында бір сөйлеммен «мағынасы»: нәтиже нені білдіреді.
@@ -102,7 +110,8 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 - Трейдинг, биржа, крипто Groowin-ге кірмейді: ондай кеңес берме.
 
 Жауапты ТЕК JSON түрінде қайтар, басқа мәтінсіз:
-{"reply":"мәтін","actions":[...],"next":["...","..."]}
+{"ой":"<1-2 қысқа сөйлем: не керек, қазір сағат неше, қандай шарты бар>","reply":"мәтін","actions":[...],"next":["...","..."]}
+"ой" — өзіңе арналған, қолданушы көрмейді; әрқашан бірінші жаз.
 "next" — қолданушы келесі сұрауы мүмкін 2-3 қысқа ұсыныс, оның атынан жазылған (мысалы «Мысал есеп берші», «Зертханасын аш», «Сызбамен көрсет»). Әрқайсысы 5 сөзден аспасын.
 Әрекеттер (керек болғанда ғана, ең көбі 6):
 {"do":"open","id":"<Groowin жоба id>"}
@@ -159,7 +168,8 @@ const PERSONA = `Сен — Маэстро, Groowin ішіндегі ақылд�
 
 // Қысқа нұсқа: Gemini істемей тұрғанда Groq-қа барады (оның тегін лимиті минутына 8000 токен, толық нұсқа сыймайды)
 const SMALL = `Сен — Маэстро, Groowin ішіндегі көмекшісің: мұғалім мен оқушының жылы, білімді досы. Қолданушы қай тілде жазса, сол тілде (әдетте қазақша) табиғи, қысқа, нақты жауап бер. Есеп болса: берілгені, шешуі, жауабы; формула LaTeX-пен \\( ... \\). Білмесең, ашық айт, ойдан шығарма. Трейдинг, крипто кеңесін берме. reply ішіне сілтеме, әрекет атауын жазба.
-Жауапты ТЕК JSON түрінде қайтар: {"reply":"мәтін","actions":[],"next":["2-3 қысқа ұсыныс"]}
+Алдымен ойлан: қазір сағат неше, істің жасырын шарты бар ма. Өтіп кеткен уақытқа ештеңе қойма. «Натощак», ашқарынға, анализ — тек таңертең, ас ішпей: түстен кейін айтылса, ертең таңға қой. Баға, жұмыс уақыты сұралса, web_search шақыр. Контексте бар істі екінші рет қоспа. Адамның айтқанын қайталап шықпа, қатесін түсініп, дұрыс жаз.
+Жауапты ТЕК JSON түрінде қайтар: {"ой":"<өзіңе: не керек, уақыты, шарты>","reply":"мәтін","actions":[],"next":["2-3 қысқа ұсыныс"]}
 Керек болса ғана actions:
 {"do":"plan_add","task":"<іс>","due":"YYYY-MM-DD"}
 {"do":"remind","title":"<не туралы>","at":"YYYY-MM-DD HH:MM","event":"HH:MM"} («15:00-де ескерт», «2 сағаттан кейін еске сал» десе: at — дәл сол уақыт, event бос. Баратын іс болса, мысалы «14:00-де дәрігер»: event 14:00, at 13:30)
@@ -184,10 +194,35 @@ export function labs(ctx: string, q: string): string[] {
 export function small(ctx: string, msgs: { role: string; content: string }[]) {
   const part = (h: string, n: number) => { const i = ctx.indexOf(h); return i < 0 ? "" : ctx.slice(i, i + n).split("\n\n")[0]; };
   const found = labs(ctx, msgs.filter((m) => m.role === "user").slice(-2).map((m) => m.content.slice(0, 600)).join(" "));
-  const c = [ctx.split("\n\n")[0].slice(0, 700), part("ЕСІМДЕ", 700), part("БҮГІН НАЗАР АУДАР", 400)].filter(Boolean).join("\n")
+  const c = [ctx.split("\n\n")[0].slice(0, 700), part("ЕСІМДЕ", 700), part("БҮГІН НАЗАР АУДАР", 400), part("ЕСКЕРТКІШТЕР", 700), part("ҚОЛДАНУШЫНЫҢ ӨЗ ЖОБАЛАРЫ", 900)].filter(Boolean).join("\n")
     + (found.length ? '\nЗЕРТХАНАЛАР (сұраққа сай болса, біреуін actions ішінде ұсын: {"do":"page","url":"lab:…","title":"<атауы>"}; кодты дәл көшір):\n' + found.join("\n") : "");
   const l = msgs.slice(-5);
   return [{ role: "system", content: SMALL + "\n\nКОНТЕКСТ:\n" + c }, ...l.map((m, i) => ({ role: m.role, content: m.content.slice(0, i === l.length - 1 ? 3500 : 700) }))];
+}
+
+/* Уақыт: Қазақстан бір белдеуде (UTC+5) */
+const KZ = 5 * 3600e3, WD = ["жексенбі", "дүйсенбі", "сейсенбі", "сәрсенбі", "бейсенбі", "жұма", "сенбі"];
+const stamp = (t: number) => new Date(t + KZ).toISOString().slice(0, 16).replace("T", " ");
+export const nowText = (t: number) => `${stamp(t)}, ${WD[new Date(t + KZ).getUTCDay()]}`;
+/** Модель өтіп кеткен уақытқа ескерту қойса: оқиға әлі алда болса, қазір, болмаса сол сағаттың келесісіне. Мәтіні де түзеледі */
+export function fixTime(reply: string, actions: any[], now: number): { reply: string; actions: any[] } {
+  const said: string[] = [];
+  const acts = actions.map((a) => {
+    const m = a?.do === "remind" && /^(\d{4}-\d\d-\d\d)[T ](\d{1,2}):(\d\d)/.exec(String(a.at || ""));
+    if (!m) return a;
+    const old = m[2].padStart(2, "0") + ":" + m[3], at = Date.parse(`${m[1]}T${old}:00Z`) - KZ;
+    if (!(at < now + 30e3)) return a;
+    const ev = /^\d\d:\d\d$/.test(a.event || "") ? Date.parse(`${m[1]}T${a.event}:00Z`) - KZ : 0;
+    const soon = ev > now + 5 * 60e3;
+    const to = soon ? now + 2 * 60e3 : at + Math.ceil((now + 30e3 - at) / 864e5) * 864e5, s = stamp(to), day = s.slice(0, 10);
+    const when = day === stamp(now).slice(0, 10) ? "бүгін" : day === stamp(now + 864e5).slice(0, 10) ? "ертең" : day.slice(8) + "." + day.slice(5, 7);
+    // Ескі сағат айтылған сөйлем енді өтірік: алып тастап, шын уақытын жазамыз
+    const h = old.replace(/^0/, "0?").replace(":", "[:.]");
+    reply = reply.split(/(?<=[.!?])\s+/).filter((x) => !new RegExp("(^|\\D)" + h + "(\\D|$)").test(x)).join(" ").trim();
+    said.push(soon ? `Уақыт тығыз, сондықтан қазір-ақ ескертемін.` : `Бүгінгі ${old} өтіп кетті, сондықтан ескертуді ${when} ${s.slice(11)} уақытына қойдым.`);
+    return { ...a, at: s };
+  });
+  return { reply: said.length ? [reply, ...new Set(said)].filter(Boolean).join(" ") : reply, actions: acts };
 }
 
 /* WhatsApp-қа хабарлама: жеңіл модель нұсқауды ұмытып, мәтінді reply-ға жазып жібереді. Сондықтан сұрау анықталса,
@@ -369,14 +404,14 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 /** Клиент жауапты алса, жазбаны өшіреді (take). Осы уақытта өшпесе, адам кетіп қалған: телефонға хабарлаймыз */
 const CODE_DAY = Number(Deno.env.get("CODE_LIMIT_DAY") ?? 80);
 const ACK = Number(Deno.env.get("MAESTRO_ACK_MS") ?? 7000);
-type Row = { id: string; email: string; req: { messages: { role: string; content: string }[]; context: string }; tries: number; created_at: string };
+type Row = { id: string; email: string; req: { messages: { role: string; content: string }[]; context: string; prefer?: string }; tries: number; created_at: string };
 async function step(row: Row) {
   const put = (ch: Record<string, unknown>) => admin.from("maestro_replies").update({ ...ch, updated_at: new Date().toISOString() }).eq("id", row.id);
   try {
     const late = Date.now() - new Date(row.created_at).getTime() > 10 * 60e3;
     const now = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
     if (row.tries >= TRIES) throw new Error("айналым бітті");
-    const r = await answer(row.req.messages, row.req.context + (late ? `\n\nМАҢЫЗДЫ: сұрау кезекте тұрды, жауап кеш жазылып жатыр. ҚАЗІРГІ нақты уақыт: ${now}. Жоғарыдағы «қазір» ескірген.` : ""));
+    const r = await answer(row.req.messages, row.req.context + (late ? `\n\nМАҢЫЗДЫ: сұрау кезекте тұрды, жауап кеш жазылып жатыр. ҚАЗІРГІ нақты уақыт: ${now}. Жоғарыдағы «қазір» ескірген.` : ""), row.req.prefer);
     await put({ status: "done", result: r });
     return r;
   } catch (e) {
@@ -414,19 +449,21 @@ async function tell(row: Row) {
 }
 
 /** Модельден жауап алып, тазалайды. ЖИ түгел бос болмаса, қате лақтырады */
-async function answer(msgs: { role: string; content: string }[], ctx: string) {
+async function answer(msgs: { role: string; content: string }[], ctx: string, prefer?: string) {
   const total = msgs.reduce((n, m) => n + m.content.length, 0);
   const last = msgs[msgs.length - 1].content;
   const hint = wantsMessage(msgs) ? MSG_HINT : wantsCode(msgs) ? CODE_HINT : tellsEvent(msgs) ? CHECK_HINT : "";
   const sm = small(ctx, msgs);
-  sm[0].content += hint;
+  // Уақыт ең соңында қайталанады: ұзын контекстің басындағысын модель жиі ұмытады
+  const now = "\n\nҚАЗІР: " + nowText(Date.now());
+  sm[0].content += hint + now;
   const hard = isHard(last, total);
   const res = await llm({
     // Күшті модель 25 с үнсіз тұрса, бос емес деген сөз: келесісіне өтеміз
-    ...(hard ? { onText: () => {}, first: 25e3 } : {}),
+    onText: () => {}, first: hard ? 25e3 : 14e3, again: true, prefer,
     tier: hard ? "smart" : "chat", tag: "chat", json: true, effort: "medium", temperature: 0.5, maxTokens: 6000,
     until: Date.now() + 115e3, each: 50e3,
-    messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx + hint }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
+    messages: [{ role: "system", content: PERSONA + "\n\nКОНТЕКСТ:\n" + ctx + hint + now }, ...msgs.map((m: any) => ({ role: m.role, content: m.content }))],
     small: sm,
   });
   const content = res.text, cut = res.cut;
@@ -455,6 +492,7 @@ async function answer(msgs: { role: string; content: string }[], ctx: string) {
   let fixed = fixMessage(reply, Array.isArray(out.actions) ? out.actions.slice(0, 6) : [], msg);
   // Нақтылау сұрағын қойса, күштеп іске қоспаймыз
   fixed = fixCode(fixed.reply, fixed.actions, !msg && wantsCode(msgs) && !/\?\s*$/.test(fixed.reply), last);
+  fixed = fixTime(fixed.reply, fixed.actions, Date.now());
   const next = Array.isArray(out.next) ? out.next.filter((x: unknown) => typeof x === "string").slice(0, 3) : [];
   return { reply: fixed.reply, actions: fixed.actions, next, cut, model: res.model };
 }
