@@ -9,7 +9,7 @@ import java.util.Locale
 
 /**
  * Бүгінгі істердің бәрі: «Жобаларым» қадамдары ғана емес, ескерткіштер, «Барамын» шаралары, «Өз ісім»,
- * телефон күнтізбесі және Маэстро чатта білген істер. Соңғысын бет береді: setWidget("day", {ck: [{at, about}], open}).
+ * телефон күнтізбесі және Маэстро чатта білген істер. Соңғысын бет береді: setWidget("day", {ck: [{at, about}], tm: {ескерткіш: "HH:MM"}, open}).
  */
 object Today {
     data class Item(val time: String, val title: String)
@@ -30,13 +30,15 @@ object Today {
         val hm = SimpleDateFormat("HH:mm", Locale.US)
         val dow = Calendar.getInstance().apply { timeInMillis = now }.let { (it.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1 }
         val all = mutableListOf<Item>()
+        val times = obj(sp(ctx).getString("w_day", "{}")).optJSONObject("tm")
         arr(sp(ctx).getString("alarms", "[]")).filter { day(it.optLong("at")) == today }.forEach {
             val id = it.optString("id"); val t = it.optString("title")
             when {
                 Regex("^(en-\\d|test|ck\\w+)$").matches(id) -> {}
                 // Шара ескертуінің өзінде «Бүгін 19:00: …» деп тұр. «Ертең …» дегені бүгінгі іс емес
                 id.startsWith("ev-") -> Regex("^Бүгін(?: (\\d{1,2}:\\d{2}))?: (.+)$").find(t)?.let { m -> all += Item(m.groupValues[1], m.groupValues[2]) }
-                else -> all += Item(hm.format(it.optLong("at")), t)
+                // Ескерту оқиғадан бұрын шығады: шолуда оқиғаның өз сағаты тұрады
+                else -> all += Item(times?.optString(id).orEmpty().ifEmpty { hm.format(it.optLong("at")) }, t)
             }
         }
         val cal = obj(try { calendar(ctx) } catch (e: Exception) { null })

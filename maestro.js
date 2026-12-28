@@ -823,8 +823,9 @@
     },
     sync() {
       const t = iso(new Date());
-      // Таңғы шолуға (Today.kt): чаттан білген істер мен мерзімсіз қадамдар саны
-      try { if (window.GroowinApp && window.GroowinApp.setWidget) window.GroowinApp.setWidget('day', JSON.stringify({ ck: checkin.waiting().slice(0, 12).map((x) => ({ at: x.at, about: cut(x.about, 90) })), open: plan.read().filter((x) => !x.done && !x.due).length })); } catch (e) {}
+      // Таңғы шолуға (Today.kt): чаттан білген істер мен мерзімсіз қадамдар саны.
+      // Таңғы 10-ға дейінгі сұрақ көбіне кешегі кеш туралы (checkin.time), оны бүгінгі іс демейміз
+      try { if (window.GroowinApp && window.GroowinApp.setWidget) window.GroowinApp.setWidget('day', JSON.stringify({ tm: store.get('groowin-ev-times', {}), ck: checkin.waiting().filter((x) => new Date(x.at).getHours() >= 10).slice(0, 12).map((x) => ({ at: x.at, about: cut(x.about, 90) })), open: plan.read().filter((x) => !x.done && !x.due).length })); } catch (e) {}
       try { if (window.GroowinApp && window.GroowinApp.setEvening) window.GroowinApp.setWidget('asks', JSON.stringify({ l: this.asks().filter((x) => !x.st && x.at.slice(0, 10) >= t).slice(-15).map((x) => ({ id: x.id, title: cut(x.title, 90), at: x.at })) })); } catch (e) {}
     },
     track(id, title, at) { this.save([...this.asks().filter((x) => x.id !== id), { id, title, at }]); },
@@ -1527,7 +1528,7 @@
         a.at = at;
         if (alarms.can()) {
           const r = alarms.set({ id: 'm' + Date.now() + Math.random().toString(36).slice(2, 5), title: cut(a.title || a.text || 'Ескерткіш', 120), text: cut(a.text || '', 300), at });
-          if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; a.exact = r.exact; if (a.ask !== false) evening.track(r.id, cut(a.title || a.text || 'Ескерткіш', 120), at); } else { a.state = 'err'; a.err = r.error || 'Қойылмады'; }
+          if (r.ok) { a.state = 'done'; a.aid = r.id; a.notif = r.notif; a.exact = r.exact; if (evTime(a)) store.set('groowin-ev-times', Object.fromEntries([...Object.entries(store.get('groowin-ev-times', {})), [r.id, evTime(a)]].slice(-30))); if (a.ask !== false) evening.track(r.id, cut(a.title || a.text || 'Ескерткіш', 120), at); else evening.sync(); } else { a.state = 'err'; a.err = r.error || 'Қойылмады'; }
         } else {
           const t = plan.addTask(`⏰ ${a.title || a.text} (${at.slice(11)})`, at.slice(0, 10), '');
           a.state = t ? 'plan' : 'err'; a.err = t ? '' : 'Қойылмады';
@@ -2025,10 +2026,14 @@
     if (e.target.closest('[data-stop]')) { if (ctl) ctl.abort(); return; }
     const pd = e.target.closest('[data-progdel]');
     if (pd) {
-      // Сөйлесуден айырмасы: код серверден біржола өшеді, сондықтан сұраймыз
-      if (!confirm(`«${pd.dataset.title}» бағдарламасы біржола өшсін бе?`)) return;
+      // Код серверден біржола өшеді, сондықтан екі рет басу арқылы растаймыз (Android WebView-та confirm() сенімсіз)
+      if (!pd.classList.contains('sure')) {
+        pd.classList.add('sure'); pd.textContent = 'Өшіру?';
+        setTimeout(() => { if (pd.isConnected && !pd.disabled) { pd.classList.remove('sure'); pd.textContent = '×'; } }, 4000);
+        return;
+      }
       pd.disabled = true;
-      window.groowinCode.remove(pd.dataset.progdel).then(renderChat, (er) => { pd.disabled = false; alert('Өшпеді: ' + er.message); });
+      window.groowinCode.remove(pd.dataset.progdel).then(renderChat, () => { pd.disabled = false; pd.textContent = 'Өшпеді, қайта бас'; });
       return;
     }
     const hs = e.target.closest('[data-hist]');

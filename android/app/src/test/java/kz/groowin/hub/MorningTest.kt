@@ -43,13 +43,13 @@ class MorningTest {
     @Test fun everySourceOnceSortedByTime() {
         put("plan", JSONArray().put(JSONObject().put("task", "Есеп тапсыру").put("due", day(0))).put(JSONObject().put("task", "Ескі").put("due", day(-2))).put(JSONObject().put("task", "Ертеңгі").put("due", day(1))))
         fun al(id: String, n: Int, hm: String, t: String) = JSONObject().put("id", id).put("at", at(n, hm)).put("title", t)
-        put("alarms", JSONArray().put(al("m1", 0, "15:00", "Дәрігерге бару")).put(al("m2", 1, "15:00", "Ертең")).put(al("en-1", 0, "19:00", "English"))
+        put("alarms", JSONArray().put(al("m1", 0, "14:30", "Дәрігерге бару")).put(al("m2", 1, "15:00", "Ертең")).put(al("en-1", 0, "19:00", "English"))
             .put(al("ck9", 0, "18:30", "Маэстро")).put(al("ev-a-1", 0, "09:00", "Бүгін 19:30: Концерт")).put(al("ev-b-0", 0, "18:00", "Ертең 12:00: Көрме")))
         put("routines", JSONArray().put(JSONObject().put("kind", "todo").put("title", "Кітап оқу").put("time", "20:00").put("on", true))
             .put(JSONObject().put("kind", "todo").put("title", "Өшірулі").put("time", "07:00").put("on", false)).put(JSONObject().put("kind", "news").put("title", "Жаңалық").put("time", "08:00")))
         Today.calendar = { JSONObject().put("events", JSONArray().put(JSONObject().put("title", "Жиналыс").put("start", day(0) + " 09:30"))
             .put(JSONObject().put("title", "Дәрігерге бару").put("start", day(0) + " 15:00")).put(JSONObject().put("title", "Кейін").put("start", day(1) + " 09:30"))).toString() }
-        put("w_day", JSONObject().put("ck", JSONArray().put(JSONObject().put("at", at(0, "18:30")).put("about", "Концерт")).put(JSONObject().put("at", at(0, "15:15")).put("about", "Ашық сабақ"))).put("open", 4))
+        put("w_day", JSONObject().put("tm", JSONObject().put("m1", "15:00")).put("ck", JSONArray().put(JSONObject().put("at", at(0, "18:30")).put("about", "Концерт")).put(JSONObject().put("at", at(0, "15:15")).put("about", "Ашық сабақ"))).put("open", 4))
         assertEquals(listOf("09:30 Жиналыс", "15:00 Дәрігерге бару", "19:30 Концерт", "20:00 Кітап оқу", " Есеп тапсыру", " Ашық сабақ"), Today.items(ctx, System.currentTimeMillis()).map { it.time + " " + it.title })
         assertEquals("Бүгін: 09:30 Жиналыс; 15:00 Дәрігерге бару; 19:30 Концерт; 20:00 Кітап оқу; Есеп тапсыру және тағы 1. Кешіккені: 1.", Today.line(ctx, System.currentTimeMillis()))
     }
