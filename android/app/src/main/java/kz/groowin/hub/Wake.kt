@@ -37,7 +37,7 @@ object Wake {
     fun onOpen(ctx: Context) {
         val late = claim(ctx, 15_000L)
         scheduleAll(ctx)
-        if (late.isNotEmpty()) Thread { deliver(ctx, late, true) }.start()
+        Thread { deliver(ctx, late, true); try { Morning.keep(ctx); Morning.more(ctx) } catch (e: Exception) {} }.start()
     }
 
     /** Google-дың белгісі: дабыл уақытында шықпаған болса, қазір шығарамыз. Телефон сағаты сәл артта болуы мүмкін,

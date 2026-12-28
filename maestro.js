@@ -823,6 +823,8 @@
     },
     sync() {
       const t = iso(new Date());
+      // Таңғы шолуға (Today.kt): чаттан білген істер мен мерзімсіз қадамдар саны
+      try { if (window.GroowinApp && window.GroowinApp.setWidget) window.GroowinApp.setWidget('day', JSON.stringify({ ck: checkin.waiting().slice(0, 12).map((x) => ({ at: x.at, about: cut(x.about, 90) })), open: plan.read().filter((x) => !x.done && !x.due).length })); } catch (e) {}
       try { if (window.GroowinApp && window.GroowinApp.setEvening) window.GroowinApp.setWidget('asks', JSON.stringify({ l: this.asks().filter((x) => !x.st && x.at.slice(0, 10) >= t).slice(-15).map((x) => ({ id: x.id, title: cut(x.title, 90), at: x.at })) })); } catch (e) {}
     },
     track(id, title, at) { this.save([...this.asks().filter((x) => x.id !== id), { id, title, at }]); },
@@ -913,6 +915,7 @@
     },
     // Телефон: күтіп тұрғандарына дабыл қойылады, болдырылмаса не сұралып қойса алынады
     arm() {
+      evening.sync();
       if (!alarms.can()) return;
       const was = store.get(this.ARM, {}), now = {};
       const p = (n) => String(n).padStart(2, '0');
@@ -1456,7 +1459,7 @@
     const l = window.groowinCode ? window.groowinCode.recent() : [];
     if (!l.length) return '';
     const st = { running: 'жазылып жатыр', wait: 'кезекте', error: 'шықпады' };
-    return `<div class="m-hist"><p class="m-mem-title">Бағдарламаларым</p><ul>${l.slice(0, 5).map((x) => `<li><button type="button" data-code="${esc(x.id)}" data-title="${esc(x.title || '')}"><span>${esc(x.title || 'Бағдарлама')}</span><time>${esc(st[x.status] || '')}</time></button></li>`).join('')}</ul></div>`;
+    return `<div class="m-hist"><p class="m-mem-title">Бағдарламаларым</p><ul>${l.slice(0, 5).map((x) => `<li><button type="button" data-code="${esc(x.id)}" data-title="${esc(x.title || '')}"><span>${esc(x.title || 'Бағдарлама')}</span><time>${esc(st[x.status] || '')}</time></button><button type="button" class="x" data-progdel="${esc(x.id)}" data-title="${esc(x.title || 'Бағдарлама')}" aria-label="${esc(x.title || 'Бағдарлама')}: өшіру">×</button></li>`).join('')}</ul></div>`;
   }
   function histHtml() {
     const list = archive().filter((x) => !(sess && x.id === sess.id));
@@ -2020,6 +2023,14 @@
       return;
     }
     if (e.target.closest('[data-stop]')) { if (ctl) ctl.abort(); return; }
+    const pd = e.target.closest('[data-progdel]');
+    if (pd) {
+      // Сөйлесуден айырмасы: код серверден біржола өшеді, сондықтан сұраймыз
+      if (!confirm(`«${pd.dataset.title}» бағдарламасы біржола өшсін бе?`)) return;
+      pd.disabled = true;
+      window.groowinCode.remove(pd.dataset.progdel).then(renderChat, (er) => { pd.disabled = false; alert('Өшпеді: ' + er.message); });
+      return;
+    }
     const hs = e.target.closest('[data-hist]');
     if (hs) { restore(hs.dataset.hist); return; }
     const hd = e.target.closest('[data-histdel]');
@@ -2296,6 +2307,7 @@
   }
   window.addEventListener('hashchange', hashOpen);
   evening.sync();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) evening.sync(); });
   hashOpen();
   if (habit.H) {
     habit.H.start();

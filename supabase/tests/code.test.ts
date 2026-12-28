@@ -93,6 +93,14 @@ Deno.test("өзгерту, сақтау, қайтару, бөгде бағдар
   assertEquals([g.d.status, g.d.draft, g.d.plan, g.d.code], ["running", "<ht", "көк фон", undefined]);
 });
 
+Deno.test("өшіру: тек иесінің жазбасы, бөтен не жоқ нөмір 404", opt, async () => {
+  const d = await run({ op: "del", id: ID }, { row: row() }), c = d.calls.find((x) => x.m === "DELETE")!;
+  assertEquals(d.d, { ok: true });
+  assert(c.url.includes("id=eq." + ID) && c.url.includes("email=eq."));
+  const no = await run({ op: "del", id: ID }, {});
+  assert(!no.calls.some((x) => x.m === "DELETE") && !!no.d.error);
+});
+
 Deno.test("үзілген жерінен жалғасады, тіл мен жоспар танылады", opt, async () => {
   assertEquals(join("a = 1;", " b = 2;"), "a = 1; b = 2;");
   assertEquals(join("function draw() { ctx", "```html\nfunction draw() { ctx.fill() }"), "function draw() { ctx.fill() }");

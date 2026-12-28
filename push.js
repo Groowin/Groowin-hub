@@ -128,6 +128,37 @@
     askNotify: enable,
   };
 
+  /* ---------- Үй экранына қосу ---------- */
+  // iOS сайтқа өзін орнатуға рұқсат бермейді (Android-тағы «Орнату» терезесі жоқ), сондықтан жолын көрсетеміз.
+  // Үй экранындағы хаб Safari-дегі кіруді көрмейді: карточка кіруден БҰРЫН шығады, әйтпесе адам екі рет кіреді
+  const ADD = 'groowin-ios-add';
+  const SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M8 7l4-4 4 4M8 10.5H6v10h12v-10h-2"/></svg>', PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>';
+  function guide() {
+    let d = document.getElementById('ios-add');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'ios-add'; d.className = 'sheet ios-add'; d.setAttribute('aria-labelledby', 'ios-add-t');
+      const inner = !/Safari\//.test(navigator.userAgent); // Instagram, Telegram т.б. ішіндегі браузер орната алмайды
+      d.innerHTML = `<div class="sheet-head"><h2 id="ios-add-t">Groowin-ді iPhone-ға орнат</h2></div>${inner
+        ? '<p>Алдымен осы бетті Safari-де аш: ⋯ не компас белгісі → «Safari-де ашу».</p>'
+        : `<ol><li>${SHARE}<span>«Бөлісу» белгісін бас. Көрінбесе, алдымен ⋯ бас</span></li><li>${PLUS}<span>«На экран „Домой“» (Add to Home Screen) таңда</span></li><li><img src="icons/icon-192.png" alt="" width="26" height="26"><span>«Добавить» бас та, жаңа белгішеден аш</span></li></ol>`}
+        <button type="button" class="btn btn-ink" data-ios-close>Түсіндім</button>`;
+      document.body.append(d);
+      d.addEventListener('close', () => wr(ADD, Date.now()));
+    }
+    if (!d.open) d.showModal();
+  }
+  if (!home()) {
+    const start = () => {
+      const b = document.getElementById('install');
+      if (b) { b.hidden = false; b.addEventListener('click', guide); }
+      // Өзі екі аптада бір реттен жиі шықпайды; Google-дан қайтқан сәтте кедергі жасамайды
+      if (Date.now() - rd(ADD, 0) > 14 * DAY && !/access_token=|error=/.test(location.hash)) setTimeout(() => { if (!document.querySelector('dialog[open]')) guide(); }, 1200);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
+    document.addEventListener('click', (e) => { if (e.target.closest('[data-ios-close]')) document.getElementById('ios-add').close(); else if (e.target.closest('[data-ios-add]')) guide(); });
+  }
+
   const button = '<button type="button" class="conn-btn" data-push-on>Қосу</button>';
   /** Профильдегі «Хабарландыру» жолы */
   function row(icon) {
@@ -135,8 +166,8 @@
     const bad = rd(KEY, {}).bad, fail = err || (bad && can() && !denied ? 'Apple қабылдамады: ' + bad : '');
     const sub = fail && !busy ? `Қосылмады: ${fail}` : busy ? 'Қосылып жатыр' : on() ? 'Маэстро уақытында хабарлайды'
       : can() ? (denied ? 'iPhone баптауы → Хабарландыру → Groowin → рұқсат бер' : 'Еске салу мен дайын жауап хабарлама болып келеді')
-      : home() ? 'iOS 16.4 не одан жаңасы керек' : 'Safari-де «Бөлісу» → «Үй экранына қосу» (На экран «Домой»), сосын сол белгішеден аш';
-    const tail = busy ? '' : on() && !fail ? '<span class="conn-on">қосулы</span>' : can() && !denied ? button : '';
+      : home() ? 'iOS 16.4 не одан жаңасы керек' : 'Алдымен хабты үй экранына қос';
+    const tail = busy ? '' : on() && !fail ? '<span class="conn-on">қосулы</span>' : can() && !denied ? button : !home() ? '<button type="button" class="conn-btn" data-ios-add>Қалай?</button>' : '';
     return `<li class="conn-row conn-health"><span class="conn-ic">${icon}</span><span class="conn-txt"><b>Хабарландыру</b><small>${sub.replace(/[&<>]/g, '')}</small></span>${tail || '<span></span>'}</li>`;
   }
   /** «Күнделікті» тізімінің басында: әлі қосылмаса ғана */

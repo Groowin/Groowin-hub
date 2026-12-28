@@ -26,6 +26,7 @@ class UpdateJob : JobService() {
         Thread {
             try { Wake.run(applicationContext, false) } catch (e: Exception) {}
             try { Push.upload(applicationContext) } catch (e: Exception) {}
+            try { Morning.keep(applicationContext); Morning.more(applicationContext) } catch (e: Exception) {}
             if (!Wake.isBackup(p.jobId)) try { Updates.check(applicationContext) } catch (e: Exception) {}
             jobFinished(p, false)
         }.start()

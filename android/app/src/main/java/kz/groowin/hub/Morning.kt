@@ -8,7 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import org.json.JSONArray
+import android.content.SharedPreferences
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -16,7 +16,7 @@ import java.util.Calendar
 
 /**
  * Таңғы шолу: күн сайын ~06:10-да бір хабарлама. Ішінде: ауа райы, бүгінгі жоспар,
- * мереке не тарихи күн, жақын мерекеге дейінгі күн саны, жұмада демалыстағы шаралар (CityEvents.kt). Сайт ауа райы қаласын
+ * (Today.kt), мереке не тарихи күн, жақын мерекеге дейінгі күн саны, жұмада демалыстағы шаралар (CityEvents.kt). Сайт ауа райы қаласын
  * GroowinApp.setWidget("geo", {lat,lon,city}) арқылы береді. Рұқсат/интернет жоқ болса,
  * ауа райынсыз да шығады. Дабылды қайта қою және келмей қалғанын табу — Wake.kt.
  */
@@ -109,50 +109,57 @@ object Morning {
         else -> "найзағай"
     }
 
-    /** Ауа райы жолы; желі жоқ болса null */
-    fun weather(sp: android.content.SharedPreferences): String? {
-        var lat = 51.2333; var lon = 51.3667; var city = "Орал"
-        try {
-            val g = JSONObject(sp.getString("w_geo", "") ?: "")
-            lat = g.getDouble("lat"); lon = g.getDouble("lon"); city = g.optString("city", city)
-        } catch (e: Exception) {}
+    /** Тестте желінің орнына қойылады */
+    internal var load: (String) -> String = { u ->
+        val con = URL(u).openConnection() as HttpURLConnection
+        con.connectTimeout = 6000; con.readTimeout = 6000
+        con.inputStream.bufferedReader().use { it.readText() }
+    }
+
+    private fun place(sp: SharedPreferences): Triple<Double, Double, String> = try {
+        val g = JSONObject(sp.getString("w_geo", "") ?: "")
+        Triple(g.getDouble("lat"), g.getDouble("lon"), g.optString("city", "Орал"))
+    } catch (e: Exception) { Triple(51.2333, 51.3667, "Орал") }
+
+    /** Болжамды 4 күнге алып, сақтап қоямыз: түнде телефонның интернеті өшіп тұрса да, таңда ауа райы болады */
+    private fun forecast(sp: SharedPreferences): Boolean {
+        val (lat, lon, city) = place(sp)
         return try {
-            val u = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&timezone=auto&forecast_days=1" +
-                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max"
-            val con = URL(u).openConnection() as HttpURLConnection
-            con.connectTimeout = 6000; con.readTimeout = 6000
-            val d = JSONObject(con.inputStream.bufferedReader().use { it.readText() }).getJSONObject("daily")
-            val code = d.getJSONArray("weather_code").getInt(0)
-            val hi = Math.round(d.getJSONArray("temperature_2m_max").getDouble(0)).toInt()
-            val lo = Math.round(d.getJSONArray("temperature_2m_min").getDouble(0)).toInt()
-            val rain = d.getJSONArray("precipitation_probability_max").optInt(0, 0)
-            val wind = Math.round(d.getJSONArray("wind_speed_10m_max").getDouble(0)).toInt()
+            val d = JSONObject(load("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&timezone=auto&forecast_days=4" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max")).getJSONObject("daily")
+            sp.edit().putString("wx", JSONObject().put("city", city).put("at", System.currentTimeMillis()).put("daily", d).toString()).apply()
+            true
+        } catch (e: Exception) { false }
+    }
+
+    /** Фондық тексеру (30 минут сайын): қор 5 сағаттан ескі болса, жаңартамыз */
+    fun keep(ctx: Context) {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val o = try { JSONObject(sp.getString("wx", "{}")!!) } catch (e: Exception) { JSONObject() }
+        if (o.optString("city") != place(sp).third || System.currentTimeMillis() - o.optLong("at") > 5 * 3600_000L) forecast(sp)
+    }
+
+    /** Ауа райы жолы. Желі жоқ болса, сақталған болжам; ол да жоқ болса null */
+    fun weather(sp: SharedPreferences): String? {
+        forecast(sp)
+        return try {
+            val o = JSONObject(sp.getString("wx", "{}")!!); val city = place(sp).third
+            if (o.getString("city") != city) return null
+            val d = o.getJSONObject("daily"); val days = d.getJSONArray("time")
+            val n = (0 until days.length()).first { days.getString(it) == ymd(Calendar.getInstance()) }
+            val code = d.getJSONArray("weather_code").getInt(n)
+            val hi = Math.round(d.getJSONArray("temperature_2m_max").getDouble(n)).toInt()
+            val lo = Math.round(d.getJSONArray("temperature_2m_min").getDouble(n)).toInt()
+            val rain = d.getJSONArray("precipitation_probability_max").optInt(n, 0)
+            val wind = Math.round(d.getJSONArray("wind_speed_10m_max").getDouble(n)).toInt()
             val tip = when {
-                rain >= 60 -> " Қолшатыр ала шық."
+                rain >= 60 && hi > 0 -> " Қолшатыр ала шық."
                 hi <= -10 -> " Жылы киін."
                 hi >= 30 -> " Су ішуді ұмытпа."
                 else -> ""
             }
             "$city: ${wmo(code)}, ${lo}…${hi}°, жауын ықтималдығы $rain%, жел $wind км/сағ.$tip"
         } catch (e: Exception) { null }
-    }
-
-    private fun planLine(sp: android.content.SharedPreferences, today: String): String {
-        val list = try { JSONArray(sp.getString("plan", "[]")) } catch (e: Exception) { JSONArray() }
-        val now = mutableListOf<String>()
-        var late = 0
-        for (i in 0 until list.length()) {
-            val o = list.optJSONObject(i) ?: continue
-            val due = o.optString("due")
-            if (due == today) now.add(o.optString("task")) else if (due.isNotEmpty() && due < today) late++
-        }
-        return when {
-            now.isEmpty() && late == 0 -> "Бүгінге жоспар бос: Маэстромен күн жоспарын құр."
-            else -> buildString {
-                if (now.isNotEmpty()) append("Бүгін ${now.size} қадам: ${now.take(3).joinToString(" · ")}.")
-                if (late > 0) { if (isNotEmpty()) append(' '); append("Кешіккені: $late.") }
-            }
-        }
     }
 
     /** Жақын 7 күндегі мереке: «N күннен кейін …» */
@@ -172,24 +179,38 @@ object Morning {
         val today = ymd(c)
         if (sp.getString("morning_told", "") == today || ymd(Calendar.getInstance().apply { timeInMillis = at }) != today) return
 
-        val k = key(c)
-        fun text(w: String?, ev: String? = null) = listOfNotNull(
-            HOLIDAYS[k]?.let { "🎉 Бүгін: $it" }, HISTORY[k]?.let { "📜 Тарихта бүгін: $it" }, w?.let { "🌤 $it" },
-            "📅 " + planLine(sp, today), ev, if (HOLIDAYS[k] == null) upcoming(c)?.let { "⏳ $it" } else null
-        ).joinToString("\n")
-
         val title = "Қайырлы таң! ${c.get(Calendar.DAY_OF_MONTH)} ${MONTH[c.get(Calendar.MONTH)]}"
         val id = Inbox.id(KEY, at)
         // Алдымен өзі шығады, ауа райы кейін дыбыссыз қосылады: желі баяу не телефон бізді тоқтатса да, хабарлама қалады
-        Inbox.put(ctx, id, at, title, text(null), "#plan")
-        if (!quiet) notify(ctx, id, title, text(null), false)
-        sp.edit().putString("morning_told", today).apply()
+        val first = text(ctx, c, null)
+        Inbox.put(ctx, id, at, title, first, "#plan")
+        if (!quiet) notify(ctx, id, title, first, false)
+        sp.edit().putString("morning_told", today).putString("morning_wait", JSONObject().put("day", today).put("at", at).put("title", title).toString()).apply()
+        more(ctx)
+    }
+
+    private fun text(ctx: Context, c: Calendar, w: String?, ev: String? = null): String {
+        val k = key(c)
+        return listOfNotNull(
+            HOLIDAYS[k]?.let { "🎉 Бүгін: $it" }, HISTORY[k]?.let { "📜 Тарихта бүгін: $it" }, w?.let { "🌤 $it" },
+            "📅 " + Today.line(ctx, c.timeInMillis), ev, if (HOLIDAYS[k] == null) upcoming(c)?.let { "⏳ $it" } else null
+        ).joinToString("\n")
+    }
+
+    /** Ауа райын шолуға қосады. Таңда алынбаса, фондық тексеру түске дейін қайталап көреді (UpdateJob) */
+    fun more(ctx: Context) {
+        val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val o = try { JSONObject(sp.getString("morning_wait", "")!!) } catch (e: Exception) { return }
+        val c = Calendar.getInstance()
+        if (o.optString("day") != ymd(c) || System.currentTimeMillis() - o.optLong("at") > 6 * 3600_000L) { sp.edit().remove("morning_wait").apply(); return }
         val w = weather(sp)
         val ev = if (c.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY) CityEvents.weekend(sp, c) else null
+        if (w != null) sp.edit().remove("morning_wait").apply()
         if (w == null && ev == null) return
-        Inbox.put(ctx, id, at, title, text(w, ev), "#plan")
+        val id = Inbox.id(KEY, o.optLong("at")); val title = o.optString("title"); val t = text(ctx, c, w, ev)
+        Inbox.put(ctx, id, o.optLong("at"), title, t, "#plan")
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-        if (!quiet && nm.activeNotifications.any { it.id == 9103 }) notify(ctx, id, title, text(w, ev), true)
+        if (nm.activeNotifications.any { it.id == 9103 }) notify(ctx, id, title, t, true)
     }
 
     private fun notify(ctx: Context, id: String, title: String, text: String, update: Boolean) {

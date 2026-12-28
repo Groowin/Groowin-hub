@@ -1200,7 +1200,7 @@ time.late { color: var(--accent-coral) !important; font-weight: 600; }
 .m-down svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- Есік: хаб жабық, тек рұқсат берілгендер (gate.js) ---------- */
-html.gate-lock body > *:not(#gate):not(script):not(svg) { display: none !important; }
+html.gate-lock body > *:not(#gate):not(#ios-add):not(script):not(svg) { display: none !important; }
 .gate { position: fixed; inset: 0; z-index: 1000; overflow-y: auto; min-height: 100dvh; display: grid; place-items: center; padding: 2rem 1.25rem calc(2rem + env(safe-area-inset-bottom)); background: var(--bg); }
 .gate-card { width: min(100%, 27rem); display: grid; justify-items: center; gap: 1rem; text-align: center; animation: rise .5s ease both; }
 .gate-mark svg { width: 128px; height: 128px; }
@@ -1490,3 +1490,12 @@ p.m-habit { font-weight: 500; }
 }
 @media (prefers-reduced-motion: reduce) { .m-say[data-st="load"] .w { animation: none; } }
 @media (max-width: 27rem) { .m-head .mq-text { display: none; } .m-head .m-quota { padding-right: 0; } }
+
+/* iPhone: үй экранына қосу жолы (push.js) */
+.ios-add ol { list-style: none; margin: 0 0 1.2rem; padding: 0; display: grid; gap: .9rem; }
+.ios-add li { display: grid; grid-template-columns: 30px 1fr; gap: .8rem; align-items: center; line-height: 1.4; }
+.ios-add svg { width: 28px; height: 28px; fill: none; stroke: var(--accent-blue); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ios-add img { border-radius: 6px; }
+.ios-add p { margin: 0 0 1.2rem; line-height: 1.5; }
+.ios-add .btn { width: 100%; justify-content: center; }
+html.gate-lock #ios-add:not([open]) { display: none !important; }

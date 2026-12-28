@@ -77,7 +77,9 @@
       if (!h.notif) out.push(['notif', 'Хабарландыруға рұқсат']);
       else if (h.off && h.off.length) out.push(['notif', `Өшіп тұр: ${h.off.join(', ')}`]);
       if (!h.exact) out.push(['exact', 'Дәл уақыт']);
-      if (h.limited || (!good && (!h.power || (h.xiaomi && p && missed)))) out.push(['battery', 'Батарея шектеусіз']);
+      // Google белгісі бұрын жеткен, бірақ кейін бір хабарлама қалып қойса, телефон қосымшаны ұйықтатып тастаған
+      const slept = log.some((m) => m.s === 'miss' && m.at > Date.now() - 3 * 864e5 && log.some((x) => x.s === 'push' && (x.t || x.at) < m.at));
+      if (h.limited || (slept && !h.power) || (!good && (!h.power || (h.xiaomi && p && missed)))) out.push(['battery', 'Батарея шектеусіз']);
       if (h.xiaomi && !good && (!p || missed)) out.push(['autostart', 'Автоқосылу: тізімнен Groowin-ді қос']);
       return out;
     },

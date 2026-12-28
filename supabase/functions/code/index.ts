@@ -218,6 +218,10 @@ export async function handle(req: Request): Promise<Response> {
     return json({ id: row.id, title: row.title, status: row.status, ver: row.ver, plan: row.plan, draft: row.draft, kind: row.job?.kind, next_at: row.next_at, error: row.error, tries: row.tries });
   }
   if (op === "ok") { await T().update({ ok: true }).eq("id", row.id).eq("ver", Number(b.ver) || 0); return json({ ok: true }); }
+  if (op === "del") {
+    const { error } = await T().delete().eq("id", row.id).eq("email", email);
+    return error ? json({ error: "Өшпеді" }, 500) : json({ ok: true });
+  }
   if (op === "cancel") {
     if (busy) await put({ status: row.code ? "done" : "error", job: null, draft: "", error: row.code ? "" : "Тоқтатылды" });
     return json(pub({ ...row, status: row.code ? "done" : "error", error: row.code ? "" : "Тоқтатылды" }));

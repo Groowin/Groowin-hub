@@ -441,5 +441,10 @@
     return l;
   }
   const status = (id) => call({ op: 'get', id, light: true });
-  window.groowinCode = { recent, refresh, status, start, open, close, isOpen: () => dlg.open, wide };
+  async function remove(id) {
+    await call({ op: 'del', id }).catch((e) => { if (e.status !== 404) throw e; }); // басқа құрылғыда өшіп қойған
+    try { localStorage.setItem(LIST, JSON.stringify(recent().filter((x) => x.id !== id))); } catch (e) {}
+    listAt = Date.now();
+  }
+  window.groowinCode = { recent, refresh, remove, status, start, open, close, isOpen: () => dlg.open, wide };
 })();
