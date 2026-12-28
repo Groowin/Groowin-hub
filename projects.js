@@ -23,6 +23,7 @@ window.GROOWIN_PROJECTS = [
   { id: 'physics', title: 'PhysicsLab', desc: 'Виртуалды физика зертханасы: 7–11 сынып тақырыптары, әр тақырыпқа 3D тәжірибе', url: 'https://groowin.github.io/groowin-site/Physics-virtual/PhysicsLab.html', icon: 'atom', stage: 'main', source: { repo: 'Groowin/groowin-site', path: 'Physics-virtual' } },
   { id: 'unem', title: 'Үнем', desc: 'Ақшаң қайда кететінін бақылап, үнемдеуге көмектеседі', url: 'https://groowin.github.io/aqsha-qayda/', icon: 'jar', stage: 'main', source: { repo: 'Groowin/groowin.github.io', path: 'aqsha-qayda' }, android: { package: 'kz.unem.app', apk: 'https://github.com/Groowin/unem-android/releases/download/latest/Unem.apk', release: 'Groowin/unem-android' } },
   { id: 'english', title: 'Groowin English', desc: 'Американдық ағылшын: 1000 сөз, 14 грамматика сабағы, Маэстромен жаттығу', url: 'https://groowin.github.io/Groowin-hub/english/', icon: 'speech', stage: 'main' },
+  { id: 'ubt', title: 'ҰБТ физика', desc: 'ҰБТ-ға физикадан дайындық: тақырыптар картасы, тәжірибе, есептер', url: 'https://groowin.github.io/groowin-site/UBT-Groowin/', icon: 'ubt', stage: 'beta', source: { repo: 'Groowin/groowin-site', path: 'UBT-Groowin' } },
 ];
 
 /* Groowin хабының өз Android қосымшасы: жаңа нұсқасын тексеру үшін */
