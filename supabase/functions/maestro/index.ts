@@ -263,6 +263,13 @@ export function tellsEvent(msgs: { role: string; content: string }[]): boolean {
   return when && /сабақ|жиналыс|емтихан|экзамен|кездес|сынақ|байқау|олимпиада|жарыс|сапар|ұшам|ұшып|дәрігер|сұхбат|собеседован|қорға|таныстыр|презентац|тойға|той бар|концерт|урок|встреч|совещан|тапсырам|өткіземін|өтемін|сөйлеймін|семинар|курс/.test(q);
 }
 const CHECK_HINT = '\n\nАДАМ АЛДАҒЫ ОҚИҒАСЫН АЙТЫП ОТЫР: ережеге сай болса, checkin қосуды ұмытпа (оқиға біткен соң өзің сұрайсың, нақты әрі бұрынғыларға ұқсамайтын сұрақпен).';
+/* Баға не жұмыс уақыты: жеңіл модель «сайтынан қара» деп қайтармай, өзі іздесін. Құрал нәтижесі келген соң қайталанбайды */
+export function wantsPrice(msgs: { role: string; content: string }[]): boolean {
+  const q = (msgs.at(-1)?.content || "").toLowerCase().slice(0, 600);
+  if (q.startsWith("құрал нәтижесі") || /бағасы?н?\s*(қой|шығар|төмен)|бағалау|есеп(ті|те)/.test(q)) return false;
+  return /баға(сы|сын|сында|лары)?(?![\p{L}])|қанша тұрады|неше теңге|қаншадан|(неше|қай уақыт|қашан)\S*\s+(ашыла|жабыла|жұмыс істе)|жұмыс уақыты|сколько стоит|цен[аыу](?![\p{L}])|режим работы|часы работы/u.test(q);
+}
+const PRICE_HINT = '\n\nАДАМ БАҒА НЕ ЖҰМЫС УАҚЫТЫН СҰРАП ТҰР: «сайтынан қара» деп қайтарма. Қазір actions ішіне тек {"do":"tool","name":"web_search","args":{"query":"<орысша: мекеме, қызмет, қала, цена>"}} қос, reply — бір қысқа сөйлем. Қалған әрекетті (мерзім, ескерту) нәтиже келген соң толық жауаппен бірге жасайсың. Мекеме мен қала контексттен не ЕСІМДЕ-ден белгілі болса, сұрама.';
 export function fixMessage(reply: string, actions: any[], want: boolean): { reply: string; actions: any[] } {
   const acts = actions.map((a) => {
     if (!a || typeof a !== "object") return a;
@@ -452,7 +459,7 @@ async function tell(row: Row) {
 async function answer(msgs: { role: string; content: string }[], ctx: string, prefer?: string) {
   const total = msgs.reduce((n, m) => n + m.content.length, 0);
   const last = msgs[msgs.length - 1].content;
-  const hint = wantsMessage(msgs) ? MSG_HINT : wantsCode(msgs) ? CODE_HINT : tellsEvent(msgs) ? CHECK_HINT : "";
+  const hint = wantsMessage(msgs) ? MSG_HINT : wantsCode(msgs) ? CODE_HINT : tellsEvent(msgs) ? CHECK_HINT : wantsPrice(msgs) ? PRICE_HINT : "";
   const sm = small(ctx, msgs);
   // Уақыт ең соңында қайталанады: ұзын контекстің басындағысын модель жиі ұмытады
   const now = "\n\nҚАЗІР: " + nowText(Date.now());

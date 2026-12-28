@@ -98,6 +98,11 @@ Deno.test({ ...o, name: "өтіп кеткен уақытқа ескерту қ�
   assertEquals(f({ do: "plan_add", due: "2026-12-27" }, "Жақсы.").reply, "Жақсы.");
   assertEquals(maestro.nowText(now), "2026-12-28 15:18, дүйсенбі");
 } });
+Deno.test({ ...o, name: "баға сұрағы танылады, құрал нәтижесінен кейін қайталанбайды", fn: () => {
+  const w = (content: string) => maestro.wantsPrice([{ role: "user", content }]);
+  for (const x of ["Оған натощак бару керек қо) бағасында қарау керек", "Рентген қанша тұрады?", "Олимп нешеде ашылады", "сколько стоит анализ", "Дәріхананың жұмыс уақыты"]) assert(w(x), x);
+  for (const x of ["ҚҰРАЛ НӘТИЖЕСІ web_search: бағасы 3000", "оқушыны бағалау критерийі", "Ертең сабақ бар", "центр қайда"]) assert(!w(x), x);
+} });
 Deno.test({ ...o, name: "қиын сұрақты тану", fn: () => { assert(maestro.isHard("Мына есепті шеш", 20) && maestro.isHard("Неге аспан көк?", 20) && !maestro.isHard("Рақмет, жарайсың", 20)); } });
 Deno.test({ ...o, name: "зерттеу: фондық тапсырма дайын болады, ойдан шыққан сан мен Threads жоқ", fn: async () => {
   const a = await (await research.handle(req({ question: "Оралдағы IT лицей туралы", bg: true }))).json();
