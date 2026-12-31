@@ -12,7 +12,7 @@
   <link rel="preload" href="fonts/geologica-cyr.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/onest-cyr.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
-  <script src="theme.js"></script>
+  <script src="theme.js" data-hub></script>
   <script src="gate.js"></script>
 </head>
 <body>
@@ -76,6 +76,9 @@
       </button>
     </div>
   </header>
+
+    <!-- Маэстроның хаты: жаңа мүмкіндік туралы бір рет (robot.js) -->
+    <aside class="letter" id="letter" aria-label="Маэстродан хат" hidden></aside>
 
     <section class="intro">
       <h1>Барлық жобаң бір жерде</h1>
@@ -217,6 +220,7 @@
         <span class="acc-who"><span id="acc-name"></span><span id="acc-mail"></span></span>
       </div>
       <div class="acc-theme"><span>Жүйе</span><div class="themes"></div></div>
+      <div class="scenes"></div>
       <p class="sheet-note" id="acc-sync">Синхрондалды.</p>
       <button class="btn" id="acc-out" type="button">Шығу</button>
     </div>

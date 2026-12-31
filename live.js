@@ -202,6 +202,7 @@
     paint();
   }
   window.groowinBell = { open: openBell, paint };
+  window.groowinToast = showToast;
 
   document.addEventListener('click', (e) => {
     const up = e.target.closest('[data-update]');

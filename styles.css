@@ -1569,3 +1569,79 @@ html.gate-lock #ios-add:not([open]) { display: none !important; }
 .rb.big.night:not(.jump, .spin, .dance, .conduct, .shy, .peek) .rb-head { animation: rb-nod 3.4s ease-in-out infinite; }
 .rb.big.night:not(.jump, .spin, .dance, .conduct, .shy, .peek) .rb-zzz { animation: rb-notes 3.2s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .rb *, .rb svg, .m-hello-say.pop { animation: none !important; } }
+
+/* ---------- Көрініс: артта тірі 3D әлем (scenes.js), алдында шыны беттер ---------- */
+[data-scene] { --bg: #D3DFE8; --paper: #F8FAFC; --ink: #13202C; --on-ink: #FFFFFF; --graphite: #465664; --line: #CDD9E2; --wash: #DCE6ED; --glow: #C4232E; --s1: #CAD9E4; --s2: #E3E2DD; --edge: rgb(255 255 255 / .75); }
+[data-scene="sea"] { --bg: #C9DEE6; --glow: #0B6E8C; --s1: #A9D0E6; --s2: #1D5E7C; }
+[data-scene="air"] { --bg: #D5E0D6; --glow: #0A7694; --s1: #A6C5DE; --s2: #93A877; }
+[data-scene][data-theme="black"] { --bg: #0D1233; --paper: #171C42; --ink: #FFF7EC; --on-ink: #1B1B3C; --graphite: #C3C1D8; --line: #333A6B; --wash: #2A3060; --glow: #FFB65C; --s1: #1B1343; --s2: #1A2258; --edge: rgb(255 214 170 / .26); }
+[data-scene="sea"][data-theme="black"] { --bg: #110F2B; --paper: #1D1A3F; --line: #3B3563; --wash: #302B57; --s1: #221C40; --s2: #14122F; }
+[data-scene="air"][data-theme="black"] { --bg: #191639; --paper: #221E4A; --line: #413A70; --wash: #352F61; --s1: #22245C; --s2: #2A2150; }
+/* Көрініс жүктелгенше не WebGL болмаса, аспанның өзі тұрады */
+[data-scene] body { background: linear-gradient(var(--s1), var(--s2) 70vh) no-repeat var(--bg); background-size: 100% 100vh; background-attachment: fixed; }
+.scene { position: fixed; left: 0; top: 0; z-index: -1; width: 100%; pointer-events: none; opacity: 0; transition: opacity .9s ease; }
+.scene.on { opacity: 1; }
+.scene-veil { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(transparent 46%, color-mix(in srgb, var(--bg) 62%, transparent) 74%, color-mix(in srgb, var(--bg) 86%, transparent)); }
+.scene-veil::after { content: ''; position: absolute; inset: 0; background: var(--bg); opacity: calc(var(--k, 0) * .72); }
+
+/* Тақырып аспанда тұрады, астынан көрініс ашық қалады, карточкалар төменнен шығады */
+[data-scene] .intro { box-sizing: border-box; min-height: calc(60vh - 5rem); min-height: calc(60svh - 5rem); padding-block: 1.5rem 1rem; }
+[data-scene] .intro p { margin-top: .5rem; font-size: 1rem; color: color-mix(in srgb, var(--ink) 78%, transparent); }
+[data-scene] :is(.top, main) :is(.tile, .chip, .find-open, .icon-btn, .themes, .winter, .update-bar) {
+  background-color: color-mix(in srgb, var(--paper) 64%, transparent);
+  border: 1px solid var(--edge);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25); backdrop-filter: blur(14px) saturate(1.25);
+}
+[data-scene] .update-bar { color: var(--ink); }
+[data-scene] main :is(a.tile, .chip):hover { border-color: var(--glow); }
+[data-scene] a.tile:is(:hover, :focus-visible) .go { background: var(--glow); border-color: var(--glow); }
+[data-scene] :is(.intro h1, .intro p, .shelf h2, .shelf-head p) { text-shadow: 0 0 18px color-mix(in srgb, var(--bg) 80%, transparent); }
+[data-scene] .link-btn { color: color-mix(in srgb, var(--ink) 82%, transparent); }
+@media (max-height: 700px) and (max-width: 30rem) { [data-scene] .intro p { display: none; } }
+[data-scene] .tile-desc, [data-scene] .chip-sub { color: color-mix(in srgb, var(--ink) 76%, transparent); }
+[data-scene] .brand-swash path { stroke: var(--glow); }
+/* Баяу телефон: бұлдыр шынысыз, түсі қоюырақ */
+[data-scene][data-lite] :is(.top, main) :is(.tile, .chip, .find-open, .icon-btn, .themes, .winter, .update-bar) { background-color: color-mix(in srgb, var(--paper) 88%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Профильдегі көрініс таңдау */
+.scenes { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin: 0 0 1.1rem; }
+.scenes button { display: grid; gap: .4rem; min-width: 0; padding: 0; border: 0; background: none; color: var(--graphite); font: 500 .8125rem/1.2 var(--text); cursor: pointer; }
+.scenes svg { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); transition: transform .12s ease; }
+.scenes button:active svg { transform: scale(.96); }
+.scenes button[aria-checked="true"] { color: var(--ink); }
+.scenes button[aria-checked="true"] svg { outline: 2px solid var(--ink); outline-offset: 2px; }
+.scenes svg { --sky: #BFD6E6; --gr: #F4F7F9; --tr: #45605A; --rd: #C02631; --sl: #FFFFFF; --hl: #17324A; background: var(--sky); }
+[data-theme="black"] .scenes svg { --sky: #4B2A4E; --gr: #232C6B; --tr: #0C1032; --rd: #4A2A2E; --sl: #F0C0A8; --hl: #14163A; }
+.scenes [data-scene-set=""] svg { --sky: var(--bg); --gr: var(--bg); }
+.scenes [data-scene-set="sea"] svg { --gr: #1F7391; } .scenes [data-scene-set="air"] svg { --gr: #8FA870; }
+[data-theme="black"] .scenes [data-scene-set="sea"] svg { --gr: #1B1A48; } [data-theme="black"] .scenes [data-scene-set="air"] svg { --gr: #372A63; }
+.scenes .a-g { fill: var(--gr); } .scenes .a-t { fill: var(--tr); } .scenes .a-s { fill: var(--sl); } .scenes .a-h2 { fill: var(--hl); } .scenes .a-m { fill: #FFF3D6; } .scenes .a-k { fill: #6B4426; }
+.scenes .a-c { fill: var(--paper); stroke: var(--line); } .scenes .a-b { fill: #0E93B2; }
+.scenes .a-l { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; opacity: .45; }
+.scenes .a-h { fill: none; stroke: var(--rd); stroke-width: 9; } .scenes .a-r { fill: none; stroke: #8794A0; stroke-width: 2; }
+.scenes .a-w { fill: none; stroke: #D9E4EE; stroke-width: 2.4; stroke-dasharray: 3 2; } [data-theme="black"] .scenes .a-w { stroke: #FFC56B; }
+
+/* Маэстроның хаты: басты беттің басында бір рет */
+.letter { box-sizing: border-box; position: relative; display: flex; align-items: flex-start; gap: .9rem; width: min(100% - 2.5rem, 64rem); margin: 1.25rem auto 0; animation: letter-in .5s cubic-bezier(.2, .9, .3, 1.15) both; }
+.letter[hidden] { display: none; }
+.letter-robot { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--wash-lilac); }
+.letter-robot .rb.mini { width: 42px; height: 37px; --ink: #1B2230; }
+.letter-say { position: relative; flex: 0 1 30rem; padding: .95rem 3rem 1rem 1.1rem; background: var(--paper); border: 1px solid var(--line); border-radius: 6px 22px 22px 22px; }
+.letter-say b { font: 600 1.0625rem/1.3 var(--display); letter-spacing: -.01em; }
+.letter-say p { margin: .25rem 0 .85rem; color: var(--graphite); font-size: .9375rem; text-wrap: pretty; }
+.letter-say .btn { width: auto; min-height: 44px; padding-inline: 1.25rem; border-radius: 999px; }
+.letter-x { position: absolute; top: .35rem; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--graphite); cursor: pointer; }
+.letter-x { left: calc(56px + .9rem + min(30rem, 100% - 56px - .9rem) - 48px); }
+.letter-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@keyframes letter-in { from { opacity: 0; transform: translateY(-14px) scale(.97); } }
+@media (max-width: 30rem) { .letter { gap: .6rem; } .letter-robot { width: 48px; height: 48px; } .letter-robot .rb.mini { width: 36px; height: 32px; } .letter-x { left: auto; right: .15rem; } }
+main > .letter { width: 100%; margin: 0 0 1.5rem; }
+/* Компьютер: жоғарғы жартысы көрініске ашық, карточкалар содан төмен */
+@media (min-width: 64rem) {
+  [data-scene] :is(.top, .intro, .foot) { border-right: 0; }
+  [data-scene] .intro { min-height: 0; justify-content: flex-start; padding-block: 2.25rem; }
+  [data-scene] .intro p { font-size: 1.0625rem; }
+  [data-scene] main { align-self: start; padding-top: 52vh; }
+  .scene-veil::before { content: ''; position: absolute; inset: 0 62% 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 88%, transparent) 40%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) { .letter { animation: none; } .scene { transition: none; } }

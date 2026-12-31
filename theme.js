@@ -1,5 +1,7 @@
 /*
   Тақырып: Ақ, Сүтті, Қара. Бөлек қосқыш: қысқы режим (суық реңк, қар). Ол үшеуінің кез келгенімен жүреді.
+  Көрініс (Пойыз, Кеме, Әуе шары): хабтың артындағы тірі 3D әлем, scenes.js. Ақ пен Сүттіде күндіз, Қарада кеш.
+  Көрініс пен қысқы режим бірге жүрмейді: бірі қосылса, екіншісі өшеді.
   Таңдау есте сақталады. Таңдалмаса, телефонның жарық/қараңғы режиміне қарай Сүтті не Қара.
   <head> ішінде ерте жүктеледі, бет жыпылықтамауы үшін.
 */
@@ -11,6 +13,13 @@
     black: { name: 'Қара', bg: '#111110', dark: true },
   };
   const WKEY = 'groowin-winter', COLD = { white: '#F4F8FC', milk: '#E3ECF4', black: '#0F1722' };
+  // Жоғарғы жолақтың түсі аспанмен бірдей: [күндіз, кеш]
+  const SKEY = 'groowin-scene', SCENES = {
+    train: { name: 'Пойыз', bg: ['#CAD9E4', '#1B1343'] },
+    sea: { name: 'Кеме', bg: ['#A9D0E6', '#221C40'] },
+    air: { name: 'Әуе шары', bg: ['#A6C5DE', '#22245C'] },
+  };
+  const hub = document.currentScript && 'hub' in document.currentScript.dataset; // көрініс тек хабтың басты бетінде
   const dark = window.matchMedia('(prefers-color-scheme: dark)');
 
   function stored() {
@@ -20,8 +29,11 @@
 
   function winter() { try { return localStorage.getItem(WKEY) === '1'; } catch (e) { return false; } }
 
+  function scene() { try { const s = localStorage.getItem(SKEY); return hub && SCENES[s] ? s : ''; } catch (e) { return ''; } }
+
   function apply(t) {
-    const root = document.documentElement, cold = winter(), bg = cold ? COLD[t] : THEMES[t].bg;
+    const sc = scene(), root = document.documentElement, cold = winter() && !sc, bg = sc ? SCENES[sc].bg[THEMES[t].dark ? 1 : 0] : cold ? COLD[t] : THEMES[t].bg;
+    if (sc) root.dataset.scene = sc; else delete root.dataset.scene;
     root.dataset.theme = t;
     root.toggleAttribute('data-winter', cold);
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -32,11 +44,34 @@
     try { window.GroowinApp && window.GroowinApp.setBars(bg, !THEMES[t].dark); } catch (e) {}
     document.querySelectorAll('.themes button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.set === t)));
     document.querySelectorAll('[data-winter-set]').forEach((b) => b.setAttribute('aria-pressed', String(cold)));
+    document.querySelectorAll('[data-scene-set]').forEach((b) => { b.setAttribute('aria-checked', String(b.dataset.sceneSet === sc)); b.tabIndex = b.dataset.sceneSet === sc ? 0 : -1; });
     snow(cold);
+    live(sc, THEMES[t].dark);
+  }
+
+  /* Көрініс файлы тек керек кезде жүктеледі. Кіріспе анимация бітер алдында басталады, оны баяулатпайды */
+  let asked = false;
+  function live(sc, night) {
+    const S = window.groowinScenes;
+    if (S) { if (sc) S.start(sc, night); else S.stop(); return; }
+    if (!sc || asked || !document.body) return;
+    asked = true;
+    setTimeout(() => {
+      const x = document.createElement('script');
+      x.src = 'scenes.js';
+      x.onload = () => apply(current());
+      x.onerror = () => { asked = false; }; // желі жоқ: CSS-тегі аспан түсі қалады
+      document.head.append(x);
+    }, document.documentElement.classList.contains('is-splash') ? 1450 : 0);
+  }
+
+  function setScene(s) {
+    try { if (SCENES[s]) { localStorage.setItem(SKEY, s); localStorage.setItem(WKEY, '0'); } else localStorage.removeItem(SKEY); } catch (e) {}
+    apply(current());
   }
 
   function setWinter(on) {
-    try { localStorage.setItem(WKEY, on ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem(WKEY, on ? '1' : '0'); if (on) localStorage.removeItem(SKEY); } catch (e) {}
     apply(current());
   }
 
@@ -116,12 +151,35 @@
     });
   }
 
+  /* Профильдегі көрініс таңдау: шағын сурет, түсі қазіргі жарыққа сай */
+  const ART = {
+    '': '<path class="a-g" d="M0 0h96v60H0z"/><path class="a-l" d="M14 20h40M14 29h26"/><rect class="a-c" x="14" y="38" width="68" height="30" rx="6"/>',
+    train: '<path class="a-g" d="M0 29q26-7 52-3t44-2v36H0z"/><path class="a-t" d="M6 40l6-17 6 17zM17 36l5-14 5 14zM0 46l5-15 5 15zM29 33l4-11 4 11zM80 40l5-14 5 14zM89 45l5-16 5 16z"/><path class="a-r" d="M58 32q12-4 15-9"/><path class="a-h" d="M-4 62Q30 48 58 32"/><path class="a-w" d="M2 58Q32 45 54 33.500"/>',
+    sea: '<circle class="a-m" cx="74" cy="13" r="5"/><path class="a-g" d="M0 36h96v24H0z"/><path class="a-s" d="M44 9v28H25zM49 13v24h13zM51 13l19 22-6 1z"/><path class="a-h2" d="M23 39h46l-5 7H28z"/><path class="a-l" d="M8 50h22M42 53h34M66 44h18"/>',
+    air: '<path class="a-g" d="M0 46l20-14 16 10 22-16 38 20v14H0z"/><path class="a-b" d="M50 6c10 0 16 7 16 15 0 7-7 12-12 18h-8c-5-6-12-11-12-18 0-8 6-15 16-15z"/><path class="a-s" d="M46 6.500c-4 8-4 22 1 32.500h6c5-10.500 5-24.500 1-32.500z"/><path class="a-k" d="M46.500 42h7v5h-7z"/><path class="a-b" d="M17 13c5 0 8 3.500 8 7.500 0 3.500-3.500 6-6 9h-4c-2.500-3-6-5.500-6-9 0-4 3-7.500 8-7.500z"/>',
+  };
+  function mountScenes(el) {
+    el.setAttribute('role', 'radiogroup');
+    el.setAttribute('aria-label', 'Көрініс');
+    const keys = Object.keys(ART);
+    el.innerHTML = keys.map((k) => `<button type="button" role="radio" data-scene-set="${k}"><svg viewBox="0 0 96 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${ART[k]}</svg><span>${k ? SCENES[k].name : 'Қарапайым'}</span></button>`).join('');
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-scene-set]'); if (b) setScene(b.dataset.sceneSet); });
+    el.addEventListener('keydown', (e) => {
+      if (!/Arrow(Left|Right|Up|Down)/.test(e.key)) return;
+      e.preventDefault();
+      const next = keys[(keys.indexOf(scene()) + (/Right|Down/.test(e.key) ? 1 : -1) + keys.length) % keys.length];
+      setScene(next);
+      el.querySelector(`[data-scene-set="${next}"]`).focus();
+    });
+  }
+
   apply(current());
   dark.addEventListener('change', () => { if (!stored()) apply(current()); });
   document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.themes').forEach(mountPicker);
+    document.querySelectorAll('.scenes').forEach(mountScenes);
     apply(current());
   });
 
-  window.groowinTheme = { set, current, stored, winter, setWinter };
+  window.groowinTheme = { set, current, stored, winter, setWinter, scene, setScene };
 })();

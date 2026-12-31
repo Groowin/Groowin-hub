@@ -1,6 +1,6 @@
 // Хабтың өз файлдарын сақтайды: желі болмаса да ашылады.
 // Файл өзгерсе, VERSION-ды көтер.
-const VERSION = 'groowin-hub-v99';
+const VERSION = 'groowin-hub-v100';
 const BOX = 'groowin-push'; // iPhone ескертулерінің тізімі (push.js), нұсқа ауысса да қалады
 const SHELL = [
   './',
@@ -9,7 +9,7 @@ const SHELL = [
   'app.js',
   'projects.js',
   'illustrations.js',
-  'theme.js',
+  'theme.js', 'scenes.js',
   'search-index.js',
   'inbox.js', 'push.js', 'live.js',
   'account.js',
@@ -60,7 +60,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
 
   // Беттер мен жобалар тізімі: алдымен желі (жаңа жоба бірден көрінуі үшін), болмаса кэш.
-  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|search-index|live|account|lesson|maestro|code|voice|plans|words\d?|grammar|gate|google|routines|events|habits|inbox|push|sync)\.js$|\.css$/.test(req.url);
+  const fresh = req.mode === 'navigate' || /\/(projects|app|illustrations|theme|scenes|search-index|live|account|lesson|maestro|code|voice|plans|words\d?|grammar|gate|google|routines|events|habits|inbox|push|sync)\.js$|\.css$/.test(req.url);
   if (fresh) {
     e.respondWith(
       fetch(req)

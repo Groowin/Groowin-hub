@@ -131,5 +131,31 @@
   }
   const put = (id) => { const x = document.getElementById(id); if (x) x.innerHTML = html('mini'); };
   put('m-robot'); put('m-fab-robot');
+
+  /* ---------- Хат: жаңа мүмкіндік туралы бір рет айтады ---------- */
+  const LETTER = 'groowin-letter', NEWS = 'scenes';
+  function letter() {
+    const el = document.getElementById('letter'), T = window.groowinTheme;
+    if (!el || !T || !T.setScene || !window.WebGL2RenderingContext || T.scene()) return;
+    try { if (localStorage.getItem(LETTER) === NEWS) return; } catch (e) { return; }
+    el.innerHTML = `<span class="letter-robot" aria-hidden="true">${html('mini')}</span>
+      <div class="letter-say"><b>Жаңа тема қосылды</b><p>Артыңда пойыз жүріп бара жатады. Кеме мен әуе шары да бар.</p>
+      <button type="button" class="btn btn-ink" data-letter="go">Қосып көру</button></div>
+      <button type="button" class="letter-x" data-letter="no" aria-label="Хатты жабу"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+    // Компьютерде сол жақ баған тар: хат жобалардың үстінде тұрады
+    if (matchMedia('(min-width: 64rem)').matches) document.querySelector('main').prepend(el);
+    el.hidden = false;
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-letter]');
+      if (!b) return;
+      try { localStorage.setItem(LETTER, NEWS); } catch (er) {}
+      el.hidden = true;
+      if (b.dataset.letter !== 'go') return;
+      T.setScene('train');
+      scrollTo({ top: 0 });
+      if (window.groowinToast) window.groowinToast('Қосылды. Ауыстыру мен өшіру профильде');
+    });
+  }
+  letter();
   window.groowinRobot = { html, hello, mood, fresh() { now = null; put('m-robot'); } };
 })();
