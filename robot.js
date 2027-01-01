@@ -142,8 +142,6 @@
       <div class="letter-say"><b>Жаңа тема қосылды</b><p>Артыңда пойыз жүріп бара жатады. Кеме мен әуе шары да бар.</p>
       <button type="button" class="btn btn-ink" data-letter="go">Қосып көру</button></div>
       <button type="button" class="letter-x" data-letter="no" aria-label="Хатты жабу"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
-    // Компьютерде сол жақ баған тар: хат жобалардың үстінде тұрады
-    if (matchMedia('(min-width: 64rem)').matches) document.querySelector('main').prepend(el);
     el.hidden = false;
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-letter]');

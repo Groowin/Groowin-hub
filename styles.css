@@ -693,60 +693,45 @@ kbd {
 .splash-out .grid li:nth-child(3) { animation-delay: .3s; }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
-/* Компьютер (16:9): сол жақта Groowin, оң жақта жобалар */
+/* Компьютер: бәрі бір торда. Логотип, тақырып, іздеу, карточкалар бір сол жақ сызықтан басталады,
+   «Жалғастыру» мен Beta карточкалары да жоба бағандарына дәл түседі */
 @media (min-width: 64rem) {
-  body {
-    display: grid;
-    grid-template-columns: minmax(22rem, 32%) 1fr;
-    grid-template-rows: auto 1fr auto;
-    grid-template-areas: "top main" "intro main" "foot main";
-    min-height: 100vh;
-  }
-  .top, .intro, .foot {
-    width: auto;
-    margin: 0;
-    padding-inline: clamp(2.5rem, 4vw, 4rem);
-    border-right: 1px solid var(--line);
-  }
-  .top { grid-area: top; padding-top: 2.5rem; flex-wrap: wrap; }
-  .intro {
-    grid-area: intro;
-    max-width: none;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding-block: 2rem;
-  }
-  .intro h1 { font-size: clamp(2.5rem, 3.4vw, 3.75rem); max-width: 11ch; }
-  .intro p { font-size: 1.125rem; }
-  .foot { grid-area: foot; padding-block: 0 2.5rem; flex-direction: column; }
-  main {
-    grid-area: main;
-    width: auto;
-    margin: 0;
-    padding: clamp(2.5rem, 4vw, 4rem) clamp(2.5rem, 4vw, 4.5rem);
-    align-self: center;
-  }
-  .grid { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.25rem; }
+  :root { --gap: 1.25rem; --cols: 2; }
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  .top, .intro, main, .foot { width: min(100% - 2 * clamp(2.5rem, 4vw, 4rem), 88rem); max-width: none; margin-inline: auto; }
+  .top { padding-top: 2rem; }
+  .intro { padding-block: clamp(2.5rem, 7vh, 5rem) clamp(1.5rem, 4vh, 2.5rem); }
+  .intro h1 { font-size: clamp(2.5rem, 3.6vw, 3.5rem); line-height: 1.08; letter-spacing: -.03em; }
+  .intro p { margin-top: .75rem; font-size: 1.125rem; max-width: none; }
+  main { flex: 1 0 auto; }
+  .find-open { margin-bottom: 2rem; }
+  .shelf + .shelf { margin-top: 2.25rem; }
+  .shelf-head p { max-width: none; }
+  .grid { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--gap); }
+  .grid .tile { align-content: start; grid-template-rows: auto auto; padding: 1.5rem; }
   .grid .tile-text { align-content: start; }
-  main { max-width: 84rem; }
-  .grid .tile { padding: 1.75rem; }
-  .grid .tile-art { width: clamp(88px, 7vw, 120px); height: clamp(88px, 7vw, 120px); }
-  .grid .go { top: 1.75rem; right: 1.75rem; }
-  .shelf + .shelf { margin-top: clamp(1.75rem, 3.5vh, 3rem); }
-  .recent { margin-inline: 0; padding-inline: 0; }
+  .grid .tile-art { width: 96px; height: 96px; margin-left: -6px; }
+  .tile-desc { max-width: 34ch; text-wrap: pretty; }
+  .recent { margin-inline: 0; padding-inline: 0; gap: var(--gap); }
+  .recent > li { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols)); min-width: 0; }
+  .recent .chip { width: 100%; max-width: none; padding-left: 1.1rem; }
+  .rows { gap: var(--gap); }
+  .rows .tile { padding: 1rem 1.5rem; }
+  .rows .tile-desc { max-width: none; }
+  .foot { padding-block: 3rem 2rem; }
 }
+@media (min-width: 75rem) { :root { --cols: 4; } }
 
 @media (min-width: 64rem) and (max-height: 820px) {
-  main { padding-block: 2rem; }
-  .find-open { margin-bottom: 1.25rem; padding-block: .7rem; }
-  .shelf + .shelf { margin-top: 1.25rem; }
+  .top { padding-top: 1.5rem; }
+  .intro { padding-block: 2rem 1.5rem; }
+  .find-open { margin-bottom: 1.5rem; padding-block: .8rem; }
+  .shelf + .shelf { margin-top: 1.5rem; }
   .shelf > h2, .shelf-head, .shelf-row { margin-bottom: .7rem; }
   .chip { padding-block: .4rem; }
   .chip-art { width: 34px; height: 34px; }
-  .grid .tile { gap: .75rem; padding: 1.35rem; }
-  .grid .tile-art { width: 68px; height: 68px; }
+  .grid .tile { gap: .75rem; }
+  .grid .tile-art { width: 76px; height: 76px; }
   .rows .tile { padding-block: .75rem; }
 }
 
@@ -1635,13 +1620,11 @@ html.gate-lock #ios-add:not([open]) { display: none !important; }
 .letter-x svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 @keyframes letter-in { from { opacity: 0; transform: translateY(-14px) scale(.97); } }
 @media (max-width: 30rem) { .letter { gap: .6rem; } .letter-robot { width: 48px; height: 48px; } .letter-robot .rb.mini { width: 36px; height: 32px; } .letter-x { left: auto; right: .15rem; } }
-main > .letter { width: 100%; margin: 0 0 1.5rem; }
 /* Компьютер: жоғарғы жартысы көрініске ашық, карточкалар содан төмен */
 @media (min-width: 64rem) {
-  [data-scene] :is(.top, .intro, .foot) { border-right: 0; }
-  [data-scene] .intro { min-height: 0; justify-content: flex-start; padding-block: 2.25rem; }
-  [data-scene] .intro p { font-size: 1.0625rem; }
-  [data-scene] main { align-self: start; padding-top: 52vh; }
-  .scene-veil::before { content: ''; position: absolute; inset: 0 62% 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 88%, transparent) 40%, transparent); }
+  .letter { width: min(100% - 2 * clamp(2.5rem, 4vw, 4rem), 88rem); margin-top: 1.5rem; }
+  [data-scene] .intro { min-height: calc(54vh - 5rem); padding-block: clamp(1.5rem, 4vh, 2.5rem) 1rem; }
+  [data-scene] .intro p { font-size: 1.125rem; }
+  .scene-veil::before { content: ''; position: absolute; inset: 0; background: radial-gradient(70% 62% at 14% 14%, color-mix(in srgb, var(--bg) 90%, transparent) 42%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) { .letter { animation: none; } .scene { transition: none; } }
